@@ -51,6 +51,9 @@ local suites_quick validation_fixture_truth.do validation_fixture_routes.do test
     test_v191_overlap_support_combined.do ///
     test_v192_weights_balance_combined.do test_v192_detect.do ///
     test_v192_overlap_support.do ///
+    test_review_20261128_a.do test_review_20261128_b.do ///
+    test_review_20261128_c.do test_review_20261128_d.do ///
+    test_review_20261128_f.do ///
     test_release_detect.do test_release_numeric.do test_release_combined.do ///
     test_producer_contracts.do ///
     test_real_producer_integrations.do ///

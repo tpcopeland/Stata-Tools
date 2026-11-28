@@ -40,6 +40,12 @@ The complete return contract is listed under
 If the requested sample is empty, or no observation has usable resolved inputs,
 the command exits with {cmd:r(2000)} instead of returning a partial detection.
 
+{pstd}
+If the dataset carries a saved {cmd:tmle} or {cmd:ltmle} contract while a
+{cmd:teffects}, {cmd:logit}, {cmd:probit}, or {cmd:mlogit} fit is active, the two
+propensity models are ambiguous and detection without variables is an error; name the
+treatment and propensity-score variables explicitly.
+
 {marker options}{...}
 {title:Options}
 
@@ -48,21 +54,37 @@ the command exits with {cmd:r(2000)} instead of returning a partial detection.
 accepts factor-variable and interaction notation.
 
 {phang}
-{opt w:var(varname)} supplies an existing diagnostic weight variable.
+{opt w:var(varname)} supplies an existing diagnostic weight variable. Without it,
+weights generated after a {cmd:teffects}, {cmd:logit}, {cmd:probit}, or {cmd:mlogit} fit
+with {cmd:[pweight=]} or {cmd:[iweight=]} are the inverse-probability weight times the
+fit's sampling weight. An {cmd:[fweight=]} is a row count, not a multiplier, so it is
+never folded into the generated weights. The two routes differ: a {cmd:teffects} fit
+with {cmd:[fweight=]} is an error unless {opt wvar()} is given; after {cmd:logit},
+{cmd:probit}, or {cmd:mlogit} with {cmd:[fweight=]}, where you supply the
+propensity score, the run continues with unweighted IPW weights on the unexpanded rows
+and a note says so. To include the frequency weight, {cmd:expand} the data or give
+{opt wvar()}.
 
 {phang}
 {opt esti:mand(string)} specifies {cmd:ate}, {cmd:att}, or {cmd:atc} (any case; {cmd:r(estimand)}
 is returned in lower case); when omitted, the detector uses the
 supported estimation or producer context. After {cmd:iivw_weight}, {cmd:msm_weight},
-or {cmd:tte_weight} without {opt wvar()}, a value that disagrees with the producer's
-estimand is an error, because the producer's weight targets its own estimand.
+{cmd:tte_weight}, or {cmd:ltmle} without {opt wvar()}, a value that disagrees with the
+producer's estimand is an error, because the producer's weight targets its own estimand.
 
 {phang}
 {opt ref:erence(#)} selects the multi-group reference arm; it takes one level. For a
-treatment coded 0/1 only {cmd:reference(0)} is allowed.
+treatment coded 0/1 only {cmd:reference(0)} is allowed. After {cmd:teffects ..., atet} on a
+treatment not coded 0/1, the default reference is the fit's control arm {cmd:e(control)}
+when there are two levels and its ATET target arm {cmd:e(treated)} when there are more;
+a {opt reference()} that disagrees is an error unless {opt estimand()} is also given.
 
 {phang}
-{opt psv:ars(varlist)} supplies generalized propensity-score components.
+{opt psv:ars(varlist)} supplies generalized propensity-score components, one per
+treatment level in ascending order. For a treatment coded 0/1 with two variables, they
+are P(A=0|X) then P(A=1|X), and a positional propensity score must be the second.
+After {cmd:teffects}, {cmd:tmle}, or {cmd:ltmle}, which supply their own scores,
+{opt psvars()} without a treatment variable is an error.
 
 {marker examples}{...}
 {title:Examples}

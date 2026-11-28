@@ -49,7 +49,9 @@ The complete stored-result contract, including {cmd:r(balance)} and
 {phang}
 {opt cov:ariates(varlist)} specifies covariates to assess and accepts
 factor-variable and interaction notation. Base levels and omitted terms
-({cmd:o.}) are not assessed.
+({cmd:o.}) are not assessed. An interaction cell is a base column only when
+every factor in it is at its base level; a cell such as {cmd:1b.cat#c.x} in a
+design without main effects is estimated and is assessed.
 
 {phang}
 {opt w:var(varname)} specifies existing adjustment weights. It is mutually
@@ -75,7 +77,9 @@ the value must be positive.
 only {cmd:reference(0)} is allowed.
 
 {phang}
-{opt xlsx(filename)} exports the balance table to an Excel workbook.
+{opt xlsx(filename)} exports the balance table to an Excel workbook. Values are
+numeric cells; an infinite variance ratio ({cmd:.a}) is written as the text
+{cmd:inf}, and an undefined statistic is an empty cell.
 
 {phang}
 {opt sheet(string)} sets the Excel sheet name: at most 31 bytes (a multibyte
@@ -163,7 +167,12 @@ longer name is refused before any output ({cmd:r(198)}).
 
 {phang}
 {opt psv:ars(varlist)} supplies generalized propensity-score components for a
-multi-group treatment. For a binary treatment it is ignored and a note says so.
+multi-group treatment. For a binary 0/1 treatment it supplies the propensity
+score: one variable is taken as P(A=1|X); two follow the ascending-level order,
+P(A=0|X) then P(A=1|X), are checked for range and sum-to-1, and the second is
+used. A positional propensity score must then be one of the {opt psvars()}
+variables, or it is an error. On the treatment-plus-{opt wvar()} route, where no
+propensity score is read, {opt psvars()} is not used and a note says so.
 
 {marker examples}{...}
 {title:Examples}
@@ -197,7 +206,7 @@ multi-group treatment. For a binary treatment it is ignored and a note says so.
 {synopt:{cmd:r(n_ps_boundary)}}PS values exactly 0 or 1{p_end}
 {synopt:{cmd:r(n_ps_near_boundary)}}PS values near 0 or 1{p_end}
 {synopt:{cmd:r(n_wt_undefined)}}undefined generated-weight count{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}missing supplied weights dropped{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
 {synopt:{cmd:r(n_cov_incomplete)}}covariates with incomplete data{p_end}
 {synopt:{cmd:r(n_cov_min)}}smallest covariate-specific sample{p_end}
 {synopt:{cmd:r(K)}}number of treatment groups{p_end}

@@ -1,4 +1,4 @@
-*! _psdash_mgps_graph Version 1.9.2  2026/11/18
+*! _psdash_mgps_graph Version 1.9.3  2026/11/28
 *! Component-by-treatment generalized propensity score graph
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -39,8 +39,24 @@ program define _psdash_mgps_graph, rclass
             exit 198
         }
 
+        * Callers forward graphoptions(`"..."'); string asis keeps that
+        * outer compound-quote pair, which would reach the graph command as
+        * a quoted string (r(198)). Strip exactly one wrapping pair.
+        if substr(`"`graphoptions'"', 1, 2) == char(96) + char(34) & ///
+            substr(`"`graphoptions'"', -2, 2) == char(34) + char(39) {
+            local graphoptions = substr(`"`graphoptions'"', 3, ///
+                strlen(`"`graphoptions'"') - 4)
+        }
         local scheme_opt ""
         if "`scheme'" != "" local scheme_opt "scheme(`scheme')"
+        * The panels get `scheme_opt' `graphoptions', so a scheme() inside
+        * graphoptions() is the one they render in (rightmost wins). The
+        * legend panel and the combines must use that same scheme, or the
+        * legend keys take colours that appear in no panel.
+        local eff_scheme_opt "`scheme_opt'"
+        if regexm(`"`graphoptions'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
+            local eff_scheme_opt "scheme(`=regexs(3)')"
+        }
         local bwidth_opt ""
         if `bwidth' > 0 local bwidth_opt "bwidth(`bwidth')"
         _psdash_pstyles, scheme(`scheme') graphopts(`graphoptions')
@@ -302,18 +318,18 @@ program define _psdash_mgps_graph, rclass
                 xlabel(none) ylabel(none) xtitle("") ytitle("") ///
                 plotregion(style(none)) graphregion(margin(zero)) ///
                 fysize(`leg_height') scale(`combine_iscale') ///
-                name(`legend_panel', replace) `scheme_opt'
+                name(`legend_panel', replace) `eff_scheme_opt'
 
             local combine_xsize = 3.4 * `combine_cols'
             local combine_ysize = 3.2 * `combine_rows'
             noisily graph combine `panel_names', cols(`combine_cols') ///
                 xsize(`combine_xsize') ysize(`combine_ysize') ///
                 iscale(`combine_iscale') ///
-                name(`panel_row', replace) `scheme_opt'
+                name(`panel_row', replace) `eff_scheme_opt'
             local outer_ysize = `combine_ysize' * 1.09 + 0.5
             noisily graph combine `panel_row' `legend_panel', cols(1) ///
                 xsize(`combine_xsize') ysize(`outer_ysize') iscale(1) ///
-                `outer_title_opt' name(`name', replace) `scheme_opt'
+                `outer_title_opt' name(`name', replace) `eff_scheme_opt'
 
             if `"`saving'"' != "" {
                 _psdash_graph_export, saving(`saving')

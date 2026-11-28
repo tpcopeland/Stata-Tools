@@ -1,4 +1,4 @@
-*! psdash_weights Version 1.9.2  2026/11/18
+*! psdash_weights Version 1.9.3  2026/11/28
 *! IPTW weight diagnostics - distribution, ESS, extreme weights, trimming
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -369,10 +369,20 @@ program define psdash_weights, rclass
     * Restrict PS diagnostics to rows with nonmissing treatment and every PS
     * component used by the requested weight.
     markout `touse' `treatment'
+    * RB-09: a supplied weight is not derived from the PS, so a row lost only
+    * to a missing PS component is a dropped weight; ledger it below.
+    local n_ps_dropped = 0
+    tempvar _touse_pre_ps
+    quietly gen byte `_touse_pre_ps' = `touse'
     if "`multigroup'" != "0" & "`mg_psvars_all'" != "" {
         markout `touse' `mg_psvars_all'
     }
     else if "`psvar'" != "" markout `touse' `psvar'
+    if "`wvar_auto'" != "1" {
+        quietly count if `_touse_pre_ps' & !`touse'
+        local n_ps_dropped = r(N)
+    }
+    drop `_touse_pre_ps'
 
     * Positivity warnings (when PS is available: any two-arm treatment; for
     * K=2 with non-0/1 codes the boundary counts of P(A=level|X) and its
@@ -434,6 +444,9 @@ program define psdash_weights, rclass
         quietly count if `touse' & missing(`wvar')
         local n_wt_dropped = r(N)
     }
+    * n_wt_dropped is the whole supplied-weight exclusion ledger: missing
+    * weight (n_wt_dropped - n_ps_dropped) plus missing PS (n_ps_dropped).
+    local n_wt_dropped = `n_wt_dropped' + `n_ps_dropped'
 
     * Mark out missing weights after PS diagnostics have been computed on
     * the intended PS sample.
@@ -779,9 +792,15 @@ program define psdash_weights, rclass
     }
     * RB-09: user-supplied weights that were missing (and therefore dropped) are
     * surfaced rather than silently reducing the analysis N.
-    if `n_wt_dropped' > 0 {
-        display as text "{err}Warning: `n_wt_dropped' observation(s) dropped for a missing weight.{txt}"
-        local _pf `"`_pf' | `n_wt_dropped' obs dropped (missing weight)"'
+    local _n_wtmiss = `n_wt_dropped' - `n_ps_dropped'
+    if `_n_wtmiss' > 0 {
+        display as text "{err}Warning: `_n_wtmiss' observation(s) dropped for a missing weight.{txt}"
+        local _pf `"`_pf' | `_n_wtmiss' obs dropped (missing weight)"'
+        local ++_pfn
+    }
+    if `n_ps_dropped' > 0 {
+        display as text "{err}Warning: `n_ps_dropped' observation(s) with a supplied weight dropped for a missing propensity score.{txt}"
+        local _pf `"`_pf' | `n_ps_dropped' obs dropped (missing PS)"'
         local ++_pfn
     }
     local _pf = strtrim("`_pf'")
@@ -1235,9 +1254,15 @@ program define psdash_weights, rclass
         local _pf `"`_pf' | `n_extreme' extreme weights > `_eh'"'
         local ++_pfn
     }
-    if `n_wt_dropped' > 0 {
-        display as text "{err}Warning: `n_wt_dropped' observation(s) dropped for a missing weight.{txt}"
-        local _pf `"`_pf' | `n_wt_dropped' obs dropped (missing weight)"'
+    local _n_wtmiss = `n_wt_dropped' - `n_ps_dropped'
+    if `_n_wtmiss' > 0 {
+        display as text "{err}Warning: `_n_wtmiss' observation(s) dropped for a missing weight.{txt}"
+        local _pf `"`_pf' | `_n_wtmiss' obs dropped (missing weight)"'
+        local ++_pfn
+    }
+    if `n_ps_dropped' > 0 {
+        display as text "{err}Warning: `n_ps_dropped' observation(s) with a supplied weight dropped for a missing propensity score.{txt}"
+        local _pf `"`_pf' | `n_ps_dropped' obs dropped (missing PS)"'
         local ++_pfn
     }
     * RB-09: max/mean weight ratio dominance threshold (multi-group).

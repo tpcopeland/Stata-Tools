@@ -1,4 +1,4 @@
-*! _psdash_support_stats Version 1.9.2  2026/11/18
+*! _psdash_support_stats Version 1.9.3  2026/11/28
 *! Common support bounds and outside-count statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper

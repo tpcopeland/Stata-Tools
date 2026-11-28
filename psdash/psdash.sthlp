@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.2  18nov2026}{...}
+{* *! version 1.9.3  28nov2026}{...}
 {vieweralsosee "[TE] teffects" "help teffects"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[TE] tebalance" "help tebalance"}{...}
@@ -1227,7 +1227,7 @@ are not a valid multi-arm common-support rule.
 {synopt:{cmd:r(n_ps_boundary)}}observations with PS exactly 0 or 1{p_end}
 {synopt:{cmd:r(n_ps_near_boundary)}}observations with PS < 0.01 or > 0.99{p_end}
 {synopt:{cmd:r(n_wt_undefined)}}undefined generated weights{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}missing supplied weights dropped{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
 {synopt:{cmd:r(n_warnings)}}machine-readable findings{p_end}
 
 {p2col 5 30 34 2: Macros}{p_end}
@@ -1293,7 +1293,7 @@ include the compared treatment levels.
 {synopt:{cmd:r(n_ps_boundary)}}observations with PS exactly 0 or 1{p_end}
 {synopt:{cmd:r(n_ps_near_boundary)}}observations with PS < 0.01 or > 0.99{p_end}
 {synopt:{cmd:r(n_wt_undefined)}}undefined generated weights{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}missing supplied weights dropped{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
 
 {p2col 5 30 34 2: Macros}{p_end}
 {synopt:{cmd:r(wvar)}}weight variable or {cmd:auto-generated}{p_end}
@@ -1397,6 +1397,7 @@ panel's diagnostics reliably, run that subcommand on its own. In addition:
 {synopt:{cmd:r(N_requested)}}requested cross-sectional observations{p_end}
 {synopt:{cmd:r(N_analysis)}}common panel-analysis observations{p_end}
 {synopt:{cmd:r(n_common_excluded)}}observations excluded from all panels{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
 {synopt:{cmd:r(N)}}longitudinal diagnostic-sample N{p_end}
 {synopt:{cmd:r(N_input)}, {cmd:r(N_complete)}, {cmd:r(n_excluded)}}longitudinal sample ledger{p_end}
 {synopt:{cmd:r(n_outside_risk)}}rows outside the producer risk set{p_end}
@@ -1474,7 +1475,7 @@ and {cmd:r(n_excluded)} give the estimation-sample ledger after
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.9.2, 2026-11-18{p_end}
+{pstd}Version 1.9.3, 2026-11-28{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

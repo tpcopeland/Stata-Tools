@@ -1,4 +1,4 @@
-*! _psdash_label_text Version 1.9.2  2026/11/18
+*! _psdash_label_text Version 1.9.3  2026/11/28
 *! Inert, verbatim display text for a treatment level's value label
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

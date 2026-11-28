@@ -41,8 +41,16 @@ add <- function(scope, metric, value) {
 }
 wmean <- function(x) as.numeric(cobalt::col_w_mean(matrix(x, ncol = 1)))
 wsd <- function(x) as.numeric(cobalt::col_w_sd(matrix(x, ncol = 1)))
-wrange <- function(sm) c(min(sm$weight.range$treated[1], sm$weight.range$control[1]),
-                         max(sm$weight.range$treated[2], sm$weight.range$control[2]))
+# WeightIt < 2.2 names the arms treated/control; 2.2.0 renamed them Treated/Control.
+# Read every arm by position so either naming works, and stop on an empty or
+# malformed range instead of returning Inf/-Inf.
+wrange <- function(sm) {
+  arms <- sm$weight.range
+  if (!is.list(arms) || length(arms) < 1L ||
+      !all(vapply(arms, function(r) length(r) == 2L && all(is.finite(r)), logical(1L))))
+    stop("WeightIt summary weight.range has an unexpected shape")
+  c(min(vapply(arms, `[`, numeric(1L), 1L)), max(vapply(arms, `[`, numeric(1L), 2L)))
+}
 
 periods <- sort(unique(d$period))
 for (p in periods) {

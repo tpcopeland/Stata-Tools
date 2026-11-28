@@ -1,4 +1,4 @@
-*! _psdash_verify_producer Version 1.9.2  2026/11/18
+*! _psdash_verify_producer Version 1.9.3  2026/11/28
 *! Call a producer package's own validity/signature guard before trusting its
 *! post-estimation contract; fail closed on stale, unsigned, or unverifiable state
 *! Author: Timothy P Copeland, Karolinska Institutet

@@ -1,4 +1,4 @@
-*! _psdash_strip_fv Version 1.9.2  2026/11/18
+*! _psdash_strip_fv Version 1.9.3  2026/11/28
 *! Strip factor-variable notation from a covariate token list
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

@@ -1,4 +1,4 @@
-*! _psdash_detect Version 1.9.2  2026/11/18
+*! _psdash_detect Version 1.9.3  2026/11/28
 *! Auto-detect propensity score components from estimation context
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -177,8 +177,23 @@ program define _psdash_detect, nclass
             c_local _psd_multigroup "0"
             c_local _psd_reference "0"
             _psdash_detect_ref01 `reference'
-            * Classic binary: use single psvar
-            if "`arg_psvar'" != "" {
+            * Classic binary: use single psvar. A positional PS that sits in
+            * psvars() is resolved through the psvars() branch below, so the
+            * two-column form is validated and mapped by level; it must then
+            * be the level-1 column (D2: a positional P(A=0|X) inverted the
+            * weights at rc 0).
+            if "`arg_psvar'" != "" & "`psvars'" == "" {
+                * D7: the same [0,1] check as every other manual PS route, so
+                * detect and a dryrun refuse what the real run refuses.
+                local _sv_cond "1"
+                if "`samplevar'" != "" local _sv_cond "`samplevar'"
+                quietly count if `_sv_cond' & !missing(`arg_psvar') ///
+                    & (`arg_psvar' < 0 | `arg_psvar' > 1)
+                if r(N) > 0 {
+                    display as error "propensity scores must be in [0,1]"
+                    display as error "  `arg_psvar' has values outside [0,1]"
+                    exit 198
+                }
                 c_local _psd_psvar "`arg_psvar'"
             }
             else if "`psvars'" != "" {
@@ -209,6 +224,12 @@ program define _psdash_detect, nclass
                     if "`samplevar'" != "" local _sample_opt "samplevar(`samplevar')"
                     _psdash_validate_psvars `psvars', levels(`_trt_levels') ///
                         k(2) `_sample_opt'
+                    if "`arg_psvar'" != "" & "`arg_psvar'" != "`r(ps_1)'" {
+                        display as error "propensity score `arg_psvar' is the P(A=0|X) column of psvars(`psvars')"
+                        display as error "  binary diagnostics use P(A=1|X); give `r(ps_1)' as the propensity score,"
+                        display as error "  or omit the positional propensity score"
+                        exit 198
+                    }
                     c_local _psd_ps_0 "`r(ps_0)'"
                     c_local _psd_ps_1 "`r(ps_1)'"
                     c_local _psd_psvar "`r(ps_1)'"
@@ -313,10 +334,40 @@ program define _psdash_detect, nclass
         exit 498
     }
 
+    * D6: teffects and the targetlearn producers take their propensity scores
+    * from the fit, never from psvars(); without a treatment variable Strategy
+    * 1 cannot consume psvars() either, so it would be discarded unseen.
+    if `nargs' == 0 & "`psvars'" != "" & ///
+            inlist("`e(cmd)'", "teffects", "tmle", "ltmle", "ltmle_surv") {
+        display as error "psvars() is not used after `e(cmd)' without a treatment variable"
+        display as error "  `e(cmd)' supplies its own propensity scores; omit psvars(), or give the"
+        display as error "  treatment first, e.g. {cmd:psdash {it:subcmd} treatment, psvars(...)}"
+        exit 198
+    }
+
     * Persisted targetlearn contracts survive save/reload while e() does not.
     * Refuse an ambiguous dataset rather than choosing one contract by order.
     local _tmle_saved : char _dta[_tmle_estimated]
     local _ltmle_saved : char _dta[_ltmle_estimated]
+    * D4: a persisted (non-active) targetlearn contract and an active
+    * teffects/logit/probit/mlogit fit are two candidate propensity models;
+    * which is newer cannot be known once the data were saved and reloaded.
+    * Refuse, as for the tmle-vs-ltmle ambiguity below, rather than let the
+    * stale contract override the fit the user just ran.
+    * iivw/msm/tte contracts are resolved first (their weighting fits leave
+    * a stale logit e()), so they keep their precedence here.
+    local _wt_contract : char _dta[_iivw_weighted]
+    if "`_wt_contract'" != "1" local _wt_contract : char _dta[_msm_weighted]
+    if "`_wt_contract'" != "1" local _wt_contract : char _dta[_tte_weighted]
+    if `nargs' == 0 & "`psvars'" == "" & "`_wt_contract'" != "1" & ///
+            ("`_tmle_saved'" == "1" | "`_ltmle_saved'" == "1") & ///
+            inlist("`e(cmd)'", "teffects", "logit", "probit", "logistic", "mlogit") {
+        local _tl_saved = cond("`_tmle_saved'" == "1", "tmle", "ltmle")
+        display as error "a persisted `_tl_saved' contract and an active `e(cmd)' fit are both present"
+        display as error "  psdash cannot tell which propensity model to diagnose; specify the"
+        display as error "  treatment and propensity-score variables explicitly"
+        exit 198
+    }
     if `nargs' == 0 & "`psvars'" == "" & ///
             "`_tmle_saved'" == "1" & "`_ltmle_saved'" == "1" & ///
             !inlist("`e(cmd)'", "tmle", "ltmle", "ltmle_surv") {
@@ -984,13 +1035,22 @@ program define _psdash_detect, nclass
             }
         }
 
-        local ltmle_estimand "`estimand'"
-        if !`_estimand_explicit' {
-            if `_ltmle_active' local ltmle_estimand "`e(estimand)'"
-            else local ltmle_estimand : char _dta[_ltmle_estimand]
-        }
+        * D3: as for msm/tte, the producer's regime weight fixes the estimand.
+        * An explicit estimand() that disagrees cannot relabel it; it is
+        * honoured only with user-supplied weights (wvar()).
+        local ltmle_estimand ""
+        if `_ltmle_active' local ltmle_estimand "`e(estimand)'"
+        else local ltmle_estimand : char _dta[_ltmle_estimand]
         local ltmle_estimand = strlower("`ltmle_estimand'")
         if "`ltmle_estimand'" == "" local ltmle_estimand "ate"
+        if `_estimand_explicit' & "`estimand'" != "`ltmle_estimand'" {
+            if "`wvar'" == "" {
+                display as error "estimand(`estimand') does not match the ltmle contract estimand (`ltmle_estimand')"
+                display as error "  longitudinal diagnostics use the producer's weights and cannot change the estimand"
+                exit 198
+            }
+            local ltmle_estimand "`estimand'"
+        }
 
         local ltmle_regime ""
         if `_ltmle_active' local ltmle_regime "`e(regime)'"
@@ -1308,8 +1368,57 @@ program define _psdash_detect, nclass
                 exit 198
             }
 
+            * D1: teffects atet targets the e(treated) arm, contrasted with the
+            * e(control) arm. psdash's non-0/1 formulas take reference() as the
+            * control arm when K=2 and as the ATT target arm when K>2, so the
+            * smallest-level default reweights toward the wrong population.
+            * Take the arm from the fit; refuse a reference() that contradicts
+            * an estimand read from e(stat). (0/1 is mapped above.)
+            if !`_is_binary01' & "`estimand'" == "att" & ///
+                    strlower("`e(stat)'") == "atet" {
+                if `_K' == 2 local _te_target = e(control)
+                else local _te_target = e(treated)
+                local _te_target_ok : list _te_target in _trt_levels
+                if missing(`_te_target') | !`_te_target_ok' {
+                    display as error "teffects atet: cannot map e(treated)/e(control) onto the treatment levels (`_trt_levels')"
+                    display as error "  specify estimand() and reference() explicitly"
+                    exit 198
+                }
+                local _te_role = cond(`_K' == 2, "control arm e(control)", "ATET target arm e(treated)")
+                if "`reference'" == "" {
+                    local reference "`_te_target'"
+                    c_local _psd_reference "`reference'"
+                }
+                else if "`reference'" != "`_te_target'" & !`_estimand_explicit' {
+                    display as error "reference(`reference') contradicts the teffects atet fit"
+                    display as error "  its `_te_role' is `_te_target'; omit reference(), or give"
+                    display as error "  estimand() explicitly to diagnose a different target"
+                    exit 198
+                }
+            }
+
+            * D5: carry the fit's sampling weight into the auto-generated weight.
+            * pweight/iweight multiply the IPW weight. An fweight is a row count,
+            * not a weight to multiply (the ESS and Ns would be wrong), so it is
+            * refused unless the caller supplies the analysis weight.
+            local _te_wtype "`e(wtype)'"
+            local _te_wexp ""
+            if "`_te_wtype'" != "" {
+                local _te_wexp = strtrim(subinstr(`"`e(wexp)'"', "=", "", 1))
+            }
+            local _te_genwt = "`getwvar'" != "" | ///
+                ("`consumewvar'" != "" & "`_te_wtype'" != "")
+            if `_te_genwt' & "`wvar'" == "" & "`_te_wtype'" != "" {
+                if !inlist("`_te_wtype'", "pweight", "iweight") {
+                    display as error "teffects was fitted with [`_te_wtype'=`_te_wexp']"
+                    display as error "  psdash cannot fold a `_te_wtype' into its auto-generated weights;"
+                    display as error "  expand the data, or supply the analysis weight with wvar()"
+                    exit 198
+                }
+            }
+
             * Try to get weights from teffects ipw
-            if "`getwvar'" != "" & inlist("`te_subcmd'", "ipw", "ipwra", "aipw") {
+            if `_te_genwt' & inlist("`te_subcmd'", "ipw", "ipwra", "aipw") {
                 if "`wvar'" != "" {
                     c_local _psd_wvar "`wvar'"
                     c_local _psd_wvar_auto "0"
@@ -1320,6 +1429,10 @@ program define _psdash_detect, nclass
                             levels(`_trt_levels') estimand(`estimand') ///
                             reference(`reference') pslist(`_te_pslist') ///
                             wout(`wout') samplevar(`samplevar')
+                        if "`_te_wexp'" != "" {
+                            quietly replace `_mgwt_storage' = ///
+                                `_mgwt_storage' * (`_te_wexp')
+                        }
                         c_local _psd_wvar "`_mgwt_storage'"
                         c_local _psd_wvar_auto "1"
                     }
@@ -1367,6 +1480,9 @@ program define _psdash_detect, nclass
                                 replace `wt_storage' = 1 ///
                                     if `te_treatment' == 0 `_sv'
                             }
+                            if "`_te_wexp'" != "" {
+                                replace `wt_storage' = `wt_storage' * (`_te_wexp')
+                            }
                     }
                     if `wt_fixed' {
                         char `wt_storage'[_psdash_auto] 1
@@ -1381,6 +1497,10 @@ program define _psdash_detect, nclass
                 c_local _psd_wvar_auto "0"
             }
 
+            if `_te_genwt' & "`wvar'" == "" & "`_te_wexp'" != "" {
+                display as text "note: auto-generated weights include the teffects" ///
+                    " sampling weight [`_te_wtype'=`_te_wexp']"
+            }
             c_local _psd_estimand "`estimand'"
             c_local _psd_source "teffects"
             local _psdash_early_success = 1
@@ -1463,6 +1583,13 @@ program define _psdash_detect, nclass
             c_local _psd_wvar "`wvar'"
             c_local _psd_wvar_auto "0"
         }
+        * D5: the caller builds its IPW weight from the PS and never sees the
+        * fit's sampling weight, so a weighted fit gets its weight built here.
+        local _lg_build = "`wvar'" == "" & ("`getwvar'" != "" | "`consumewvar'" != "")
+        _psdash_detect_fitwt, cmd(`e(cmd)') wtype(`e(wtype)') ///
+            wexp(`"`e(wexp)'"') build(`_lg_build')
+        local _lg_wexp "`_psd_fitwexp'"
+        local _lg_wtype "`e(wtype)'"
 
         * Binary 0/1 from logit/probit. logit treats every nonzero outcome
         * as 1, but psdash's formulas test treatment == 1, so a treatment
@@ -1487,6 +1614,17 @@ program define _psdash_detect, nclass
         _psdash_detect_ref01 `reference'
 
         if "`estimand'" == "" local estimand "ate"
+        if "`_lg_wexp'" != "" {
+            local _lg_ps "`arg_psvar'"
+            if "`_lg_ps'" == "" local _lg_ps "`arg_treatment'"
+            _psdash_detect_binwt, treatment(`_lg_trt') ps(`_lg_ps') ///
+                estimand(`estimand') wexp(`_lg_wexp') wout(`wout') ///
+                samplevar(`samplevar')
+            c_local _psd_wvar "`_bin_wt_storage'"
+            c_local _psd_wvar_auto "1"
+            display as text "note: auto-generated weights include the `e(cmd)'" ///
+                " sampling weight [`_lg_wtype'=`_lg_wexp']"
+        }
         c_local _psd_estimand "`estimand'"
         c_local _psd_source "estimation"
         local _psdash_early_success = 1
@@ -1524,6 +1662,13 @@ program define _psdash_detect, nclass
             display as error "  {cmd:psdash overlap `est_treatment' , psvars(ps1 ps2 ps3)}"
             exit 198
         }
+        * D5: as for logit/probit, fold the fit's sampling weight into the
+        * weight psdash builds (refusing an fweight).
+        local _ml_build = "`wvar'" == "" & ("`getwvar'" != "" | "`consumewvar'" != "")
+        _psdash_detect_fitwt, cmd(mlogit) wtype(`e(wtype)') ///
+            wexp(`"`e(wexp)'"') build(`_ml_build')
+        local _ml_wexp "`_psd_fitwexp'"
+        local _ml_wtype "`e(wtype)'"
 
         * Covariates
         if "`covariates'" != "" {
@@ -1568,6 +1713,7 @@ program define _psdash_detect, nclass
                     exit 198
                 }
                 c_local _psd_psvar "`psvars'"
+                local _ml_ps01 "`psvars'"
             }
             else if `_n_psv' == 2 {
                 local _sample_opt ""
@@ -1577,6 +1723,7 @@ program define _psdash_detect, nclass
                 c_local _psd_ps_0 "`r(ps_0)'"
                 c_local _psd_ps_1 "`r(ps_1)'"
                 c_local _psd_psvar "`r(ps_1)'"
+                local _ml_ps01 "`r(ps_1)'"
             }
             else if `_n_psv' > 2 {
                 display as error "psvars() takes 1 or 2 variables for a binary 0/1 treatment"
@@ -1584,13 +1731,25 @@ program define _psdash_detect, nclass
                 display as error "  psvars provided: `_n_psv'"
                 exit 198
             }
-            else c_local _psd_psvar "`arg_psvar'"
+            else {
+                c_local _psd_psvar "`arg_psvar'"
+                local _ml_ps01 "`arg_psvar'"
+            }
             c_local _psd_psvar_auto "0"
             if "`wvar'" != "" {
                 c_local _psd_wvar "`wvar'"
                 c_local _psd_wvar_auto "0"
             }
             if "`estimand'" == "" local estimand "ate"
+            if "`_ml_wexp'" != "" {
+                _psdash_detect_binwt, treatment(`_trt_var') ps(`_ml_ps01') ///
+                    estimand(`estimand') wexp(`_ml_wexp') wout(`wout') ///
+                    samplevar(`samplevar')
+                c_local _psd_wvar "`_bin_wt_storage'"
+                c_local _psd_wvar_auto "1"
+                display as text "note: auto-generated weights include the mlogit" ///
+                    " sampling weight [`_ml_wtype'=`_ml_wexp']"
+            }
             c_local _psd_estimand "`estimand'"
             c_local _psd_source "estimation"
             local _psdash_early_success = 1
@@ -1652,13 +1811,36 @@ program define _psdash_detect, nclass
             c_local _psd_wvar "`wvar'"
             c_local _psd_wvar_auto "0"
         }
-        else if "`getwvar'" != "" & "`_mg_pslist'" != "" {
+        else if ("`getwvar'" != "" | "`_ml_wexp'" != "") & "`_mg_pslist'" != "" {
             _psdash_detect_mgwt, treatment(`_trt_var') ///
                 levels(`_trt_levels') estimand(`estimand') ///
                 reference(`reference') pslist(`_mg_pslist') ///
                 wout(`wout') samplevar(`samplevar')
+            if "`_ml_wexp'" != "" {
+                quietly replace `_mgwt_storage' = `_mgwt_storage' * (`_ml_wexp')
+                display as text "note: auto-generated weights include the mlogit" ///
+                    " sampling weight [`_ml_wtype'=`_ml_wexp']"
+            }
             c_local _psd_wvar "`_mgwt_storage'"
             c_local _psd_wvar_auto "1"
+        }
+        else if "`_ml_wexp'" != "" & `_K' == 2 & "`arg_psvar'" != "" {
+            _psdash_detect_mgwt, treatment(`_trt_var') ///
+                levels(`_trt_levels') estimand(`estimand') ///
+                reference(`reference') oneps(`arg_psvar') ///
+                wout(`wout') samplevar(`samplevar')
+            quietly replace `_mgwt_storage' = `_mgwt_storage' * (`_ml_wexp')
+            display as text "note: auto-generated weights include the mlogit" ///
+                " sampling weight [`_ml_wtype'=`_ml_wexp']"
+            c_local _psd_wvar "`_mgwt_storage'"
+            c_local _psd_wvar_auto "1"
+        }
+        else if "`_ml_wexp'" != "" {
+            * Without one PS per level the weight cannot be built per arm; the
+            * caller's own weight would drop the sampling weight.
+            display as error "mlogit was fitted with [`_ml_wtype'=`_ml_wexp']; give psdash psvars() with one PS per level"
+            display as error "  so the auto-generated weights can include it, or supply wvar()"
+            exit 198
         }
 
         c_local _psd_estimand "`estimand'"
@@ -1846,4 +2028,83 @@ program define _psdash_detect_ref01
     display as error "  To make level 1 the reference, recode the treatment, e.g."
     display as error "  {cmd:gen byte t = 1 - arm}, and use P(t=1|X) = 1 - ps."
     exit 198
+end
+
+* File-private helper (D5): the fit's sampling weight on the logit/probit/
+* mlogit routes, where the PS is user-supplied. With a weight requested
+* (getwvar/consumewvar) and no wvar(), a pweight/iweight is folded into the
+* auto-generated IPW weight. An fweight is a row count, not a multiplier (the
+* Ns and ESS would count rows, not expanded observations), so it is not
+* folded; a note says so and the run continues, as it did before. Returns the bare weight expression in the
+* caller's _psd_fitwexp local (empty when nothing is folded).
+capture program drop _psdash_detect_fitwt
+program define _psdash_detect_fitwt
+    version 16.0
+    syntax , CMD(string) [WTYPE(string) WEXP(string) BUILD(integer 0)]
+    c_local _psd_fitwexp ""
+    if "`wtype'" == "" | !`build' exit
+    local _wexp = strtrim(subinstr(`"`wexp'"', "=", "", 1))
+    if !inlist("`wtype'", "pweight", "iweight") {
+        display as text "note: `cmd' was fitted with [`wtype'=`_wexp']; psdash weights built"
+        display as text "  from the PS do not include it. Expand the data, or supply the"
+        display as text "  analysis weight with wvar()"
+        exit
+    }
+    c_local _psd_fitwexp "`_wexp'"
+end
+
+* File-private helper (D5): auto-generated binary 0/1 IPW weight from a
+* user-supplied P(A=1|X), multiplied by the fit's sampling weight. Same
+* formulas and PS=0/1 guards as the teffects route. Returns the weight name in
+* the caller's _bin_wt_storage local.
+capture program drop _psdash_detect_binwt
+program define _psdash_detect_binwt
+    version 16.0
+    syntax , TREATment(varname numeric) PS(varname numeric) ///
+        ESTImand(string) WEXP(string) [WOUT(name) SAMPLEvar(varname)]
+
+    local wt_storage "_psdash_wt"
+    local wt_fixed = 1
+    if "`wout'" != "" {
+        local wt_storage "`wout'"
+        local wt_fixed = 0
+    }
+    capture confirm variable `wt_storage'
+    if _rc == 0 {
+        if `wt_fixed' {
+            local _wt_auto : char `wt_storage'[_psdash_auto]
+            if "`_wt_auto'" != "1" {
+                display as error "variable `wt_storage' already exists"
+                display as error "  drop or rename it before using psdash"
+                exit 110
+            }
+        }
+        drop `wt_storage'
+    }
+    quietly {
+        local _sv ""
+        if "`samplevar'" != "" local _sv "& `samplevar'"
+        gen double `wt_storage' = .
+        if "`estimand'" == "ate" {
+            replace `wt_storage' = 1 / `ps' ///
+                if `treatment' == 1 & `ps' > 0 `_sv'
+            replace `wt_storage' = 1 / (1 - `ps') ///
+                if `treatment' == 0 & `ps' < 1 `_sv'
+        }
+        else if "`estimand'" == "att" {
+            replace `wt_storage' = 1 if `treatment' == 1 `_sv'
+            replace `wt_storage' = `ps' / (1 - `ps') ///
+                if `treatment' == 0 & `ps' < 1 `_sv'
+        }
+        else if "`estimand'" == "atc" {
+            replace `wt_storage' = (1 - `ps') / `ps' ///
+                if `treatment' == 1 & `ps' > 0 `_sv'
+            replace `wt_storage' = 1 if `treatment' == 0 `_sv'
+        }
+        replace `wt_storage' = `wt_storage' * (`wexp')
+    }
+    if `wt_fixed' {
+        char `wt_storage'[_psdash_auto] 1
+    }
+    c_local _bin_wt_storage "`wt_storage'"
 end

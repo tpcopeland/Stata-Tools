@@ -1,4 +1,4 @@
-*! _psdash_validate_sheet Version 1.9.2  2026/11/18
+*! _psdash_validate_sheet Version 1.9.3  2026/11/28
 *! Validate a user-supplied Excel worksheet name before any computation
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

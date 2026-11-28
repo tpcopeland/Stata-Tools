@@ -1,4 +1,4 @@
-*! psdash_support Version 1.9.2  2026/11/18
+*! psdash_support Version 1.9.3  2026/11/28
 *! Common support assessment for propensity score analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -305,7 +305,12 @@ program define psdash_support, rclass
 
     * Validate generate
     if "`generate'" != "" {
-        foreach reserved in `treatment' `psvar' `det_wvar' _psdash_ps _psdash_wt {
+        * Every psvars() component is an input (after mlogit on a 0/1
+        * treatment only P(T=1) becomes psvar), as in psdash weights and
+        * the multi-group path.
+        local _bin_reserved "`treatment' `psvar' `det_wvar' `psvars' `_psd_ps_0' `_psd_ps_1' _psdash_ps _psdash_wt"
+        local _bin_reserved : list uniq _bin_reserved
+        foreach reserved of local _bin_reserved {
             if "`generate'" == "`reserved'" {
                 display as error "generate() cannot be the same as `reserved'"
                 exit 198

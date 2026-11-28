@@ -1,4 +1,4 @@
-*! _psdash_weights_modify Version 1.9.2  2026/11/18
+*! _psdash_weights_modify Version 1.9.3  2026/11/28
 *! Create trimmed, truncated, or stabilized weights
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper
@@ -9,16 +9,19 @@ program define _psdash_weights_modify, rclass
     set varabbrev off
     capture noisily {
         syntax , Wvar(varname numeric) TREATment(varname numeric) ///
-            SAMPLEvar(varname) N(real) GENerate(name) WVARLabel(string asis) ///
+            SAMPLEvar(varname) N(real) GENerate(name) WVARLabel(string) ///
             [TRIM(real 0) TRUNCate(real 0) STABilize replace ///
              LEVELS(string asis) MULTIgroup(string)]
 
         return clear
 
         quietly {
-            if "`replace'" != "" {
-                capture drop `generate'
-            }
+            * Build the modified weight in a tempvar and commit it to
+            * generate() only after every check passes: a failing trim()
+            * must neither destroy a replace() target nor leave a partly
+            * built variable behind.
+            local _target `generate'
+            tempvar generate
 
             if `trim' != 0 {
                 _pctile `wvar' if `samplevar', p(`trim')
@@ -87,6 +90,11 @@ program define _psdash_weights_modify, rclass
             local new_ess = (`new_sum_wt'^2) / `new_sum_wt_sq'
             local new_ess_pct = 100 * `new_ess' / `n'
             drop `new_wt_scaled' `new_wt_scaled_sq'
+
+            if "`replace'" != "" {
+                capture drop `_target'
+            }
+            rename `generate' `_target'
         }
 
         return scalar new_mean = `new_mean'

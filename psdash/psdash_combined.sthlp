@@ -104,7 +104,11 @@ The complete return contract, including {cmd:r(verdict)},
 factor-variable and interaction notation.
 
 {phang}
-{opt w:var(varname)} specifies existing diagnostic weights.
+{opt w:var(varname)} specifies existing diagnostic weights. Observations whose
+supplied or producer weight is used but that are dropped from the common sample
+for a missing weight or a missing propensity score are counted in
+{cmd:r(n_wt_dropped)} and reported as findings of the weights panel (the balance
+panel under {opt noweights}).
 
 {phang}
 {opt thr:eshold(#)} sets the absolute-SMD cutoff; default is {cmd:0.1}. It must
@@ -146,8 +150,9 @@ treatments, whose dashboards always show the support panel; a note says so.
 {opt dry:run} resolves inputs without running diagnostic panels.
 
 {phang}
-{opt rep:ort(filename)} writes the combined report workbook. If the workbook
-cannot be written, the remaining panels still run and print once,
+{opt rep:ort(filename)} writes the combined report workbook. An existing
+file of that name is replaced, so the workbook holds only the sheets of
+this run; if the run ends in an error, the previous workbook is restored. If the workbook cannot be written, the remaining panels still run and print once,
 {opt saving()} still runs, {cmd:r(report)} is not set, and the command exits
 with the write error.
 
@@ -196,6 +201,7 @@ only {cmd:reference(0)} is allowed.
 {synopt:{cmd:r(N_requested)}}observations requested{p_end}
 {synopt:{cmd:r(N_analysis)}}common analysis observations{p_end}
 {synopt:{cmd:r(n_common_excluded)}}observations excluded from all panels{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
 {synopt:{cmd:r(n_excluded)}}observations excluded{p_end}
 {synopt:{cmd:r(n_estimation)}}estimation-sample observations assessed{p_end}
 {synopt:{cmd:r(K)}}number of treatment groups{p_end}

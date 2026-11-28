@@ -1,4 +1,4 @@
-*! psdash_balance Version 1.9.2  2026/11/18
+*! psdash_balance Version 1.9.3  2026/11/28
 *! Covariate balance diagnostics with standardized mean differences
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -248,6 +248,7 @@ program define psdash_balance, rclass
     local _cov_basevars ""
     local n_wt_undefined = 0
     local n_wt_dropped = 0
+    local n_ps_dropped = 0
 
     * BRANCH: BINARY vs MULTI-GROUP
     if "`multigroup'" == "0" {
@@ -283,7 +284,15 @@ program define psdash_balance, rclass
     * Restrict PS diagnostics to the nonmissing PS sample before marking out
     * auto-generated weights; boundary PS values can make weights missing.
     markout `touse' `treatment'
-    if "`psvar'" != "" markout `touse' `psvar'
+    * RB-09: a supplied weight is not derived from the PS, so a row lost only
+    * to a missing PS is a dropped weight; it enters the n_wt_dropped ledger.
+    if "`psvar'" != "" {
+        if "`wvar'" != "" & "`wvar_auto'" != "1" {
+            quietly count if `touse' & missing(`psvar')
+            local n_ps_dropped = r(N)
+        }
+        markout `touse' `psvar'
+    }
 
     * Positivity warnings (when PS is available)
     local n_ps_boundary = 0
@@ -318,6 +327,9 @@ program define psdash_balance, rclass
         }
         markout `touse' `wvar'
     }
+    * n_wt_dropped is the whole supplied-weight exclusion ledger: missing
+    * weight (n_wt_dropped - n_ps_dropped) plus missing PS (n_ps_dropped).
+    local n_wt_dropped = `n_wt_dropped' + `n_ps_dropped'
 
     * Covariates are required for balance assessment
     if "`covariates'" == "" {
@@ -690,9 +702,15 @@ program define psdash_balance, rclass
     if `n_ps_near' > 0 {
         display as text "Note: `n_ps_near' additional observation(s) have PS < 0.01 or > 0.99."
     }
-    if `n_wt_dropped' > 0 {
-        display as text "{err}Warning: `n_wt_dropped' observation(s) dropped for a missing weight.{txt}"
-        local _pf `"`_pf' | `n_wt_dropped' obs dropped (missing weight)"'
+    local _n_wtmiss = `n_wt_dropped' - `n_ps_dropped'
+    if `_n_wtmiss' > 0 {
+        display as text "{err}Warning: `_n_wtmiss' observation(s) dropped for a missing weight.{txt}"
+        local _pf `"`_pf' | `_n_wtmiss' obs dropped (missing weight)"'
+        local ++_pfn
+    }
+    if `n_ps_dropped' > 0 {
+        display as text "{err}Warning: `n_ps_dropped' observation(s) with a supplied weight dropped for a missing propensity score.{txt}"
+        local _pf `"`_pf' | `n_ps_dropped' obs dropped (missing PS)"'
         local ++_pfn
     }
     if `n_imbalanced' > 0 {
@@ -1148,7 +1166,18 @@ program define psdash_balance, rclass
         treatment(`treatment') samplevar(`touse') `_mg_psvar_opt' ///
         `_mg_det_opt' fallbackps(`mg_ps_fallback') allowempty
     local _mg_psvars "`r(mg_psvars_all)'"
-    if "`_mg_psvars'" != "" markout `touse' `_mg_psvars'
+    if "`_mg_psvars'" != "" {
+        if "`wvar'" != "" & "`wvar_auto'" != "1" {
+            tempvar _touse_pre_ps
+            quietly gen byte `_touse_pre_ps' = `touse'
+        }
+        markout `touse' `_mg_psvars'
+        if "`wvar'" != "" & "`wvar_auto'" != "1" {
+            quietly count if `_touse_pre_ps' & !`touse'
+            local n_ps_dropped = r(N)
+            drop `_touse_pre_ps'
+        }
+    }
 
     * A two-level treatment not coded 0/1 is still a binary design: check
     * positivity on its propensity score, P(T = second level), as the binary
@@ -1191,6 +1220,7 @@ program define psdash_balance, rclass
         local n_wt_dropped = r(N)
     }
     if "`wvar'" != "" markout `touse' `wvar'
+    local n_wt_dropped = `n_wt_dropped' + `n_ps_dropped'
 
     * RB-03/RB-19: materialize the exact fitted design on the final sample.
     _psdash_expand_fv `covariates_spec', touse(`touse')
@@ -1549,9 +1579,15 @@ program define psdash_balance, rclass
         local _pf `"`_pf' | `n_imbalanced' of `nvars' covariate(s) exceed the SMD threshold"'
         local ++_pfn
     }
-    if `n_wt_dropped' > 0 {
-        display as text "{err}Warning: `n_wt_dropped' observation(s) dropped for a missing weight.{txt}"
-        local _pf `"`_pf' | `n_wt_dropped' obs dropped (missing weight)"'
+    local _n_wtmiss = `n_wt_dropped' - `n_ps_dropped'
+    if `_n_wtmiss' > 0 {
+        display as text "{err}Warning: `_n_wtmiss' observation(s) dropped for a missing weight.{txt}"
+        local _pf `"`_pf' | `_n_wtmiss' obs dropped (missing weight)"'
+        local ++_pfn
+    }
+    if `n_ps_dropped' > 0 {
+        display as text "{err}Warning: `n_ps_dropped' observation(s) with a supplied weight dropped for a missing propensity score.{txt}"
+        local _pf `"`_pf' | `n_ps_dropped' obs dropped (missing PS)"'
         local ++_pfn
     }
     if `n_vr_imbalanced' > 0 {

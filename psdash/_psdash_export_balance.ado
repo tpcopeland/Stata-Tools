@@ -1,4 +1,4 @@
-*! _psdash_export_balance Version 1.9.2  2026/11/18
+*! _psdash_export_balance Version 1.9.3  2026/11/28
 *! Write typed, complete balance tables to Excel
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -59,45 +59,54 @@ program define _psdash_export_balance, nclass
         local q = floor((`q' - 1) / 26)
     }
 
-    putexcel set "`xlsx'", sheet(`"`sheet'"', replace) modify
-    local _putexcel_open = 1
-    * Merging can clear the anchor cell on later workbook sheets.
-    if `ncols' > 1 putexcel A1:`last_col'1, merge
-    putexcel A1 = (`"`title'"'), bold
+    * Quietly: putexcel prints "file ... saved" per call; the caller reports
+    * the export path once.
+    quietly {
+        putexcel set "`xlsx'", sheet(`"`sheet'"', replace) modify
+        local _putexcel_open = 1
+        * Merging can clear the anchor cell on later workbook sheets.
+        if `ncols' > 1 putexcel A1:`last_col'1, merge
+        putexcel A1 = (`"`title'"'), bold
 
-    forvalues c = 1/`ncols' {
-        local col ""
-        local q = `c'
-        while `q' > 0 {
-            local rem = mod(`q' - 1, 26)
-            local col = char(65 + `rem') + "`col'"
-            local q = floor((`q' - 1) / 26)
-        }
-        local header : word `c' of `headers'
-        putexcel `col'2 = (`"`header'"')
-    }
-    putexcel A2:`last_col'2, bold border(bottom)
-
-    forvalues i = 1/`nrows' {
-        local row = `i' + 2
-        local label : word `i' of `labels'
-        putexcel A`row' = (`"`label'"')
-        local outcol = 1
-        foreach source_col of local source_cols {
-            local ++outcol
+        forvalues c = 1/`ncols' {
             local col ""
-            local q = `outcol'
+            local q = `c'
             while `q' > 0 {
                 local rem = mod(`q' - 1, 26)
                 local col = char(65 + `rem') + "`col'"
                 local q = floor((`q' - 1) / 26)
             }
-            putexcel `col'`row' = (`matrix'[`i', `source_col'])
+            local header : word `c' of `headers'
+            putexcel `col'2 = (`"`header'"')
         }
+        putexcel A2:`last_col'2, bold border(bottom)
+
+        forvalues i = 1/`nrows' {
+            local row = `i' + 2
+            local label : word `i' of `labels'
+            putexcel A`row' = (`"`label'"')
+            local outcol = 1
+            foreach source_col of local source_cols {
+                local ++outcol
+                local col ""
+                local q = `outcol'
+                while `q' > 0 {
+                    local rem = mod(`q' - 1, 26)
+                    local col = char(65 + `rem') + "`col'"
+                    local q = floor((`q' - 1) / 26)
+                }
+                * .a is an infinite VR (flagged); write a text marker so it is
+                * not a blank cell indistinguishable from an undefined VR.
+                if `matrix'[`i', `source_col'] == .a {
+                    putexcel `col'`row' = ("inf")
+                }
+                else putexcel `col'`row' = (`matrix'[`i', `source_col'])
+            }
+        }
+        if `nrows' > 0 putexcel B3:`last_col'`=`nrows'+2', nformat(number)
+        putexcel clear
+        local _putexcel_open = 0
     }
-    if `nrows' > 0 putexcel B3:`last_col'`=`nrows'+2', nformat(number)
-    putexcel clear
-    local _putexcel_open = 0
 
     mata: `xlbook' = xl()
     local _xl_open = 1

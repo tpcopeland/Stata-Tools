@@ -1,4 +1,4 @@
-*! _psdash_crump_alpha Version 1.9.2  2026/11/18
+*! _psdash_crump_alpha Version 1.9.3  2026/11/28
 *! Empirical Crump first-crossing trimming search; Corollary 1 (2009), p. 193
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

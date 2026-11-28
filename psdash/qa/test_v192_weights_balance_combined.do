@@ -450,8 +450,13 @@ capture noisily {
     assert `erc' == 198
     local txt = fileread("`cap'.txt")
     assert strpos(`"`txt'"', "is not one of psvars(") > 0
+    * a two-column binary psvars() is P(A=0|X) P(A=1|X): the positional PS
+    * must be the level-1 column (review 2026-11-28 D2)
+    capture psdash combined tr01 ps, covariates(x) psvars(ps x2) nooverlap nosupport
+    assert _rc == 198
+    generate double q = 1 - ps
     quietly log using "`cap'.txt", text replace name(_v192cap)
-    psdash combined tr01 ps, covariates(x) psvars(ps x2) nooverlap nosupport
+    psdash combined tr01 ps, covariates(x) psvars(q ps) nooverlap nosupport
     quietly log close _v192cap
     local txt = fileread("`cap'.txt")
     _v192a_count `"`txt'"' "psvars() applies to multi-group treatments only"

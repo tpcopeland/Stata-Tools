@@ -1,4 +1,4 @@
-*! psdash_combined Version 1.9.2  2026/11/18
+*! psdash_combined Version 1.9.3  2026/11/28
 *! Combined propensity score diagnostics dashboard
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -37,6 +37,10 @@ program define psdash_combined, rclass
     * report() workbook failure, kept apart from graph failures so that an
     * unwritable workbook neither blocks saving() nor posts r(report).
     local _rep_rc = 0
+    * An existing report() workbook is backed up before it is replaced and is
+    * restored when the run ends in an error, so a failed run never destroys it.
+    local _rep_restore = 0
+    tempfile _rep_bak
 
     capture noisily {
 
@@ -323,11 +327,32 @@ program define psdash_combined, rclass
         exit
     }
 
+    * RB-09: a supplied (or producer) weight that a weight-consuming panel
+    * would use is not derived from the PS, so a row lost to a missing PS or
+    * a missing weight is a dropped weight, not a silent common exclusion.
+    * Ledger it here, as psdash weights and psdash balance do, because the
+    * panels only see the common sample.
+    local _cmb_wt_used = ("`wvar'" != "" & "`wvar_auto'" != "1" & ///
+        ("`noweights'" == "" | ("`nobalance'" == "" & "`covariates'" != "")))
+    local n_wt_dropped = 0
+    local n_ps_dropped = 0
+    if `_cmb_wt_used' {
+        tempvar _touse_pre_ps
+        quietly gen byte `_touse_pre_ps' = `touse'
+        markout `_touse_pre_ps' `treatment'
+    }
     if "`multigroup'" != "0" & "`combined_psvars'" != "" {
         markout `touse' `treatment' `combined_psvars'
     }
     else {
         markout `touse' `treatment' `psvar'
+    }
+    if `_cmb_wt_used' {
+        quietly count if `_touse_pre_ps' & !`touse'
+        local n_ps_dropped = r(N)
+        drop `_touse_pre_ps'
+        quietly count if `touse' & missing(`wvar')
+        local n_wt_dropped = r(N) + `n_ps_dropped'
     }
     if "`covariates'" != "" {
         fvrevar `covariates' if `touse'
@@ -374,6 +399,12 @@ program define psdash_combined, rclass
     if "`reference'" != "" {
         local ref_subcmd_opt "reference(`reference')"
     }
+    else if "`multigroup'" == "1" & "`reference_grp'" != "" {
+        * detect may resolve the reference from the fit (teffects atet:
+        * e(control) for K=2, e(treated) for K>2); the panels re-detect from
+        * explicit variables and would otherwise fall back to the smallest level.
+        local ref_subcmd_opt "reference(`reference_grp')"
+    }
 
     * Build psvars option for subcommands
     local psvars_subcmd_opt ""
@@ -404,6 +435,29 @@ program define psdash_combined, rclass
         local rep_balance `"xlsx("`report'") sheet(Balance)"'
         local rep_weights `"xlsx("`report'") sheet(Weights)"'
         local rep_support `"xlsx("`report'") sheet(Support)"'
+        * The report is this run's workbook: the sheets are written with
+        * modify, so an existing file would keep the sheets of panels this run
+        * skips (nobalance, no covariates, ...) beside a fresh Summary.
+        * Replace it; a workbook that cannot be backed up or removed is a
+        * write failure. The backup is restored if the run fails.
+        capture confirm file `"`report'"'
+        if !_rc {
+            capture copy `"`report'"' `"`_rep_bak'"', replace
+            local _erase_rc = _rc
+            if !`_erase_rc' {
+                local _rep_restore = 1
+                capture erase `"`report'"'
+                local _erase_rc = _rc
+            }
+            capture confirm file `"`report'"'
+            if !_rc {
+                local _rep_rc = cond(`_erase_rc', `_erase_rc', 608)
+                foreach _rp in overlap balance weights support {
+                    local rep_`_rp' ""
+                }
+                display as error "report() workbook could not be replaced (r(`_rep_rc')); no panels are exported"
+            }
+        }
     }
 
     * Build if/in for subcommands from touse
@@ -744,6 +798,25 @@ program define psdash_combined, rclass
         return add
     }
 
+    * RB-09: supplied-weight rows dropped from the common sample are findings
+    * of the panel that consumes the weight (weights, else balance).
+    if `_cmb_wt_used' {
+        local _wt_panel = cond("`noweights'" == "", "weights", "balance")
+        local _n_wtmiss = `n_wt_dropped' - `n_ps_dropped'
+        if `_n_wtmiss' > 0 {
+            display as text "{err}Warning: `_n_wtmiss' observation(s) dropped for a missing weight.{txt}"
+            local verdict_warnings "`verdict_warnings' `_wt_panel'"
+            local _all_findings `"`_all_findings' [`_wt_panel'] `_n_wtmiss' obs dropped (missing weight)"'
+            local _total_nfind = `_total_nfind' + 1
+        }
+        if `n_ps_dropped' > 0 {
+            display as text "{err}Warning: `n_ps_dropped' observation(s) with a supplied weight dropped for a missing propensity score.{txt}"
+            local verdict_warnings "`verdict_warnings' `_wt_panel'"
+            local _all_findings `"`_all_findings' [`_wt_panel'] `n_ps_dropped' obs dropped (missing PS)"'
+            local _total_nfind = `_total_nfind' + 1
+        }
+    }
+
     * Overall verdict (RB-01 binary policy: ANY finding across any panel -> FAIL;
     * PASS only when every executed panel is clean). Decided once, before the
     * combine, so the Diagnostic Summary scorecard and r(verdict) read the same
@@ -858,6 +931,7 @@ program define psdash_combined, rclass
     return scalar N_requested = `N_requested'
     return scalar N_analysis = `N_analysis'
     return scalar n_common_excluded = `N_common_excluded'
+    return scalar n_wt_dropped = `n_wt_dropped'
     * RB-05 estimation-sample exclusion ledger (teffects only)
     if "`n_excluded'" != "" {
         return scalar n_excluded = `n_excluded'
@@ -882,6 +956,18 @@ program define psdash_combined, rclass
     }
     if `rc' == 0 & `_rep_rc' {
         local rc = `_rep_rc'
+    }
+    if `_rep_restore' {
+        if `rc' {
+            capture copy `"`_rep_bak'"' `"`report'"', replace
+            if _rc {
+                display as error `"report(): the previous workbook could not be restored to `report'"'
+            }
+            else {
+                display as text `"report(): the run failed; the previous workbook was restored"'
+            }
+        }
+        capture erase `"`_rep_bak'"'
     }
     if `rc' exit `rc'
 end

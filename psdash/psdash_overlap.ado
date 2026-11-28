@@ -1,4 +1,4 @@
-*! psdash_overlap Version 1.9.2  2026/11/18
+*! psdash_overlap Version 1.9.3  2026/11/28
 *! Propensity score overlap diagnostics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -258,10 +258,18 @@ program define psdash_overlap, rclass
     local sd_ps_c = r(sd_ps_c)
     local overlap_lower = r(overlap_lower)
     local overlap_upper = r(overlap_upper)
-    * Exact copies for the stored results; the decimal locals serve display.
-    tempname ov_lower ov_upper
+    * Exact copies for the stored results; the decimal locals serve display
+    * (a double does not survive the macro round trip, see
+    * _psdash_support_stats).
+    tempname ov_lower ov_upper x_mean_t x_mean_c x_min_t x_min_c x_max_t x_max_c
     scalar `ov_lower' = r(overlap_lower)
     scalar `ov_upper' = r(overlap_upper)
+    scalar `x_mean_t' = r(mean_ps_t)
+    scalar `x_mean_c' = r(mean_ps_c)
+    scalar `x_min_t' = r(min_ps_t)
+    scalar `x_min_c' = r(min_ps_c)
+    scalar `x_max_t' = r(max_ps_t)
+    scalar `x_max_c' = r(max_ps_c)
     local n_outside = r(n_outside)
     local pct_outside = r(pct_outside)
     local n_outside_t = r(n_outside_t)
@@ -549,10 +557,20 @@ program define psdash_overlap, rclass
     }
     local overlap_lower = r(overlap_lower)
     local overlap_upper = r(overlap_upper)
-    * Exact copies for the stored results; the decimal locals serve display.
-    tempname ov_lower ov_upper
+    * Exact copies for the stored results; the decimal locals serve display
+    * (a double does not survive the macro round trip, see
+    * _psdash_support_stats).
+    tempname ov_lower ov_upper x_min_gps
     scalar `ov_lower' = r(overlap_lower)
     scalar `ov_upper' = r(overlap_upper)
+    scalar `x_min_gps' = r(min_gps)
+    foreach lev of local levels {
+        tempname x_mean_`lev' x_min_`lev' x_max_`lev' x_mgps_`lev'
+        scalar `x_mean_`lev'' = r(mean_ps_`lev')
+        scalar `x_min_`lev'' = r(min_ps_`lev')
+        scalar `x_max_`lev'' = r(max_ps_`lev')
+        scalar `x_mgps_`lev'' = r(min_gps_`lev')
+    }
     local n_outside = r(n_outside)
     local pct_outside = r(pct_outside)
     * RB-12: full-vector GPS positivity. The engine has always computed these,
@@ -761,12 +779,12 @@ program define psdash_overlap, rclass
             return scalar N = `N'
             return scalar N_treated = `n_treated'
             return scalar N_control = `n_control'
-            return scalar mean_ps_treated = `mean_ps_t'
-            return scalar mean_ps_control = `mean_ps_c'
-            return scalar min_ps_treated = `min_ps_t'
-            return scalar max_ps_treated = `max_ps_t'
-            return scalar min_ps_control = `min_ps_c'
-            return scalar max_ps_control = `max_ps_c'
+            return scalar mean_ps_treated = `x_mean_t'
+            return scalar mean_ps_control = `x_mean_c'
+            return scalar min_ps_treated = `x_min_t'
+            return scalar max_ps_treated = `x_max_t'
+            return scalar min_ps_control = `x_min_c'
+            return scalar max_ps_control = `x_max_c'
             return scalar overlap_lower = `ov_lower'
             return scalar overlap_upper = `ov_upper'
             return scalar n_outside = `n_outside'
@@ -784,17 +802,17 @@ program define psdash_overlap, rclass
             return scalar K = `K'
             foreach lev of local levels {
                 return scalar N_group_`lev' = `n_group_`lev''
-                return scalar mean_ps_group_`lev' = `mean_ps_`lev''
-                return scalar min_ps_group_`lev' = `min_ps_`lev''
-                return scalar max_ps_group_`lev' = `max_ps_`lev''
-                return scalar min_gps_group_`lev' = `min_gps_`lev''
+                return scalar mean_ps_group_`lev' = `x_mean_`lev''
+                return scalar min_ps_group_`lev' = `x_min_`lev''
+                return scalar max_ps_group_`lev' = `x_max_`lev''
+                return scalar min_gps_group_`lev' = `x_mgps_`lev''
             }
             return scalar overlap_lower = `ov_lower'
             return scalar overlap_upper = `ov_upper'
             return scalar n_outside = `n_outside'
             return scalar pct_outside = `pct_outside'
             * RB-12: full-vector GPS positivity, same keys as psdash support
-            return scalar min_gps = `min_gps'
+            return scalar min_gps = `x_min_gps'
             return scalar n_gps_violate = `n_gps_violate'
             return scalar pct_gps_violate = `pct_gps_violate'
             return scalar gps_floor = `gpsfloor'

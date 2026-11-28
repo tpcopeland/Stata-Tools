@@ -73,7 +73,8 @@ propensity-score or {opt psvars()} variable, even with {opt replace}.
 only {cmd:reference(0)} is allowed.
 
 {phang}
-{opt det:ail} displays percentile and arm-specific diagnostics.
+{opt det:ail} adds the overall weight percentile distribution.
+The per-arm N, mean, SD, minimum, maximum, and ESS are always displayed.
 
 {phang}
 {opt gr:aph} requests a weight-distribution graph. Histograms show each treatment
@@ -133,7 +134,12 @@ case). It is checked before any computation; an invalid name is an error
 
 {phang}
 {opt psv:ars(varlist)} supplies generalized propensity-score components for a
-multi-group treatment. For a binary treatment it is ignored and a note says so.
+multi-group treatment. For a binary 0/1 treatment it supplies the propensity
+score: one variable is taken as P(A=1|X); two follow the ascending-level order,
+P(A=0|X) then P(A=1|X), are checked for range and sum-to-1, and the second is
+used. A positional propensity score must then be one of the {opt psvars()}
+variables, or it is an error. On the treatment-plus-{opt wvar()} route, where no
+propensity score is read, {opt psvars()} is not used and a note says so.
 
 {phang}
 {opt iivwc:omponent(string)} selects the iivw weight component: {cmd:treatment},
@@ -181,7 +187,7 @@ combined with {opt wvar()}.
 {synopt:{cmd:r(n_ps_boundary)}}PS values at 0 or 1, if available{p_end}
 {synopt:{cmd:r(n_ps_near_boundary)}}PS near boundaries, if available{p_end}
 {synopt:{cmd:r(n_wt_undefined)}}undefined generated weights{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}observations dropped from weights{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
 {synopt:{cmd:r(new_mean)}}modified-weight mean, when generated{p_end}
 {synopt:{cmd:r(new_sd)}}modified-weight SD, when generated{p_end}
 {synopt:{cmd:r(new_min)}}modified-weight minimum, when generated{p_end}

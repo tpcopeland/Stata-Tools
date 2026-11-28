@@ -1,4 +1,4 @@
-*! _psdash_expand_fv Version 1.9.2  2026/11/18
+*! _psdash_expand_fv Version 1.9.3  2026/11/28
 *! Expand factor-variable / interaction covariate terms into design-column labels
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -56,15 +56,28 @@ program define _psdash_expand_fv, rclass
         local basevars `r(varlist)'
 
         * Keep every non-base, non-omitted design term and record its position.
+        * fvrevar materializes a base-marked component inside an interaction
+        * as its indicator (1b.cat#c.x == (cat==1)*x), so kept cells are real.
         local labels ""
         local keepidx ""
         local j = 0
         foreach t of local allterms {
             local ++j
-            if regexm("`t'", "[0-9]+b\.") continue   // base level
             * omitted / collinear: 3o.cat, and o.x for an omitted continuous
-            * term (alone or inside an interaction)
+            * term (alone or inside an interaction). In ## designs fvexpand
+            * marks the redundant interaction cells this way (1b.cat#co.x,
+            * 1b.cat#1o.g, 2o.cat#0b.g).
             if regexm("`t'", "(^|#|[0-9]|[bc])o\.") continue
+            * Base column only when EVERY #-separated component is a base
+            * factor level (1b.cat, 1b.cat#0b.g). A cell with any non-base or
+            * continuous component (1b.cat#c.x, 1b.cat#1.g in a design without
+            * main effects) is an estimated, nonzero column and is kept.
+            local _comps : subinstr local t "#" " ", all
+            local _allbase 1
+            foreach _c of local _comps {
+                if !regexm("`_c'", "^[0-9]+b\.") local _allbase 0
+            }
+            if `_allbase' continue
             local labels `"`labels' `t'"'
             local keepidx "`keepidx' `j'"
         }
