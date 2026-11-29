@@ -58,12 +58,11 @@ accepts factor-variable and interaction notation.
 weights generated after a {cmd:teffects}, {cmd:logit}, {cmd:probit}, or {cmd:mlogit} fit
 with {cmd:[pweight=]} or {cmd:[iweight=]} are the inverse-probability weight times the
 fit's sampling weight. An {cmd:[fweight=]} is a row count, not a multiplier, so it is
-never folded into the generated weights. The two routes differ: a {cmd:teffects} fit
-with {cmd:[fweight=]} is an error unless {opt wvar()} is given; after {cmd:logit},
-{cmd:probit}, or {cmd:mlogit} with {cmd:[fweight=]}, where you supply the
-propensity score, the run continues with unweighted IPW weights on the unexpanded rows
-and a note says so. To include the frequency weight, {cmd:expand} the data or give
-{opt wvar()}.
+never folded: when psdash reads a {cmd:teffects}, {cmd:logit}, {cmd:probit}, or
+{cmd:mlogit} fit with {cmd:[fweight=]} and would generate weights from it, the
+command exits with an error. To include the frequency weight, {cmd:expand} the
+data, or name the treatment and PS and give {opt wvar()}. When the treatment and
+PS are named, psdash does not read the fit, so no sampling weight is folded.
 
 {phang}
 {opt esti:mand(string)} specifies {cmd:ate}, {cmd:att}, or {cmd:atc} (any case; {cmd:r(estimand)}

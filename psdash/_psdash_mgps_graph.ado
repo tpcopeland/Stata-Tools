@@ -1,4 +1,4 @@
-*! _psdash_mgps_graph Version 1.9.3  2026/11/28
+*! _psdash_mgps_graph Version 1.9.4  2026/11/29
 *! Component-by-treatment generalized propensity score graph
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

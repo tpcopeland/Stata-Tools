@@ -1,4 +1,4 @@
-*! psdash_support Version 1.9.3  2026/11/28
+*! psdash_support Version 1.9.4  2026/11/29
 *! Common support assessment for propensity score analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -212,6 +212,23 @@ program define psdash_support, rclass
     local K = `_psd_K'
     local levels "`_psd_levels'"
     local reference_grp "`_psd_reference'"
+
+    * compare builds IPTW weights from the PS for its ESS. Follow the detect
+    * rule for the fit's sampling weight (1.9.4): a pweight/iweight multiplies
+    * the weight, an fweight cannot be folded exactly and is refused.
+    local _cmp_fitwexp ""
+    * Only when the comparison will run (binary, trimming requested); e() is
+    * still the PS fit here on the auto-detected routes.
+    if "`compare'" != "" & "`multigroup'" == "0" & ("`crump'" != "" | `threshold' != -1) ///
+        & inlist("`source'", "teffects", "estimation") & "`e(wtype)'" != "" {
+        local _cmp_fitwexp = strtrim(subinstr(`"`e(wexp)'"', "=", "", 1))
+        if !inlist("`e(wtype)'", "pweight", "iweight") {
+            display as error "`e(cmd)' was fitted with [`e(wtype)'=`_cmp_fitwexp']"
+            display as error "  psdash cannot fold a `e(wtype)' into the compare ESS weights;"
+            display as error "  expand the data before fitting the PS model"
+            exit 198
+        }
+    }
 
     * Build multigroup PS mapping before markout.
     local mg_psvars_all ""
@@ -623,6 +640,9 @@ program define psdash_support, rclass
                 else {
                     replace `_cmpw' = 1/`psvar' if `treatment' == 1 & `psvar' > 0 & `touse'
                     replace `_cmpw' = 1/(1-`psvar') if `treatment' == 0 & `psvar' < 1 & `touse'
+                }
+                if "`_cmp_fitwexp'" != "" {
+                    replace `_cmpw' = `_cmpw' * (`_cmp_fitwexp')
                 }
             }
             quietly count if `touse' & !missing(`_cmpw')

@@ -1,4 +1,4 @@
-*! _psdash_manual_detect Version 1.9.3  2026/11/28
+*! _psdash_manual_detect Version 1.9.4  2026/11/29
 *! Shared treatment-only detection for balance and weights
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper - rclass

@@ -1,4 +1,4 @@
-*! _psdash_pstyles Version 1.9.3  2026/11/28
+*! _psdash_pstyles Version 1.9.4  2026/11/29
 *! Series plot-style order for arms, groups, and strategies under a scheme
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: sclass

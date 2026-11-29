@@ -1,4 +1,4 @@
-*! _psdash_contract_info Version 1.9.3  2026/11/28
+*! _psdash_contract_info Version 1.9.4  2026/11/29
 *! Machine-readable producer compatibility matrix for psdash
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

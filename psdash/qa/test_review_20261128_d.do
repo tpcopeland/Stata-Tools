@@ -6,7 +6,7 @@
 * D3  ltmle refuses an explicit estimand() that differs from the producer estimand
 * D4  a persisted tmle contract plus an active teffects fit is refused as ambiguous
 * D5  pweight/iweight (e(wexp)) are carried into auto weights after teffects,
-*     logit and mlogit; a teffects fweight is refused
+*     logit and mlogit; an fweight is refused on every route
 * D6  psvars() without a treatment is not silently discarded under teffects
 * D7  binary 0/1 positional PS is range-checked in detect/dryrun
 *
@@ -272,10 +272,10 @@ capture noisily {
     quietly psdash weights ps, estimand(att)
     assert !missing(r(max_wt)) & abs(r(max_wt) - `or_att') < 1e-6
     generate int fw = round(sw)
-    * fweight on the logit route: not folded (noted), the run still succeeds
+    * fweight on the logit route: refused like the teffects route (1.9.4)
     quietly logit t x1 [fw=fw]
-    quietly psdash weights ps
-    assert !missing(r(max_wt))
+    capture psdash weights ps
+    assert _rc == 198
     * unweighted fit: unchanged plain IPW weight
     quietly logit t x1
     generate double w_plain = cond(t == 1, 1/ps, 1/(1 - ps))

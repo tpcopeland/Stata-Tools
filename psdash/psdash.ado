@@ -1,4 +1,4 @@
-*! psdash Version 1.9.3  2026/11/28
+*! psdash Version 1.9.4  2026/11/29
 *! Propensity score diagnostics dashboard
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

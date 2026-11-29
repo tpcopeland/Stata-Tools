@@ -5,7 +5,8 @@
 *       reference (e(treated)) to its panels
 *   F2  psdash balance and psdash combined ledger supplied-weight rows dropped
 *       for a missing PS in r(n_wt_dropped) and report them as findings
-*   F4  logit [fweight] is not folded: the weight is the unweighted IPW weight
+*   F4  an [fweight] is refused on the logit/probit/mlogit routes, as after teffects
+*   F7  support compare ESS weights fold a pweight and refuse an fweight
 *   F5b support compare keeps 1b.cat#c.x for i.cat#c.x
 *
 * Oracles are hand-derived or come from a standalone command already pinned
@@ -184,7 +185,7 @@ if `rc' local ++fail
 else local ++pass
 _r1128f_rec "F2d: generated weights do not enter the dropped ledger" `rc'
 
-**# F4: logit [fweight] is not folded into the generated weight
+**# F4: an fweight is refused on the logit/probit/mlogit routes, as after teffects
 capture noisily {
     clear
     set seed 99
@@ -198,15 +199,70 @@ capture noisily {
     quietly summarize w_plain
     local or_max = r(max)
     local or_mean = r(mean)
-    quietly psdash weights ps
+    capture psdash weights ps
+    assert _rc == 198
+    capture psdash balance ps
+    assert _rc == 198
+    quietly probit t x1 [fw=fw]
+    capture psdash weights ps
+    assert _rc == 198
+    * the documented way out: name the treatment and PS and supply wvar()
+    quietly logit t x1 [fw=fw]
+    quietly psdash weights t ps, wvar(w_plain)
     assert !missing(r(max_wt)) & abs(r(max_wt) - `or_max') < 1e-6
     assert !missing(r(mean_wt)) & abs(r(mean_wt) - `or_mean') < 1e-6
+    * mlogit [fw=] with per-level psvars(): refused
+    generate byte g = cond(t == 1, 1, cond(runiform() < .5, 2, 3))
+    quietly mlogit g x1 [fw=fw]
+    quietly predict double m1 m2 m3, pr
+    capture psdash weights, psvars(m1 m2 m3)
+    assert _rc == 198
 }
 local rc = _rc
 local ++tests
 if `rc' local ++fail
 else local ++pass
-_r1128f_rec "F4: logit fweight leaves the IPW weight unweighted" `rc'
+_r1128f_rec "F4: fweight refused on logit/probit/mlogit routes" `rc'
+
+**# F7: support compare ESS weights follow the fit's sampling weight
+capture noisily {
+    clear
+    set seed 71
+    set obs 2000
+    generate double x1 = rnormal()
+    generate byte t = runiform() < invlogit(0.8*x1)
+    generate double sw = 0.5 + 2*runiform()
+    quietly logit t x1 [pw=sw]
+    quietly predict double ps, pr
+    * oracle: ATE IPTW weight times the sampling weight, overall Kish ESS %
+    generate double w_or = cond(t == 1, 1/ps, 1/(1 - ps)) * sw
+    quietly summarize w_or
+    local s1 = r(sum)
+    generate double w_or2 = w_or^2
+    quietly summarize w_or2
+    local or_ess = 100 * (`s1'^2 / r(sum)) / _N
+    quietly psdash support ps, compare threshold(0.1)
+    assert !missing(r(ess_pct_pre)) & abs(r(ess_pct_pre) - `or_ess') < 1e-6
+    * discrimination: the unweighted IPTW ESS differs
+    generate double w_un = cond(t == 1, 1/ps, 1/(1 - ps))
+    quietly summarize w_un
+    local u1 = r(sum)
+    generate double w_un2 = w_un^2
+    quietly summarize w_un2
+    local un_ess = 100 * (`u1'^2 / r(sum)) / _N
+    assert abs(`or_ess' - `un_ess') > .5
+    * an fweight fit is refused for compare, but plain support still runs
+    generate int fw = 1 + (x1 > 0)
+    quietly logit t x1 [fw=fw]
+    capture psdash support ps, compare threshold(0.1)
+    assert _rc == 198
+    quietly psdash support ps
+}
+local rc = _rc
+local ++tests
+if `rc' local ++fail
+else local ++pass
+_r1128f_rec "F7: support compare ESS folds pweight, refuses fweight" `rc'
 
 **# F5b: support compare keeps the base-marked cell 1b.cat#c.x
 capture noisily {

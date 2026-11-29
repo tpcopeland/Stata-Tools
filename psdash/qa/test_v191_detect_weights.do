@@ -194,10 +194,19 @@ capture noisily {
     generate int fwt = 1 + mod(_n, 3)
     quietly logit foreign mpg weight [fw=fwt]
     quietly predict double ps_fw
-    quietly psdash detect ps_fw
+    * generating weights from an fweight fit is refused since 1.9.4
+    capture psdash detect ps_fw
+    assert _rc == 198
+    capture psdash balance ps_fw
+    assert _rc == 198
+    * the same [w=] text in e(cmdline) is still not a covariate: check the
+    * parser with a pweight fit of the same model
+    quietly logit foreign mpg weight [pw=fwt]
+    quietly predict double ps_pw
+    quietly psdash detect ps_pw
     assert "`r(covariates)'" == "mpg weight"
     assert r(n_covariates) == 2
-    quietly psdash balance ps_fw
+    quietly psdash balance ps_pw
     assert "`r(varlist)'" == "mpg weight"
 }
 local rc = _rc

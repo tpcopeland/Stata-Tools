@@ -1,4 +1,4 @@
-*! psdash_balance Version 1.9.3  2026/11/28
+*! psdash_balance Version 1.9.4  2026/11/29
 *! Covariate balance diagnostics with standardized mean differences
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

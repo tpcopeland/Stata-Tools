@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.3  28nov2026}{...}
+{* *! version 1.9.4  29nov2026}{...}
 {vieweralsosee "[TE] teffects" "help teffects"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[TE] tebalance" "help tebalance"}{...}
@@ -1475,7 +1475,7 @@ and {cmd:r(n_excluded)} give the estimation-sample ledger after
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.9.3, 2026-11-28{p_end}
+{pstd}Version 1.9.4, 2026-11-29{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

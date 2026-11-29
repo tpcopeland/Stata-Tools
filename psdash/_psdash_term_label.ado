@@ -1,4 +1,4 @@
-*! _psdash_term_label Version 1.9.3  2026/11/28
+*! _psdash_term_label Version 1.9.4  2026/11/29
 *! Readable Love-plot labels for covariate design terms
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

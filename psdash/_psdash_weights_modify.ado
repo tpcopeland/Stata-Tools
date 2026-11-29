@@ -1,4 +1,4 @@
-*! _psdash_weights_modify Version 1.9.3  2026/11/28
+*! _psdash_weights_modify Version 1.9.4  2026/11/29
 *! Create trimmed, truncated, or stabilized weights
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper

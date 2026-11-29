@@ -1,4 +1,4 @@
-*! _psdash_detect Version 1.9.3  2026/11/28
+*! _psdash_detect Version 1.9.4  2026/11/29
 *! Auto-detect propensity score components from estimation context
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -1663,7 +1663,7 @@ program define _psdash_detect, nclass
             exit 198
         }
         * D5: as for logit/probit, fold the fit's sampling weight into the
-        * weight psdash builds (refusing an fweight).
+        * weight psdash builds (an fweight is refused).
         local _ml_build = "`wvar'" == "" & ("`getwvar'" != "" | "`consumewvar'" != "")
         _psdash_detect_fitwt, cmd(mlogit) wtype(`e(wtype)') ///
             wexp(`"`e(wexp)'"') build(`_ml_build')
@@ -2034,9 +2034,9 @@ end
 * mlogit routes, where the PS is user-supplied. With a weight requested
 * (getwvar/consumewvar) and no wvar(), a pweight/iweight is folded into the
 * auto-generated IPW weight. An fweight is a row count, not a multiplier (the
-* Ns and ESS would count rows, not expanded observations), so it is not
-* folded; a note says so and the run continues, as it did before. Returns the bare weight expression in the
-* caller's _psd_fitwexp local (empty when nothing is folded).
+* Ns and ESS would count rows, not expanded observations), so it is refused
+* (r(198)) exactly as on the teffects route. Returns the bare weight
+* expression in the caller's _psd_fitwexp local (empty when nothing is folded).
 capture program drop _psdash_detect_fitwt
 program define _psdash_detect_fitwt
     version 16.0
@@ -2045,10 +2045,11 @@ program define _psdash_detect_fitwt
     if "`wtype'" == "" | !`build' exit
     local _wexp = strtrim(subinstr(`"`wexp'"', "=", "", 1))
     if !inlist("`wtype'", "pweight", "iweight") {
-        display as text "note: `cmd' was fitted with [`wtype'=`_wexp']; psdash weights built"
-        display as text "  from the PS do not include it. Expand the data, or supply the"
-        display as text "  analysis weight with wvar()"
-        exit
+        display as error "`cmd' was fitted with [`wtype'=`_wexp']"
+        display as error "  psdash cannot fold a `wtype' into its auto-generated weights;"
+        display as error "  expand the data, or name the treatment and PS and supply the"
+        display as error "  analysis weight: e.g. {cmd:psdash weights <treatment> <ps>, wvar(<w>)}"
+        exit 198
     }
     c_local _psd_fitwexp "`_wexp'"
 end

@@ -93,7 +93,11 @@ target untouched and creates no new variable.
 {opt crump} or {opt threshold()} and is available for binary treatment only. When
 covariates are supplied or detected, the trimmed sample must keep at
 least two observations per arm; otherwise the command exits with error 459. The
-pre/post ESS uses estimand-specific IPTW weights. An observation whose
+pre/post ESS uses estimand-specific IPTW weights; when psdash reads a
+{cmd:teffects}, {cmd:logit}, or {cmd:probit} fit (the PS is not named with the
+treatment) with {cmd:[pweight=]} or {cmd:[iweight=]}, they are multiplied by the
+fit's sampling weight, and a fit with {cmd:[fweight=]} is an error
+({cmd:expand} the data instead). An observation whose
 weight is undefined (a treated observation with PS exactly 0 under ATE or ATC,
 a control with PS exactly 1 under ATE or ATT) is left out of the ESS, and a
 note reports how many were excluded.
