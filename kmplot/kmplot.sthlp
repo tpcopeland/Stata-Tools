@@ -812,11 +812,12 @@ observations. {it:Scandinavian Journal of Statistics} 5: 141{c -}150.{p_end}
 {phang}
 Choudhury, J. B. 2002. Non-parametric confidence interval estimation for
 competing risks analysis: application to contraceptive data. {it:Statistics in Medicine}
-21: 1129{c -}1140. Cited as given by Coviello and Boggess (2004).{p_end}
+21: 1129{c -}1144. {browse "https://doi.org/10.1002/sim.1070":doi:10.1002/sim.1070}.
+Cited as given by Coviello and Boggess (2004).{p_end}
 
 {phang}
 Coviello, V., and M. Boggess. 2004. Cumulative incidence estimation in the
-presence of competing risks. {it:Stata Journal} 4: 103{c -}112.{p_end}
+presence of competing risks. {it:Stata Journal} 4: 103{c -}112. {browse "https://doi.org/10.1177/1536867X0400400201":doi:10.1177/1536867X0400400201}.{p_end}
 
 {phang}
 Kaplan, E. L., and P. Meier. 1958. Nonparametric estimation from incomplete
@@ -837,7 +838,7 @@ figures and presentations that are friendly to colorblind
 people. {browse "https://jfly.uni-koeln.de/color/"}.{p_end}
 
 {phang}
-StataCorp. {it:Stata Survival Analysis Reference Manual}. College Station, TX: Stata
+StataCorp LLC. 2025. {it:Stata 19 Survival Analysis Reference Manual}. College Station, TX: Stata
 Press. See {manlink ST stset}, {manlink ST sts generate}, {manlink ST sts list}, and
 {manlink ST sts test} for the Greenwood standard error, the log-log
 confidence interval, and the log-rank test.{p_end}

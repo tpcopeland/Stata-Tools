@@ -119,6 +119,17 @@ The Cross-val column names the suites whose oracle is Stata's own coefficient ta
 | `eplot` matrix mode, normal interval from a 2-column (b, se) matrix | `validation_eplot_precision.do`; `validation_eplot_fixture_contract.do` | `none: deterministic transform (b -/+ invnormal critical value times the supplied se, with the matching two-sided normal p-value; closed-form arithmetic the Recovery suites assert directly)` | `none: no grounding paper (a normal-approximation interval from a supplied standard error)` | `none: deterministic transform (the supplied se determines coverage; eplot only applies the normal critical value to it)` |
 | `eplot` data, frame, and 3-column matrix modes, supplied limits plotted as given | `validation_eplot_fixture_contract.do` | `none: deterministic transform (estimates and limits are taken from the user's variables, frame, or matrix as given, changed only by the optional `eform`/`rescale()` exponentiation; no interval arithmetic exists for a reference to reproduce)` | `none: no grounding paper (no interval is computed)` | `none: deterministic transform (the limits arrive precomputed from the user, so their coverage is the source's and not eplot's)` |
 
+## Contract sources
+
+The estimates-mode rules come from the Stata manual entries cited in the help file's References section. Each is listed here by its corpus key, with the suites that check the rule against Stata's own `r(table)`:
+
+| Corpus key | Manual entry | Rule | Checked by |
+|---|---|---|---|
+| `stata-ereturn` | [P] ereturn | `e(df_r)` selects t statistics; normal statistics when it is absent | `test_eplot_v129.do` |
+| `stata-mixed-dfmethod` | [ME] mixed | per-coefficient t inference from `e(df)` after `dfmethod()`; standard errors from `e(V_df)` under `dfmethod(kroger)` | `test_eplot_v142.do`; `test_eplot_v162.do`; `test_eplot_varcomp.do` |
+| `stata-mi-estimate` | [MI] mi estimate | per-coefficient t inference from `e(df_mi)`; `e(b)`/`e(V)` exist only with `post` | `test_eplot_v142.do` |
+| `stata-ml-eform` | [R] ml | `eform` exponentiates only the first `e(k_eform)` equations (the first equation by default) | `test_eplot_v151.do` |
+
 ## Known gaps
 
 - The suite validates graph commands, analytical returns, save failures, and representative exports, but it does not perform pixel-level comparison of rendered graphs. Layer-level assertions read the generated `twoway` command in `r(cmd)`; they prove which plot layers and colors were requested, not how the result looks.
