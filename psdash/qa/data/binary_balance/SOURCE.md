@@ -9,7 +9,7 @@ Raw files, byte-for-byte as downloaded. They are not vendored in this repository
 
 ## What they are
 
-The Dehejia-Wahba (1999, 2002) subsample of the National Supported Work (NSW) demonstration, as distributed from Rajeev Dehejia's academic page at the National Bureau of Economic Research.
+The Dehejia and Wahba subsample (papers 1 and 2 below) of the National Supported Work (NSW) demonstration, as distributed from Rajeev Dehejia's academic page at the National Bureau of Economic Research.
 
 - `nsw_dw.dta`: 445 observations, 185 trainees (`treat == 1`) and 260 experimental controls (`treat == 0`).
 - `cps_controls.dta`: 15,992 observations, all `treat == 0`, the non-experimental CPS comparison group used by Imbens (2015, Table 16).
@@ -20,9 +20,9 @@ Variables: `treat`, `age`, `education`, `black`, `hispanic`, `married`, `nodegre
 
 The distribution page, https://users.nber.org/~rdehejia/nswdata2.html (read 2026-11-17), states: "These data are distributed for attributable non-commercial use (CC by NC)", linking Creative Commons Attribution-NonCommercial 2.0 (https://creativecommons.org/licenses/by-nc/2.0/). The page asks users to cite these three papers:
 
-1. Dehejia RH, Wahba S. Causal effects in non-experimental studies: reevaluating the evaluation of training programs. Journal of the American Statistical Association 1999;94(448):1053-1062.
-2. Dehejia RH, Wahba S. Propensity score matching methods for non-experimental causal studies. Review of Economics and Statistics 2002;84:151-161.
-3. LaLonde RJ. Evaluating the econometric evaluations of training programs with experimental data. American Economic Review 1986;76:604-620.
+1. Dehejia RH, Wahba S. Causal effects in non-experimental studies: reevaluating the evaluation of training programs. Journal of the American Statistical Association. 1999;94(448):1053-1062.
+2. Dehejia RH, Wahba S. Propensity score matching methods for non-experimental causal studies. Review of Economics and Statistics. 2002;84(1):151-161.
+3. LaLonde RJ. Evaluating the econometric evaluations of training programs with experimental data. American Economic Review. 1986;76:604-620.
 
 Data source page: https://users.nber.org/~rdehejia/nswdata2.html
 

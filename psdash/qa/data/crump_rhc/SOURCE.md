@@ -12,7 +12,7 @@ doi:10.1093/biomet/asn055, Section 4 (alpha-hat = 0.1026, Table 2).
 | Retrieved | 2026-11-17 (HTTP 200) |
 | Size | 2,320,412 bytes; 5735 rows x 63 columns (including the row-name column) |
 | sha256 | `9ef4ab578be4b40ad5d97d3a7e08ffdc1f9f76aeeefee51b4996e4221556f8e8` |
-| Original study | Connors AF et al. (1996) JAMA 276:889-897 (SUPPORT; Murphy and Cluff 1990) |
+| Original study | Connors AF et al. (1996) JAMA 276:889-897 (SUPPORT; the study supplement introduced by Murphy and Cluff, J Clin Epidemiol 1990;43 Suppl:V-X, doi:10.1016/0895-4356(90)90210-g) |
 | Distributor | Vanderbilt Department of Biostatistics public dataset repository |
 | Stata checksum | `checksum` CRC 2782662126, filelen 2320412 (asserted by the suite before use) |
 | Licence / terms | https://hbiostat.org/data/ (checked 2026-11-17): "Permission is granted to anyone wishing to use the data sets provided here. Please reference the original paper which, for most data sets, is given in our notes linked below, and note 'Data obtained from http://hbiostat.org/data courtesy of the Vanderbilt University Department of Biostatistics.'" The grant covers use and does not explicitly mention redistribution, so this repository does not track the file. |

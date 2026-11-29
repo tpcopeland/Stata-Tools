@@ -7,7 +7,7 @@
 *   M1  [ST] stcrreg, Example 1, pp.192-193 (hypoxia; Pintilie 2006 cervical cancer data):
 *       `stcrreg ifp tumsize pelnode, compete(failtype == 2)', the SHR table
 *       and the `noshr' replay table, log pseudolikelihood, Wald chi2, counts.
-*   M2  [ST] stcrreg, Example 3, p.196 (udca; Lindor et al. 1994 UDCA trial):
+*   M2  [ST] stcrreg, Example 3, p.196 (udca; the manual's UDCA trial data):
 *       `stcrreg treat lbili stage [iw=wt], compete(etype == 1 2 4 5 6 7 8)
 *       vce(cluster id)' with origin(entry).
 *   M3  [ST] stcrreg postestimation, Example 1, p.216 (hypoxia): the listed

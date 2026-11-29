@@ -116,7 +116,8 @@ program define _qba_crossval_external_main
 
     local ++test_count
     capture noisily {
-        * episensr::misclass() Fink and Lash 2003 exposure example.
+        * episensr::misclass() exposure example (smoking in pregnancy and breast
+        * cancer data of Fink and Lash, Cancer Causes Control 2003;14:497-503).
         qba_misclass, a(215) b(1449) c(668) d(4296) ///
             seca(.78) secb(.78) spca(.99) spcb(.99) ///
             type(exposure)
@@ -196,7 +197,8 @@ program define _qba_crossval_external_main
 
     local ++test_count
     capture noisily {
-        * episensr::selection() Stang et al. 2006 uveal melanoma example.
+        * episensr::selection() uveal melanoma example (data of Stang et al.,
+        * Eur J Cancer Prev 2006;15:165-170).
         qba_selection, a(136) b(107) c(297) d(165) ///
             sela(.94) selb(.85) selc(.64) seld(.25)
         local got_a = r(corrected_a)
@@ -238,7 +240,8 @@ program define _qba_crossval_external_main
 
     local ++test_count
     capture noisily {
-        * episensr::confounders() Tyndall et al. 1996 HIV/circumcision example.
+        * episensr::confounders() HIV/circumcision example (data of Tyndall et al.,
+        * Clin Infect Dis 1996;23:449-453).
         local obs_rr = (105 / (105 + 527)) / (85 / (85 + 93))
         qba_confound, estimate(`obs_rr') measure(RR) ///
             p1(.8) p0(.05) rrcd(.63)
@@ -263,7 +266,8 @@ program define _qba_crossval_external_main
 
     local ++test_count
     capture noisily {
-        * episensr::confounders_evalue() Victoria et al. 1987 RR example.
+        * episensr::confounders_evalue() RR example (breastfeeding and infant deaths;
+        * data of Victora et al., Lancet 1987;2:319-322; episensr misspells it Victoria).
         qba_confound, estimate(3.9) measure(RR) evalue
         local got_evalue = r(evalue)
         _qba_ext_compare, actual(`got_evalue') name("evalue_victoria_point") ///
