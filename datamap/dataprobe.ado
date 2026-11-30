@@ -1,4 +1,4 @@
-*! dataprobe Version 2.1.0  2026/11/16
+*! dataprobe Version 2.1.1  2026/11/30
 *! Console QC and expectation-gate command for the datamap package
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -307,14 +307,12 @@ program define dataprobe, rclass
             local _tt_`_t' `"`r(target)'"'
             local _tr_`_t' = r(replace)
         }
-        foreach _p in "saving snapshot" "saving makespec" "snapshot makespec" {
-            gettoken _a _b : _p
-            local _b = strtrim("`_b'")
-            if "`_tk_`_a''" == "frame" & "`_tk_`_b''" == "frame" & "`_tt_`_a''" == "`_tt_`_b''" {
-                display as error "`_a'() and `_b'() name the same frame `_tt_`_a''"
-                exit 198
-            }
-        }
+        // violations() too (2026-11-30): the later write replaced the
+        // earlier artifact at rc 0; _tk_/_tt_violations from _dataprobe_vopt.
+        // Files compare resolved (_dataprobe_sametgt): ./a.dta, a and an
+        // absolute spelling are one file
+        mata: _dataprobe_sametgt()
+        if `_stbad' exit 198
         local _tol = 1e-8
         local _ctol = 0
         if "`tol'" != "" {
@@ -4512,7 +4510,90 @@ capture mata: mata drop _dataprobe_pmcount()
 capture mata: mata drop _dataprobe_qshowv()
 capture mata: mata drop _dataprobe_lenvput()
 capture mata: mata drop _dataprobe_lenvget()
+capture mata: mata drop _dataprobe_canon()
+capture mata: mata drop _dataprobe_sametgt()
 mata:
+// The resolved spelling of file path p, the rule of _datamap_canon() in
+// datamap.ado (Mata in an autoloaded .ado is private to its file, so each
+// file holds its own copy; keep the two in step): made absolute against the
+// working directory (a leading ~ is the home directory), backslashes as
+// slashes, and empty, . and .. segments resolved by text.  Case-folded off
+// Unix.  With dta, a name without an extension gets .dta, as save adds it.
+string scalar _dataprobe_canon(string scalar p, real scalar dta)
+{
+	string scalar here, r, s, lead
+	string rowvector out
+	real scalar i
+	p = subinstr(strtrim(p), char(92), "/")
+	if (substr(p, 1, 1) == "~" & (strlen(p) == 1 | substr(p, 2, 1) == "/")) {
+		here = pwd()
+		if (_chdir("~") == 0) {
+			p = pwd() + "/" + substr(p, 2, .)
+			(void) _chdir(here)
+		}
+	}
+	if (!pathisabs(p)) p = pwd() + "/" + p
+	r = p
+	lead = (substr(r, 1, 1) == "/" ? "/" : "")
+	out = J(1, 0, "")
+	while (r != "") {
+		i = strpos(r, "/")
+		if (i == 0) {
+			s = r
+			r = ""
+		}
+		else {
+			s = substr(r, 1, i - 1)
+			r = substr(r, i + 1, .)
+		}
+		if (s == "" | s == ".") continue
+		if (s == "..") {
+			if (cols(out) > 1) out = out[|1 \ cols(out) - 1|]  // stata-dev-ignore: shape-dispatch — pops one path segment for "..", not a layout dispatch
+			else out = J(1, 0, "")
+			continue
+		}
+		out = out, s
+	}
+	r = lead + invtokens(out, "/")
+	if (dta & cols(out)) {
+		if (!strpos(out[cols(out)], ".")) r = r + ".dta"
+	}
+	if (c("os") != "Unix") r = strlower(r)
+	return(r)
+}
+// dataprobe's same-target check over the caller's locals _tk_<opt> (frame,
+// file, dofile or empty) and _tt_<opt> for saving(), snapshot(), makespec()
+// and violations(): two that name one frame, or one file however spelled,
+// print the error and set local _stbad 1 (else 0).  Two frames compare by
+// name; a file and a do-file compare as files.
+void _dataprobe_sametgt()
+{
+	string rowvector nm, key
+	string scalar k
+	real matrix pr
+	real scalar i, a, b
+	nm = ("saving", "snapshot", "makespec", "violations")
+	key = J(1, 4, "")
+	for (i = 1; i <= 4; i++) {
+		k = st_local("_tk_" + nm[i])
+		if (k == "frame") key[i] = "frame" + char(9) + st_local("_tt_" + nm[i])
+		else if (k != "") key[i] = "file" + char(9) +
+			_dataprobe_canon(st_local("_tt_" + nm[i]), k == "file")
+	}
+	// the pairs in the order the 2.0.0 check named them
+	pr = (1, 2 \ 1, 3 \ 2, 3 \ 4, 1 \ 4, 2 \ 4, 3)
+	st_local("_stbad", "0")
+	for (i = 1; i <= rows(pr); i++) {
+		a = pr[i, 1]
+		b = pr[i, 2]
+		if (key[a] != "" & key[a] == key[b]) {
+			errprintf("%s() and %s() name the same %s %s\n", nm[a], nm[b],
+				st_local("_tk_" + nm[a]), st_local("_tt_" + nm[a]))
+			st_local("_stbad", "1")
+			return
+		}
+	}
+}
 // _dataprobe_lenvput() holds every local of the calling program (name and
 // contents) in the external _dataprobe_lenv; _dataprobe_lenvget(), run
 // first in the program called next, sets them there and drops the
@@ -5297,6 +5378,12 @@ program define _dataprobe_vopt
         exit 198
     }
     c_local vreplace = (`"`vrest'"' == "replace")
+    // the target and its kind, the rule of _dataprobe_target, for the
+    // caller's same-target check against saving(), snapshot(), makespec()
+    c_local _tt_violations `"`vdest'"'
+    local _vk = cond(substr(`"`vdest'"', -4, 4) == ".dta" | ///
+        strpos(`"`vdest'"', "/") | strpos(`"`vdest'"', "\"), "file", "frame")
+    c_local _tk_violations "`_vk'"
 end
 
 capture program drop _dataprobe_die

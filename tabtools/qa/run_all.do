@@ -252,6 +252,9 @@ local test_files "`test_files' test_cycle_20261119_tabcell.do"
 local test_files "`test_files' test_cycle_20261119_writers.do"
 * 1.2.0 audit follow-up (2026-11-20): typed -1, xlsx()+excel(), models() headers
 local test_files "`test_files' test_cycle_20261120_sentinels.do"
+local test_files "`test_files' test_cycle_20261130_outtab.do"
+local test_files "`test_files' test_cycle_20261130_puttab_stacktab.do"
+local test_files "`test_files' test_cycle_20261130_csv_before_xlsx.do"
 
 local validation_files "validation_tabtools_precision.do validation_stacktab_precision_controls.do"
 local validation_files "`validation_files' validation_crosstab.do"

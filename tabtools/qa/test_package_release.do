@@ -201,9 +201,11 @@ capture noisily {
     * 2.1.18 added _tabtools_xlsx_deferred_styles; 74 since
     * the codex audit of 2026-09-26 (C8) removed the unused
     * _stacktab_get_subopt with the substring block parser.
-    * 130 since 1.2.1 (S2) moved the dead _tabtools_xlsx_read to qa/tools/.
+    * 130 since 1.2.1 (S2) moved the dead _tabtools_xlsx_read to qa/tools/;
+    * 134 since 1.2.2 added _outtab_optlevel, _outtab_ccmark, _comptab_fn_check
+    * and _stratetab_fn_check.
     assert `"`_program_contract_line'"' == ///
-        "PASS programs=130 class_missing=0 wrapper_missing=0"
+        "PASS programs=134 class_missing=0 wrapper_missing=0"
 }
 if _rc == 0 {
     display as result "  PASS: all shipped programs declare a class and restore varabbrev"

@@ -1,4 +1,4 @@
-*! _datamap_md_sections Version 2.1.0  2026/11/16
+*! _datamap_md_sections Version 2.1.1  2026/11/30
 *! datamap's Markdown fragments that need the data: structure, missingness, sample rows
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -405,7 +405,9 @@ void _dms_samples(string scalar vlist, string scalar excl, string scalar dates,
 			}
 			else {
 				x = _st_data(i, st_varindex(v[j]))
-				if (missing(x)) cell = "."
+				// a missing value as written: .a-.z are different reasons
+				// (2026-11-30: every one printed ".")
+				if (missing(x)) cell = strofreal(x)
 				else if (isdt) cell = strtrim(strofreal(x, _dms_datefmt(f, dfmt)))
 				else cell = strtrim(strofreal(x, "%14.0g"))
 			}
@@ -621,20 +623,39 @@ program define _datamap_md_sections, nclass
                             mata: _dms_add("_st", "_ln")
                         }
                         else if `_wnum' {
-                            local w_min = strtrim(string(round(r(min), 0.1), "%14.0g"))
-                            local w_max = strtrim(string(round(r(max), 0.1), "%14.0g"))
+                            local w_lo = r(min)
+                            local w_hi = r(max)
                             local w_mean = strtrim(string(round(r(mean), 0.1), "%14.0g"))
                             // a categorical weight's mean, or a two- or
                             // three-valued one's, gives suppressed cells back
                             local _wcls = cond(`: list vn in catvars', "categorical", "continuous")
+                            // a date (datevars() or a date display format)
+                            // takes the date decision first (2026-11-30: a
+                            // %td weight_date printed its exact day numbers
+                            // under safe)
+                            if `: list vn in datevars' local _wcls "date"
                             local _wnu = -1
                             if "`_wcls'" == "continuous" & `mincell' > 0 {
                                 _datamap_nuniq `vn', cap(0)
                                 local _wnu = r(n)
                             }
-                            _datamap_sumpolicy, class(`_wcls') mincell(`mincell') nuniq(`_wnu')
-                            if r(cathide) | r(momhide) local w_mean "withheld (mincell)"
-                            local _ln "- Survey weight {bq}`vn'{bq}: range `w_min' to `w_max'; mean `w_mean'"
+                            _datamap_sumpolicy, class(`_wcls') vfmt("`: format `vn''") ///
+                                mincell(`mincell') nuniq(`_wnu') `datesafe'
+                            if r(datehide) {
+                                local _ln "- Survey weight {bq}`vn'{bq}: range and mean withheld (datesafe)"
+                            }
+                            else if "`_wcls'" == "date" | r(datefmt) {
+                                // a date's range in its display format; its
+                                // mean is no weight summary
+                                mata: _dms_rangestr("`vn'", `w_lo', `w_hi', 1, ///
+                                    st_local("dateformat"), "_rng")
+                                local _ln "- Survey weight {bq}`vn'{bq}: range `_rng'"
+                            }
+                            else {
+                                if r(cathide) | r(momhide) local w_mean "withheld (mincell)"
+                                mata: _dms_rangestr("`vn'", `w_lo', `w_hi', 0, "", "_rng")
+                                local _ln "- Survey weight {bq}`vn'{bq}: range `_rng'; mean `w_mean'"
+                            }
                             mata: _dms_add("_st", "_ln")
                         }
                     }

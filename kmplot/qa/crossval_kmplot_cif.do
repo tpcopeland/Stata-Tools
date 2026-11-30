@@ -23,7 +23,8 @@
 * (1e-8, ln(-ln) transform, Aalen variance as in stcompet); the log and plain
 * limits against the standard error recovered from stcompet's ln(-ln) limits
 * (1e-8, saved curve and r(landmarks)); and r(landmarks) against the survfit
-* step function.  R and stcompet are required: the suite
+* step function; and, at F = 1, kmplot se missing where stcompet reports se 0
+* (help, Methods).  R and stcompet are required: the suite
 * fails, not skips, without them.
 
 clear all
@@ -432,6 +433,55 @@ foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
 }
 capture erase "`kmfile'"
 capture erase "`kmfile_tr'"
+
+* ---- endpoint F = 1 (kmplot.sthlp, Methods): two subjects failing at 1 and 2.
+* At t = 1 both report F .5 with the same se and ln(-ln) bounds.  At t = 2,
+* where F reaches 1, stcompet reports se 0 (not the previous se carried
+* forward) while kmplot reports se missing; neither reports bounds.
+local ++test_count
+tempfile f1file
+capture noisily {
+    clear
+    input id t d
+    1 1 1
+    2 2 1
+    end
+    quietly stset t, failure(d == 1) id(id)
+    quietly stcompet sc_ci = ci sc_se = se sc_hi = hi sc_lo = lo, compet1(2)
+    sort _t
+    assert _N == 2 & _t[1] == 1 & _t[2] == 2
+    assert reldif(sc_ci[1], .5) < 1e-12 & reldif(sc_ci[2], 1) < 1e-12
+    assert reldif(sc_se[1], sqrt(.125)) < 1e-8
+    assert sc_se[2] == 0
+    assert !missing(sc_lo[1]) & !missing(sc_hi[1])
+    assert missing(sc_lo[2])
+    assert missing(sc_hi[2])
+    local sc_se1 = sc_se[1]
+    local sc_lo1 = sc_lo[1]
+    local sc_hi1 = sc_hi[1]
+    quietly kmplot, compete(d == 2) ci saving("`f1file'", replace) nodraw name(kmcif, replace)
+    use "`f1file'", clear
+    quietly keep if anchor == 0
+    sort time
+    assert _N == 2 & time[1] == 1 & time[2] == 2
+    assert reldif(estimate[2], 1) < 1e-12
+    assert abs(se[1] - `sc_se1') < 1e-8
+    assert abs(lower[1] - `sc_lo1') < 1e-8
+    assert abs(upper[1] - `sc_hi1') < 1e-8
+    assert missing(se[2])
+    assert missing(lower[2])
+    assert missing(upper[2])
+}
+local rc6 = _rc
+if `rc6' == 0 {
+    local ++pass_count
+}
+else {
+    local ++fail_count
+    display as error "FAIL: F = 1 endpoint se/bounds vs stcompet (rc=`rc6')"
+}
+capture erase "`f1file'"
+
 * the r(landmarks) limit checks above must have run, not been skipped
 local ++test_count
 display as text "log/plain r(landmarks) limits checked: `n_lm_bounds'"

@@ -2,9 +2,9 @@
 
 # datamap — Describe and check data you can't share
 
-**Version 2.1.0** | 2026-11-16
+**Version 2.1.1** | 2026-11-30
 
-[![version](https://img.shields.io/badge/version-2.1.0-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-2.1.1-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Migrating from 1.x](#migrating-from-1x)** · **[Using datamap with a coding agent](#using-datamap-with-a-coding-agent)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -508,7 +508,7 @@ The help files document the complete stored-result contracts. The following tabl
 | `r(N)`, `r(n_datasets)`, `r(n_failed)`, `r(n_warned)`, `r(ledger)`, `r(run)` | `dataqa report`: rows read, datasets, failed and warned rows, and the ledger and run read; `r(markdown)` and `r(n_rows)` with `markdown()`; `r(n_bands)` with `bands`. |
 | `r(N)`, `r(n_failed)`, `r(n_errors)`, `r(missing)`, `r(run)` | `dataqa assert`: rows, halting rows, call-error rows, and expected datasets without rows, set also when it halts with r(9); with `baseline()`, `r(baseline)`, `r(n_missing_base)`, `r(missing_base)`, `r(n_optional_absent)`, and `r(optional_absent)`. |
 | `r(N)`, `r(n_scope_dropped)`, `r(saving)` | `dataqa export`: rows written, scope expressions blanked, and the release copy. |
-| `r(n_flags)`, `r(baseline)` | `dataqa compare`: items to review and the baseline run. |
+| `r(n_flags)`, `r(baseline)`, `r(compared)` | `dataqa compare`: items to review, the baseline run, and whether baseline rows were compared (1) or none were found (0). |
 
 ### `datamvp`
 
@@ -547,6 +547,40 @@ The help files document the complete stored-result contracts. The following tabl
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+### 2.1.1 (2026-11-30)
+
+Fixes from two reviews of 2.1.0. Most calls that worked before produce the same output. The lines below describe the calls that changed. Code installed between 17 and 30 November 2026 also reported itself as 2.1.0. It already carried the first group of fixes below.
+
+Hardening shipped on 17 November 2026:
+
+- `$name` and backtick text in `config()` values and `filelist()` names is taken literally and refused by the path guard, never macro-expanded.
+- `detect(panel)` withholds the rows-without-identifier count and rows per unit under `mincell()`, matching the Variables table. `detect(survival)` ranges respect `datesafe`.
+- `dataprobe` changes: `groupstat(ess)` and `stat(ess)` refuse a negative weight with r(459), and `violations()` suboptions are strict. Under `safe`, likely identifiers are left out of gates and refused in `topvalues()`, and date extremes in `inrange()` are withheld. Under the mask, `reconcile()` failing-group counts are masked. A `.dta` name is read as given, never as `.dta.dta`.
+- `datamvp` skips correlations on one observation, and `graph(correlation)` exits r(2001) there.
+- `dataprobe` and `dataqa export` take `$` and backticks in `smallcells()`, `stat()`, `events()` and `allowed()`/`forbid()`/`notvalues()`/`regex()` text literally. `datamvp` handles quote-hostile `bytable()` labels and `graph(patterns) gby()` with user variables named like its scratch variables.
+
+Files and outputs:
+
+- `datamap`: a report could overwrite the dataset it documents. `output(source.dta)` replaced the dataset with Markdown at rc 0. An `output()`, separate report or `saving()` file that names an input dataset, or the `manifest()` or `config()` file, now stops with r(198) before anything is written, and the message names the option that produced the destination.
+- `datamap`: `output()`, the separate reports, the `saving()` file and its csv were never checked against each other, so `output(tables.csv) saving(tables, csv)` kept only the metadata. They are now checked as one set. Spellings of one file (`sub/../a.dta`, an absolute path, `./`, `//`) are compared as resolved paths, case-insensitively on Windows and macOS. Two that name one file stop with r(198).
+- `datamap`: a failed `separate` run could leave earlier reports replaced. A read-only second report gave r(608) after the first had been overwritten. An existing destination that cannot be replaced now stops with r(608) before any dataset is read. All outputs, the `saving()` file and csv included, are copied together. Earlier copies, and the one whose copy failed, are put back if a later copy fails.
+- `datamap`: `saving("x,y.dta", replace)` cut the name at the quoted comma. A quoted `saving()` filename may now hold commas and spaces.
+- `datamap`: `directory()` and `recursive` skipped `.Dta` and other mixed-case extensions on case-sensitive file systems. Every letter case of `.dta` is now found.
+- `dataprobe`: `saving()`, `snapshot()` or `makespec()` could overwrite `violations()` when both named one frame, or one file spelled the same or differently (`./a.dta` and `a.dta`, `./a` and `a.dta`). The call now stops with r(198) before writing either.
+- `dataqa set ... replace` deleted the run's ledger rows before it checked the flow file. An invalid flow file then failed with r(610) and the prior run was lost. Both files are now checked first, and the ledger is restored if the flow file cannot be written. `dataqa flow` and `set, replace` no longer fail with r(3203)/r(3301) on a flow file of exactly one row.
+
+Disclosure control:
+
+- `datamap, safe` (and `datesafe`): a date-formatted survey weight printed its exact range and mean as day numbers in Structure (`detect(survey)` or `autodetect`). The Structure line now reads `range and mean withheld (datesafe)`. Without `datesafe`, the range prints in the date format and the mean is omitted.
+- `datamap, safe quality`: a placeholder candidate in a cell below `mincell()` was named (`97: suppressed (<5)`) in the Candidates section and the `saving()` candidates column, revealing which declared code occurs. It is now left out, just as the Values cell pools such levels.
+- `datamvp, safe` under `by:`: a call on an identifier, date or digit-holding group variable printed the first group heading (e.g. `-> day = 12mar2019`) before refusing with r(198). The check now runs before any heading, including when `safe` comes from `dataqa set agent` or is combined with `nomaskrare`.
+- `datamvp, safe save()` wrote patterns that the `top()` cut (or the default 20-pattern cut) had pooled out of the displayed table. The file now holds exactly the patterns the table names. The help now separates plain `maskrare`/`mincell()`, where `save()` holds every pattern, from `safe`.
+
+Other:
+
+- `datamap, samples()` printed extended missing values `.a`-`.z` as `.` in sample rows. They now print as stored.
+- `dataqa compare` returns `r(compared)`: 1 when baseline rows were compared, 0 when there was no baseline or it had no rows. The new `strict` option turns a missing baseline into r(198) and an empty one into r(2000). Without `strict`, a missing baseline still gives a note and rc 0.
 
 ### 2.1.0 (2026-11-16)
 

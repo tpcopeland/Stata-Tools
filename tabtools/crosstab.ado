@@ -1,4 +1,4 @@
-*! crosstab Version 1.2.1  2026/11/20
+*! crosstab Version 1.2.2  2026/11/30
 *! Cross-tabulation with association measures
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -34,13 +34,13 @@ capture noisily {
     * Auto-load shared helper programs
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -917,6 +917,25 @@ capture noisily {
         return matrix suppression = `_scmask', copy
     }
     return matrix table = `_rtable', copy
+
+**# Workbook preflight
+    * CSV, Markdown, LaTeX and frame() are written before the workbook. Run
+    * the workbook's deterministic checks (Excel limits, destination
+    * directory, an existing file that is not a workbook) first, so a
+    * workbook that cannot be written refuses before any requested output is
+    * replaced. The footnote is one cell written after the sheet, so its
+    * length is checked here too (otherwise the sheet was left half-styled
+    * under r(16116)).
+    if `_has_xlsx' {
+        mata: st_local("_fn_len", strofreal(ustrlen(st_local("footnote"))))
+        if `_fn_len' > 32767 {
+            noisily display as error "footnote() holds " strtrim(string(`_fn_len', "%20.0fc")) " characters; an Excel cell holds at most 32,767; nothing was written"
+            exit 198
+        }
+        if `"`csv'`markdown'`latex'`frame'"' != "" {
+            _tabtools_xlsx_write using `"`xlsx'"', sheet(`"`macval(sheet)'"') preflight
+        }
+    }
 
 **# CSV Export
     if "`csv'" != "" {

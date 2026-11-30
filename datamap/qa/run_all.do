@@ -102,6 +102,11 @@ local core_suites ///
     test_review_2026_11_17_dataprobe.do ///
     test_review_2026_11_17_datamap.do ///
     test_review_2026_11_17_datamvp_dataqa.do ///
+    test_review_2026_11_30_datamap_outputs.do ///
+    test_review_2026_11_30_datamap_reports.do ///
+    test_review_2026_11_30_datamvp.do ///
+    test_review_2026_11_30_dataqa_dataprobe.do ///
+    test_review_2026_11_30_followup.do ///
     validation_datamap.do ///
     validation_datamvp.do
 

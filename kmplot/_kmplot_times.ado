@@ -1,4 +1,4 @@
-*! _kmplot_times Version 1.0.2  2026/11/04
+*! _kmplot_times Version 1.0.3  2026/11/30
 *! Expand numeric time lists without rounding explicit double values
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

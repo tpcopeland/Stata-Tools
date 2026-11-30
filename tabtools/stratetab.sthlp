@@ -283,7 +283,12 @@ active.{p_end}
 Excel and Markdown targets. It may be used with or
 without {opt xlsx()}. The CSV mirrors the workbook with {opt title()} written
 as the first row and {opt footnote()} as the last row, both in the first
-column and the table body between them.{p_end}
+column and the table body between them.
+With {opt xlsx()} and another output, the workbook is checked first (Excel's
+size limits, that its directory exists, and that an existing file is a
+workbook), so a workbook that cannot be written stops {cmd:stratetab} before any
+requested file or frame is replaced; a {opt footnote()} paragraph longer than an Excel cell's 32,767
+characters is refused before anything is written.{p_end}
 
 {phang2}{opt markdown(filename)} exports the rendered table as GitHub-Flavored
 Markdown. It may be used with or without {opt xlsx()}. Markdown tables have

@@ -1268,6 +1268,8 @@ entry with variables {cmd:check}, {cmd:gate}, {cmd:variable}, {cmd:label},
 {cmd:replace}; any other word is r(198) before any work. A {it:name} that ends
 in {opt .dta} or holds a {cmd:/} or {cmd:\} is a file, quoted when it holds a
 space ({cmd:violations("my vio.dta", replace)}); any other name is a frame.
+It cannot name the same frame or file as {opt saving()}, {opt snapshot()}, or
+{opt makespec()} (r(198), before either is written).
 
 {phang}
 {opt ledger(filename[, run(string)])} appends one row per gate entry, passed or

@@ -375,7 +375,12 @@ smaller than the specified threshold.
 {opt csv(filename)} export the composite table to a CSV file. {it:filename} must end in {cmd:.csv} and differ from the
 Excel and Markdown targets. The CSV mirrors
 the workbook with {opt title()} written as the first row and {opt footnote()}
-as the last row, both in the first column and the table body between them.{p_end}
+as the last row, both in the first column and the table body between them.
+With {opt xlsx()} and another output, the workbook is checked first (Excel's
+size limits, that its directory exists, and that an existing file is a
+workbook), so a workbook that cannot be written stops {cmd:comptab} before any
+requested file or frame is replaced; a {opt footnote()} paragraph longer than an Excel cell's 32,767
+characters is refused before anything is written.{p_end}
 
 {phang}
 {opt eplotf:rame(name[, replace])} save a graph-ready composite companion frame for {helpb eplot}; source

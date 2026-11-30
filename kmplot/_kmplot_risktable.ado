@@ -1,4 +1,4 @@
-*! _kmplot_risktable Version 1.0.2  2026/11/04
+*! _kmplot_risktable Version 1.0.3  2026/11/30
 *! Risk table helper for kmplot
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -176,6 +176,26 @@ program define _kmplot_risktable, rclass
             quietly gen byte `rt_loss' = (_d == 0 & !`rt_comp')
         }
 
+        * Masking is decided on people.  The event and censored counts are
+        * counts of exit records, and with id() one subject can supply several
+        * to a cell (repeated failures, or a censoring exit at each gap).  Tag
+        * each subject's earliest event record and earliest censoring exit in
+        * each group: the subject reaches a cumulative cell at tc exactly when
+        * that tagged record has _t <= tc.  stset holds weights constant
+        * within id(), so the summed weight of tagged records is the weighted
+        * number of people.  Without id() every record is a subject.
+        tempvar rt_etag rt_ctag
+        if `"`st_id'"' != "" {
+            quietly bysort `st_id' `grpvar' _d (_t): gen byte `rt_etag' = ///
+                (_n == 1 & _d == 1)
+            quietly bysort `st_id' `grpvar' `rt_loss' (_t): gen byte `rt_ctag' = ///
+                (_n == 1 & `rt_loss' == 1)
+        }
+        else {
+            quietly gen byte `rt_etag' = (_d == 1)
+            quietly gen byte `rt_ctag' = (`rt_loss' == 1)
+        }
+
         tempname rtmat rtwmat rtfmat
         matrix `rtmat' = J(`ngroups' * `ntp', 5, .)
         matrix colnames `rtmat' = group time at_risk events censored
@@ -237,6 +257,16 @@ program define _kmplot_risktable, rclass
                     if _t <= `tc' & `rt_loss' == 1 & `grpvar' == `g', meanonly
                 local wcens_`g'_`j' = r(sum)
                 local pcens_`g'_`j' = r(N)
+                * People behind each count, on the displayed basis (the at-risk
+                * count already is one): the mask is judged on these.
+                local brisk = cond("`riskweight'" == "stset", ///
+                    `wrisk_`g'_`j'', `prisk_`g'_`j'')
+                quietly summarize `rt_weight' ///
+                    if _t <= `tc' & `rt_etag' == 1 & `grpvar' == `g', meanonly
+                local bevt = cond("`riskweight'" == "stset", r(sum), r(N))
+                quietly summarize `rt_weight' ///
+                    if _t <= `tc' & `rt_ctag' == 1 & `grpvar' == `g', meanonly
+                local bcens = cond("`riskweight'" == "stset", r(sum), r(N))
                 * Displayed basis, then masking of people counts 1 .. mask-1.
                 * A masked cell's exact value is kept nowhere past this point.
                 foreach _q in risk evt cens {
@@ -248,7 +278,7 @@ program define _kmplot_risktable, rclass
                     }
                     local m`_q'_`g'_`j' = 0
                     if `mask' > 0 {
-                        if `n`_q'_`g'_`j'' > 0 & `n`_q'_`g'_`j'' < `mask' {
+                        if `b`_q'' > 0 & `b`_q'' < `mask' {
                             local m`_q'_`g'_`j' = 1
                             local n`_q'_`g'_`j' = .
                             local w`_q'_`g'_`j' = .

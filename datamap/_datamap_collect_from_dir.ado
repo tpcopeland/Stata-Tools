@@ -1,4 +1,4 @@
-*! _datamap_collect_from_dir Version 2.1.0  2026/11/16
+*! _datamap_collect_from_dir Version 2.1.1  2026/11/30
 *! Shared datamap directory scanner
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -16,14 +16,16 @@ program define _datamap_collect_from_dir, nclass
 	local opened 1
 
 	if `"`recursive'"' == "" {
-		// *.DTA too: on a case-sensitive file system "*.dta" skipped X.DTA
-	local files : dir `"`directory'"' files "*.dta"
-	local _filesU : dir `"`directory'"' files "*.DTA"
-	local files : list files | _filesU
+		// every file whose extension is .dta in any letter case: on a
+		// case-sensitive file system the globs *.dta and *.DTA skipped
+		// X.Dta (2026-11-30)
+	local files : dir `"`directory'"' files "*"
 	// name order, not file-system order (2.0.0): the dataset numbering and
 	// the Linkage block otherwise differ between ext4 and tmpfs
 	local files : list sort files
 		foreach f of local files {
+			mata: st_local("_isdta", strofreal(strlower(substr(st_local("f"), -4, .)) == ".dta"))
+			if !`_isdta' continue
 			_datamap_dirfile_ok `"`macval(f)'"'
 			if `"`directory'"' != "." {
 				file write `fh' `"`directory'/`f'"' _n
@@ -62,14 +64,15 @@ program define _datamap_recursive_scan, nclass
 		exit 198
 	}
 
-	// *.DTA too: on a case-sensitive file system "*.dta" skipped X.DTA
-	local files : dir `"`directory'"' files "*.dta"
-	local _filesU : dir `"`directory'"' files "*.DTA"
-	local files : list files | _filesU
+	// every file whose extension is .dta in any letter case (2026-11-30:
+	// the globs *.dta and *.DTA skipped X.Dta on a case-sensitive system)
+	local files : dir `"`directory'"' files "*"
 	// name order, not file-system order (2.0.0): the dataset numbering and
 	// the Linkage block otherwise differ between ext4 and tmpfs
 	local files : list sort files
 	foreach f of local files {
+		mata: st_local("_isdta", strofreal(strlower(substr(st_local("f"), -4, .)) == ".dta"))
+		if !`_isdta' continue
 		_datamap_dirfile_ok `"`macval(f)'"'
 		if `"`directory'"' != "." {
 			file write `fh' `"`directory'/`f'"' _n

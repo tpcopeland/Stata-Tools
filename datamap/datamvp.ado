@@ -1,9 +1,82 @@
-*! datamvp Version 2.1.0  2026/11/16
+*! datamvp Version 2.1.1  2026/11/30
 *! Fork of mvpatterns 2.0.0 by Jeroen Weesie (STB-61: dm91)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Missing value pattern analysis with enhanced features
 
-program define datamvp, rclass byable(recall) sortpreserve
+program define datamvp, rclass byable(onecall)
+    version 16.0
+    * by: (2.1.1, F10).  Stata prints each group's "-> var = value" header
+    * before a byable(recall) program body runs, so a safe check made in
+    * the body came after the first header had shown a protected value.
+    * Under safe the by variables are checked here, before any header;
+    * the groups are then dispatched to the body, which is unchanged.
+    if _by() {
+        local _uservarabbrev `c(varabbrev)'
+        set varabbrev off
+        capture noisily {
+            mata: st_local("_nomask_explicit", strofreal(_datamap_nomask_explicit(st_local("0"))))
+            syntax [anything(everything)] [, SAFE *]
+            local _safe = ("`safe'" != "")
+            // the body's session-default read, so the same calls fail
+            if `"$DATAMAP_DQ"' != "" & !`_safe' {
+                local _dqrc = 0
+                if `_nomask_explicit' {
+                    capture _datamap_dqdefaults
+                    local _dqrc = _rc
+                }
+                else _datamap_dqdefaults
+                if !`_dqrc' & r(safe) == 1 local _safe = 1
+            }
+            if `_safe' {
+                if `_nomask_explicit' {
+                    di as err "safe cannot be combined with nomaskrare"
+                    exit 198
+                }
+                _datamvp_safe_gvchk `_byvars'
+            }
+        }
+        local rc = _rc
+        set varabbrev `_uservarabbrev'
+        if `rc' exit `rc'
+        capture noisily by `_byvars' `_byrc0': _datamvp_run `macval(0)'  // stata-dev-ignore: capture-rc — if/else branches: only one capture runs; _rc is read on the next line after the else
+    }
+    else capture noisily _datamvp_run `macval(0)'
+    // the body posts its analytical r() before a failing graph or file
+    // step; forward it on the error path too, then return the error
+    local rc = _rc
+    return add
+    if `rc' exit `rc'
+end
+
+* safe: refuse an identifier, a date, or text holding a digit as a group
+* variable, whose values datamvp prints (by headers, bytable() rows, gby()
+* and over() keys).  Used by the by: dispatch above and by the body.
+capture program drop _datamvp_safe_gvchk
+program define _datamvp_safe_gvchk
+    version 16.0
+    local _gvchk : list uniq 0
+    if "`_gvchk'" != "" {
+        _datamap_idnames `_gvchk'
+        local _bad "`r(names)'"
+        foreach v of local _gvchk {
+            capture confirm string variable `v'
+            if !_rc {
+                qui count if ustrregexm(`v', "\p{Nd}")
+                if r(N) local _bad "`_bad' `v'"
+            }
+            else if regexm("`: format `v''", "^%-?(t|d)") local _bad "`_bad' `v'"
+        }
+        local _bad : list uniq _bad
+        if "`_bad'" != "" {
+            di as err "safe: a group variable's values are printed; `_bad' is an identifier, a date, or text holding a digit"
+            exit 198
+        }
+    }
+end
+
+* The command body: byable(recall), reached through datamvp above.
+capture program drop _datamvp_run
+program define _datamvp_run, rclass byable(recall) sortpreserve
     version 16.0
     local _legacy_globals : all globals
     foreach g in S_1 S_2 S_FN S_FNDATE S_1_full ReS_Call ReS_j ReS_jv ///
@@ -129,24 +202,7 @@ program define datamvp, rclass byable(recall) sortpreserve
         }
         local _gvchk "`gby' `over' `bytable'"
         if _by() local _gvchk "`_gvchk' `_byvars'"
-        local _gvchk : list uniq _gvchk
-        if "`_gvchk'" != "" {
-            _datamap_idnames `_gvchk'
-            local _bad "`r(names)'"
-            foreach v of local _gvchk {
-                capture confirm string variable `v'
-                if !_rc {
-                    qui count if ustrregexm(`v', "\p{Nd}")
-                    if r(N) local _bad "`_bad' `v'"
-                }
-                else if regexm("`: format `v''", "^%-?(t|d)") local _bad "`_bad' `v'"
-            }
-            local _bad : list uniq _bad
-            if "`_bad'" != "" {
-                di as err "safe: a group variable's values are printed; `_bad' is an identifier, a date, or text holding a digit"
-                exit 198
-            }
-        }
+        _datamvp_safe_gvchk `_gvchk'
     }
     * Mask threshold m: mincell() when given, 5 under maskrare alone.  With
     * m > 0 no count from 1 to m-1 is printed, and no percentage or
@@ -1432,31 +1488,28 @@ program define datamvp, rclass byable(recall) sortpreserve
         preserve
         local _owned_preserved = 1
         qui keep if `isf'
-        qui keep `mv_patt' `mv_n' `ng' `patpct' `cpct'
+        qui keep `mv_patt' `mv_n' `ng' `patpct' `cpct' `order'
         qui rename `mv_patt' pattern
         qui rename `mv_n' nmiss
         qui rename `ng' freq
         qui rename `patpct' percent
         qui rename `cpct' cumpct
-        * safe: the file says no more than the table.  A pattern below m is
-        * left out, and the smallest kept one joins them until the rows left
-        * out are 0 or m or more (N is printed); cumpct would give their
-        * counts back, so it is not written.
+        * safe: the file says no more than the table.  It holds the
+        * patterns the table lists by name (_shownord, the table's own
+        * keep/pool decision: the top() cut, the mask, and the smallest
+        * patterns pooled with them); every other pattern is left out.
+        * cumpct would give the left-out counts back, so it is not written.
+        * (2.1.1, F11: the file was rebuilt from the mask alone, and wrote
+        * the patterns beyond top() one by one.)
         if `_safe' {
-            qui gen byte _pool = (freq < `_m')
-            qui summarize freq if _pool, meanonly
-            local _pf = r(sum)
-            while `_pf' >= 1 & `_pf' < `_m' {
-                qui count if !_pool
-                if r(N) == 0 continue, break
-                qui summarize freq if !_pool, meanonly
-                qui replace _pool = 1 if !_pool & freq == r(min) & sum(!_pool & freq == r(min)) == 1
-                qui summarize freq if _pool, meanonly
-                local _pf = r(sum)
+            qui gen byte _keep = 0
+            foreach _k of local _shownord {
+                qui replace _keep = 1 if `order' == `_k'
             }
-            qui drop if _pool
-            qui drop _pool cumpct
+            qui keep if _keep
+            qui drop _keep cumpct
         }
+        qui drop `order'
         qui compress
         
         * Check if it's a frame name or filename

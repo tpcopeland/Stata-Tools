@@ -1,4 +1,4 @@
-*! _tabtools_flatframe Version 1.2.1  2026/11/20
+*! _tabtools_flatframe Version 1.2.2  2026/11/30
 *! Flatten a regtab/effecttab display dataset for frame(name, flat)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

@@ -1,4 +1,4 @@
-*! _dataqa_flow Version 2.1.0  2026/11/16
+*! _dataqa_flow Version 2.1.1  2026/11/30
 *! dataqa flow: cohort attrition (CONSORT) steps with disclosure-safe reporting
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -229,14 +229,16 @@ end
 // clear [, ledger() run() flow() all]: the steps of one flow of the run, or
 // with all every flow of the run.  efile() (internal, dataqa set ...,
 // replace) names the ledger file as written, the shard in a worker session,
-// and clears every flow of run() in its flow file without printing.
+// and clears every flow of run() in its flow file without printing; with
+// validate (internal too) it only checks that file's schema and writes
+// nothing, so dataqa set checks the flow file before it touches the ledger.
 capture program drop _dataqa_flow_clear
 program define _dataqa_flow_clear, rclass
     version 16.0
     local _f_made = 0
     tempname F
     capture noisily {
-        syntax [, LEDger(string) RUN(string) FLOW(name) ALL EFILE(string)]
+        syntax [, LEDger(string) RUN(string) FLOW(name) ALL EFILE(string) VALIDATE]
         local rungiven = (`"`macval(run)'"' != "")
         if "`all'" != "" & "`flow'" != "" {
             display as error "dataqa flow clear: give flow() or all, not both"
@@ -262,9 +264,11 @@ program define _dataqa_flow_clear, rclass
             frame `F' {
                 quietly use `"`ff'"', clear
                 _dataqa_flow_schema `"`ff'"'
-                mata: st_local("n", strofreal(_dataqa_fclear(st_local("run"), ///
-                    ("`all'" != "" ? "" : st_local("flow")))))
-                if `n' quietly save `"`ff'"', replace
+                if "`validate'" == "" {
+                    mata: st_local("n", strofreal(_dataqa_fclear(st_local("run"), ///
+                        ("`all'" != "" ? "" : st_local("flow")))))
+                    if `n' quietly save `"`ff'"', replace
+                }
             }
         }
         if `"`efile'"' == "" {
@@ -517,8 +521,12 @@ real scalar _dataqa_fnids(string scalar v)
 // rows of the flow file in memory that belong to (run, flow)
 real colvector _dataqa_fsel(string scalar run, string scalar flow)
 {
+	real matrix s
 	if (st_nobs() == 0) return(J(0, 1, .))
-	return(selectindex((st_sdata(., "run") :== run) :& (st_sdata(., "flow") :== flow)))
+	// a 1x1 condition gives a 1x0 row when false (2026-11-30: a step of a
+	// second run in a one-row flow file was r(3203))
+	s = selectindex((st_sdata(., "run") :== run) :& (st_sdata(., "flow") :== flow))
+	return(length(s) ? colshape(s, 1) : J(0, 1, .))
 }
 // step: drop the name and later steps when re-recorded; the previous
 // step's counts and the new step number
@@ -561,7 +569,11 @@ void _dataqa_fstep(string scalar run, string scalar flow, string scalar nm)
 real scalar _dataqa_fclear(string scalar run, string scalar flow)
 {
 	real colvector sel, d
-	if (flow == "") sel = (st_nobs() ? selectindex(st_sdata(., "run") :== run) : J(0, 1, .))
+	real matrix s
+	if (flow == "") {
+		s = (st_nobs() ? selectindex(st_sdata(., "run") :== run) : J(0, 1, .))
+		sel = (length(s) ? colshape(s, 1) : J(0, 1, .))
+	}
 	else sel = _dataqa_fsel(run, flow)
 	if (rows(sel) == 0) return(0)
 	d = J(st_nobs(), 1, 0)

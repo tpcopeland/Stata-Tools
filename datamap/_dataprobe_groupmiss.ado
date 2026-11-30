@@ -1,4 +1,4 @@
-*! _dataprobe_groupmiss Version 2.1.0  2026/11/16
+*! _dataprobe_groupmiss Version 2.1.1  2026/11/30
 *! Group sizes, complete-case counts, and missing counts by group, one pass
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

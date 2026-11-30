@@ -1,4 +1,4 @@
-*! ratetab Version 1.2.1  2026/11/20
+*! ratetab Version 1.2.2  2026/11/30
 *! Events, person-time and incidence rates (CI) by grouping variables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -58,13 +58,13 @@ program define ratetab, rclass
         * _tabtools_st_timescale)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111

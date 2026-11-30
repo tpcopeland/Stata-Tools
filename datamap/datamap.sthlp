@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.0  16nov2026}{...}
+{* *! version 2.1.1  30nov2026}{...}
 {vieweralsosee "[D] describe" "help describe"}{...}
 {vieweralsosee "[D] codebook" "help codebook"}{...}
 {vieweralsosee "[R] summarize" "help summarize"}{...}
@@ -172,7 +172,8 @@ current directory. At most one of {opt single()}, {opt directory()},
 the file is not in the current directory.
 
 {phang}
-{opt dir:ectory(path)} documents every {opt .dta} file in {it:path}; only that
+{opt dir:ectory(path)} documents every {opt .dta} file in {it:path}, whatever
+the letter case of the extension ({opt .Dta} and {opt .DTA} too); only that
 folder is scanned unless {opt recursive} is given. Files are documented in name
 order; with {opt recursive}, a folder's files come first, then its subfolders
 in name order.
@@ -204,16 +205,25 @@ output is written.
 {phang}
 {opt o:utput(filename)} names the document; the default is {bf:datamap.md}. The
 document is built in a temporary file and copied over {opt output()} only when
-it is complete, so a failed run leaves the previous file in place. With
-{opt separate}, {opt output()} is ignored.
+it is complete, so a failed run leaves the previous file in place. Every
+destination (the document or the separate documents, the {opt saving()} file
+and its csv) is checked before any dataset is read: two that name one file, or
+one that names an input dataset or the {opt manifest()} or {opt config()}
+file, are r(198). Paths are compared as resolved, so
+{bf:./}, {bf:..}, repeated slashes, and an absolute or relative spelling of one
+file are the same file. An existing destination that cannot be replaced (for
+example, read-only) is r(608) at that check. All outputs are copied into place
+together: if a copy fails, the files already copied are put back as they were.
+With {opt separate}, {opt output()} is ignored.
 
 {phang}
 {opt sep:arate} writes one document per dataset instead of one combined
 document. Each is named {it:dataset}{opt suffix()}{cmd:.md} and written beside
 its dataset, or in {opt outdir()}; the data in memory is named
 {bf:memory}. Two datasets that would write the same file are refused with
-r(198). Every file is staged before the first is copied, so a failure writes
-no file. There is no Contents list and no Linkage section, and
+r(198), however the paths are spelled. Every file is staged before the first is
+copied, and the copies are all-or-nothing, so a failure leaves every earlier
+document as it was. There is no Contents list and no Linkage section, and
 {cmd:r(output)} is not set (see {cmd:r(outputs)}). {opt separate} cannot be
 combined with {opt append}.
 
@@ -235,7 +245,8 @@ document options or with {opt separate}.
 {phang}
 {opt sav:ing(name[, replace csv])} writes the variable-level metadata table as
 a Stata dataset with one row per documented variable. A name with no extension
-gets {bf:.dta}. Without {cmd:replace}, an existing file is r(602) and is
+gets {bf:.dta}. Quote a name that holds spaces or commas:
+{cmd:saving("my, table.dta", replace)}. Without {cmd:replace}, an existing file is r(602) and is
 detected before any output is written. {cmd:csv} also writes the same table as
 {it:name}{bf:.csv}: every string quoted, numbers at full precision, a plain
 missing value as an empty cell and an extended missing value (such as {bf:.s})
@@ -462,7 +473,9 @@ two-valued variables; a date-formatted variable is never listed),
 variable prints in the date format when it is date-formatted, and not at all
 under {opt datesafe}), {bf:survey} (weights, strata,
 clusters; the mean of a categorical weight is withheld under {opt mincell()},
-and a weight with no nonmissing values reads {bf:no nonmissing values}),
+a weight with no nonmissing values reads {bf:no nonmissing values}, and a
+date-formatted weight prints its range in the date format and no mean, or
+reads {bf:range and mean withheld (datesafe)} under {opt datesafe}),
 and {bf:common} (identifiers, dates, demographics, exposures, and outcomes by
 name pattern).
 
@@ -501,7 +514,8 @@ stand in for a missing or unknown value: the placeholder dates
 daily or datetime variable; dates after the run date in any variable with a
 date family other than business-daily or generic; and the values you declare
 in {opt placeholders()}. Each prints as {it:value}{bf:: }{it:n}{bf: rows} with
-{opt mincell()} applied. Nothing is recoded or excluded because a value is a
+{opt mincell()} applied; under {opt safe} a candidate below {opt mincell()}
+is not listed. Nothing is recoded or excluded because a value is a
 candidate.
 
 {pmore}
@@ -527,7 +541,8 @@ counts below {opt mincell()} are suppressed, and the complete-row count reads
 {phang}
 {opt sam:ples(#)} adds a {bf:Sample rows} section with the first {it:#}
 observations. Excluded variables print {bf:[MASKED]}, and under
-{opt datesafe} date variables print {bf:[DATE SUPPRESSED]}. Rows are
+{opt datesafe} date variables print {bf:[DATE SUPPRESSED]}. A missing value
+prints as stored: {bf:.}, or the extended code {bf:.a} to {bf:.z}. Rows are
 row-level data: use {opt samples()} with {opt exclude()} and {opt datesafe},
 and not with {opt safe}, which refuses it.
 
@@ -736,7 +751,9 @@ counts.{p_end}
 named: the Values cell ends with {bf:other values: suppressed (<}{it:#}{bf: each)},
 {it:#} the {opt mincell()} value (or reads {bf:all values: ...}), as {cmd:dataprobe} prints {bf:[suppressed]} under
 {opt maskrare}. Without {opt safe} such a level is named and only its count is
-suppressed.{p_end}
+suppressed. Under {opt safe} a placeholder candidate held by fewer than
+{opt mincell()} rows is not named either, in the report or in the
+{opt saving()} {bf:candidates} column.{p_end}
 {phang2}{hline 2} {bf:Free-text metadata prints as written}: the data label,
 dataset notes (the header), variable labels, value labels, and, when asked for
 with {opt columns()} or written by {opt saving()}, variable notes and
@@ -964,7 +981,7 @@ without the {bf:_recursive} form: {bf:memory}, {bf:single}, {bf:filelist},
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 2.1.0, 2026-11-16{p_end}
+{pstd}Version 2.1.1, 2026-11-30{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

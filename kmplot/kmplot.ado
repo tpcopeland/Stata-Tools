@@ -1,4 +1,4 @@
-*! kmplot Version 1.0.2  2026/11/04
+*! kmplot Version 1.0.3  2026/11/30
 *! Publication-ready Kaplan-Meier survival, cumulative failure and cumulative incidence plots
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -395,23 +395,46 @@ program define kmplot, rclass
             local `_fo'_file `"`_f'"'
             local `_fo'_opts `"`_o'"'
         }
-        * saving() and risksaving() must be two files.  Compared as save
-        * resolves them: relative to the working directory, .dta added to a
-        * name without an extension, ignoring case where the file system
-        * does.
-        if `"`saving_file'"' != "" & `"`risksaving_file'"' != "" {
-            foreach _fo in saving risksaving {
-                mata: st_local("_p", st_local(st_local("_fo") + "_file"))
-                if substr(`"`_p'"', 1, 2) == "~/" {
-                    local _p `"`: environment HOME'`=substr(`"`_p'"', 2, .)'"'
-                }
-                mata: st_local("_p", pathresolve(c("pwd"), st_local("_p")))
-                mata: st_local("_p", st_local("_p") + (pathsuffix(st_local("_p")) == "" ? ".dta" : ""))
-                if "`c(os)'" != "Unix" local _p = lower(`"`_p'"')
-                local _abs_`_fo' `"`_p'"'
+        * export(), saving() and risksaving() must name different files, or
+        * one write replaces another.  Each name is compared as its writer
+        * resolves it: relative to the working directory, .dta added to a
+        * saving()/risksaving() name without an extension (graph export
+        * writes export() under the name given), and the directory part
+        * resolved through symbolic links by changing into it and reading
+        * the physical working directory back, so that two spellings of one
+        * directory compare equal.  Case is ignored where the file system
+        * does.  save and graph export replace a symbolic link at the file
+        * itself rather than write through it, so only directories are
+        * resolved.  A directory that cannot be entered is compared as
+        * typed; writing into it fails anyway.
+        local _abs_export ""
+        local _abs_saving ""
+        local _abs_risksaving ""
+        foreach _fo in export saving risksaving {
+            mata: st_local("_p", st_local(st_local("_fo") + "_file"))
+            if `"`_p'"' == "" continue
+            if substr(`"`_p'"', 1, 2) == "~/" {
+                local _p `"`: environment HOME'`=substr(`"`_p'"', 2, .)'"'
             }
-            if `"`_abs_saving'"' == `"`_abs_risksaving'"' {
-                noisily display as error `"saving() and risksaving() name the same file, `_abs_saving'; give two file names"'
+            mata: st_local("_pf", pathbasename(st_local("_p"))); st_local("_pd", substr(st_local("_p"), 1, strlen(st_local("_p")) - strlen(st_local("_pf"))))
+            if "`_fo'" != "export" {
+                mata: st_local("_pf", st_local("_pf") + (pathsuffix(st_local("_pf")) == "" ? ".dta" : ""))
+            }
+            mata: st_local("_pwd0", pwd()); st_local("_pd_rc", strofreal(_chdir(st_local("_pd") == "" ? "." : st_local("_pd")))); st_local("_pd_real", pwd()); chdir(st_local("_pwd0"))
+            if "`_pd_rc'" == "0" {
+                mata: st_local("_p", st_local("_pd_real") + st_local("_pf"))
+            }
+            else {
+                mata: st_local("_p", pathresolve(c("pwd"), st_local("_pd") + st_local("_pf")))
+            }
+            if "`c(os)'" != "Unix" local _p = lower(`"`_p'"')
+            local _abs_`_fo' `"`_p'"'
+        }
+        foreach _pair in "saving risksaving" "export saving" "export risksaving" {
+            gettoken _fa _fb : _pair
+            local _fb = strtrim("`_fb'")
+            if `"`_abs_`_fa''"' != "" & `"`_abs_`_fa''"' == `"`_abs_`_fb''"' {
+                noisily display as error `"`_fa'() and `_fb'() name the same file, `_abs_`_fa''; give two file names"'
                 exit 198
             }
         }
@@ -776,30 +799,77 @@ program define kmplot, rclass
                 exit 198
             }
             local _bo_list "`r(numlist)'"
+            * numlist shows its result rounded (1.000000000000002 comes back
+            * as 1), so it only validates.  A list of plain numbers is read
+            * from the typed text with real(), which is exact.  A list with a
+            * range (1/3, 1(1)3, 1 2 to 4, ...) is read from numlist and must
+            * consist of whole numbers shown in full; anything else could
+            * have been rounded and is refused rather than matched.
+            local _bo_typed = subinstr(`"`byorder'"', ",", " ", .)
+            local _bo_plain = 1
+            foreach _bo of local _bo_typed {
+                if missing(real(`"`_bo'"')) local _bo_plain = 0
+            }
+            if `_bo_plain' local _bo_req `"`_bo_typed'"'
+            else {
+                foreach _bo of local _bo_typed {
+                    if !missing(real(`"`_bo'"')) & real(`"`_bo'"') != floor(real(`"`_bo'"')) {
+                        noisily display as error "byorder(): with a range, every value must be a whole number; list other levels one by one"
+                        exit 198
+                    }
+                }
+                foreach _bo of local _bo_list {
+                    if !ustrregexm(`"`_bo'"', "^-?[0-9]+$") {
+                        noisily display as error "byorder(): with a range, every value must be a whole number; list other levels one by one"
+                        exit 198
+                    }
+                }
+                local _bo_req `"`_bo_list'"'
+            }
+            * The exact value of each level, from the data (r(min) and
+            * matrix elements are doubles).
+            tempname _bo_L _bo_x
+            matrix `_bo_L' = J(`ngroups', 1, .)
+            forvalues g = 1/`ngroups' {
+                quietly summarize `by' if `grpid' == `g', meanonly
+                matrix `_bo_L'[`g', 1] = r(min)
+            }
+            local _bo_float = ("`: type `by''" == "float")
             local _bo_new ""
-            foreach _bo of local _bo_list {
-                * An exact match wins; otherwise one level equal at float
-                * precision (a float by() variable typed in decimal).  Two such
-                * levels cannot be told apart, so that is an error, not a pick.
+            foreach _bo of local _bo_req {
+                * The level equal to the typed value.  A float by() variable
+                * holds a decimal such as .1 only to float precision, so it
+                * is also matched there; one float value can equal at most
+                * one float level.  Other storage types match exactly.
+                scalar `_bo_x' = real(`"`_bo'"')
                 local _bo_hit = 0
-                local _bo_fhits ""
-                local g = 0
-                foreach lev of local bylevels {
-                    local ++g
-                    if `lev' == `_bo' local _bo_hit = `g'
-                    else if float(`lev') == float(`_bo') local _bo_fhits "`_bo_fhits' `g'"
+                forvalues g = 1/`ngroups' {
+                    if el(`_bo_L', `g', 1) == scalar(`_bo_x') local _bo_hit = `g'
                 }
-                if `_bo_hit' == 0 & `: word count `_bo_fhits'' > 1 {
-                    noisily display as error "byorder(): `_bo' matches more than one level of `by' at float precision; type the level in full"
-                    exit 198
+                if `_bo_hit' == 0 & `_bo_float' {
+                    forvalues g = 1/`ngroups' {
+                        if el(`_bo_L', `g', 1) == float(scalar(`_bo_x')) local _bo_hit = `g'
+                    }
                 }
-                if `_bo_hit' == 0 & "`_bo_fhits'" != "" local _bo_hit = `_bo_fhits'
                 if `_bo_hit' == 0 {
-                    noisily display as error "byorder(): `_bo' is not a level of `by' in the analysis sample"
+                    * Name the levels equal at float precision in full, so
+                    * that one of them can be typed.
+                    local _bo_near ""
+                    forvalues g = 1/`ngroups' {
+                        if float(el(`_bo_L', `g', 1)) == float(scalar(`_bo_x')) {
+                            local _bo_near "`_bo_near' `=strtrim(string(el(`_bo_L', `g', 1), "%21.17g"))'"
+                        }
+                    }
+                    if "`_bo_near'" != "" {
+                        noisily display as error "byorder(): `_bo' is not a level of `by' in the analysis sample; levels close to it, in full:`_bo_near'"
+                    }
+                    else {
+                        noisily display as error "byorder(): `_bo' is not a level of `by' in the analysis sample"
+                    }
                     exit 198
                 }
                 if `: list _bo_hit in _bo_new' {
-                    noisily display as error "byorder(): level `_bo' is listed more than once"
+                    noisily display as error "byorder(): `_bo' names a level that is already listed"
                     exit 198
                 }
                 local _bo_new "`_bo_new' `_bo_hit'"
@@ -891,12 +961,20 @@ program define kmplot, rclass
             quietly replace `km_comp' = 1 if _d == 0 & `_cexp' != 0 `_cut'
             local _st_id_c : char _dta[st_id]
             if `"`_st_id_c'"' != "" {
+                * Either event ends follow-up: the cumulative incidence is of
+                * a subject's first event (Coviello and Boggess 2004, 103-104).
+                * Any later record of the same subject, contiguous or after a
+                * gap, is refused (the sample has no overlapping records).
                 tempvar _cnext
-                quietly bysort `_st_id_c' (_t0 _t): gen byte `_cnext' = ///
-                    (_n < _N & _t0[_n + 1] <= _t)
+                quietly bysort `_st_id_c' (_t0 _t): gen byte `_cnext' = (_n < _N)
                 quietly count if `km_comp' & `_cnext'
                 if r(N) > 0 {
                     noisily display as error "compete() is true on `r(N)' records that are followed by further follow-up for the same `_st_id_c'; a competing event must end follow-up"
+                    exit 459
+                }
+                quietly count if _d == 1 & `_cnext'
+                if r(N) > 0 {
+                    noisily display as error "compete(): `r(N)' failure records are followed by further follow-up for the same `_st_id_c'; with compete(), the failure of interest must end follow-up (the cumulative incidence counts a subject's first event only)"
                     exit 459
                 }
                 drop `_cnext'
@@ -1226,7 +1304,7 @@ program define kmplot, rclass
             * Kept for a second call: kmplot may redraw the risk panel with a
             * wider title margin once it has measured both panels.  Rows added
             * after this point (plot anchors, band rows) are not in the sample.
-            local _km_rt_args `"grpvar(`grpid') ngroups(`ngroups') colors(`colors') scheme(`scheme') xmax(`tmax') `tp_opt' graphname(`_kmplot_risk_graph') `macval(rt_xtitle_opt)' `rt_xlabel_opt' `rt_ylabel_opt' `rt_height_opt' `rt_flags' compvar(`km_comp') riskweight(`riskweight') `rt_mask_opt' regionopts(`macval(_km_region_only)') `rt_ylabhi_opt' callerversion("1.0.2") toptimeaxis"'
+            local _km_rt_args `"grpvar(`grpid') ngroups(`ngroups') colors(`colors') scheme(`scheme') xmax(`tmax') `tp_opt' graphname(`_kmplot_risk_graph') `macval(rt_xtitle_opt)' `rt_xlabel_opt' `rt_ylabel_opt' `rt_height_opt' `rt_flags' compvar(`km_comp') riskweight(`riskweight') `rt_mask_opt' regionopts(`macval(_km_region_only)') `rt_ylabhi_opt' callerversion("1.0.3") toptimeaxis"'
             tempvar _km_rt_row
             quietly gen byte `_km_rt_row' = 1
             _kmplot_risktable, `macval(_km_rt_args)'

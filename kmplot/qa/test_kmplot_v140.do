@@ -569,18 +569,18 @@ capture noisily {
             tempname lm
             matrix `lm' = r(landmarks)
             * Group 1: S=1 at 0 and 1.5, 0<S<1 at 2, S=0 at 5.
-            assert missing(`lm'[1, 4], `lm'[1, 5], `lm'[2, 4], `lm'[2, 5])
+            assert missing(`lm'[1, 4]) & missing(`lm'[1, 5]) & missing(`lm'[2, 4]) & missing(`lm'[2, 5])
             assert !missing(`lm'[3, 4], `lm'[3, 5])
             assert `lm'[4, 3] == ("`mode'" == "failure")
-            assert missing(`lm'[4, 4], `lm'[4, 5])
+            assert missing(`lm'[4, 4]) & missing(`lm'[4, 5])
             * Group 2 (all censored): S=1, no bounds.
-            assert missing(`lm'[5, 4], `lm'[5, 5])
+            assert missing(`lm'[5, 4]) & missing(`lm'[5, 5])
             preserve
             use "`curve'", clear
             local one = ("`mode'" == "survival")
-            assert missing(lower, upper) if inlist(estimate, 0, 1)
+            assert missing(lower) & missing(upper) if inlist(estimate, 0, 1)
             assert !missing(lower, upper) if !inlist(estimate, 0, 1)
-            assert missing(lower, upper) if anchor
+            assert missing(lower) & missing(upper) if anchor
             restore
         }
     }

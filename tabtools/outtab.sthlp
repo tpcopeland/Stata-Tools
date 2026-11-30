@@ -106,8 +106,11 @@ variance clustered on the mother. The
 ratio is read from {cmd:r(table)} as the command reports it, so ask for
 the ratio scale there ({cmd:irr}, {cmd:or}, {cmd:eform}) or give {opt eform}, not
 both: {opt eform} with an estimator that already reports the ratio is an error. The
-interval level is the estimator's ({cmd:level()} in its options, or
-{cmd:c(level)}).
+interval level in the headers is the one the fits used, read back from each
+fit's {cmd:r(table)}; when no model was fitted, it is the estimator's
+{cmd:level()} as Stata parses it (any spacing or abbreviation, in any
+{cmd:||} equation of a multilevel estimator), or {cmd:c(level)}; two
+different {cmd:level()} values are an error.
 
 {phang}
 {opt minevents(#)} fits the models of a row only when the exposed group has at
@@ -122,7 +125,8 @@ converges to a huge negative or positive coefficient), prints {cmd:not estimable
 
 {phang}
 Adjusted models are complete-case: each model is fitted on the analysis rows
-with every covariate in its specification observed, while the events/N columns
+with every covariate in its specification observed (each term as the estimator
+evaluates it, so {cmd:L.x} or {cmd:D.x} is missing in the first periods), while the events/N columns
 are crude counts on all analysis rows (outcome and exposure observed, in the
 panel and {opt obsprefix()} sample). {opt droptext(text)} is printed, instead
 of a ratio, when the estimator itself drops rows of that complete-case sample

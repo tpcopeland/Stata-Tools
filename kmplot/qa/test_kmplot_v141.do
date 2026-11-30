@@ -129,10 +129,10 @@ capture noisily {
         matrix `lm' = r(landmarks)
         assert !missing(`lm'[1, 4], `lm'[1, 5])
         assert `lm'[2, 3] == ("`mode'" == "failure")
-        assert missing(`lm'[2, 4], `lm'[2, 5])
+        assert missing(`lm'[2, 4]) & missing(`lm'[2, 5])
         preserve
         use "`curve'", clear
-        assert missing(lower, upper) if time == 5
+        assert missing(lower) & missing(upper) if time == 5
         assert !missing(lower, upper) if time == 4
         * Plot-only rows never reach the saved data.
         assert !missing(group, time)
@@ -176,7 +176,7 @@ capture noisily {
     quietly summarize upper if time == 22, meanonly
     assert !missing(r(mean), scalar(hi23))
     assert reldif(r(mean), scalar(hi23)) < 1e-6
-    assert missing(lower, upper) if time == 23
+    assert missing(lower) & missing(upper) if time == 23
     restore
     scalar drop lo23 hi23
 

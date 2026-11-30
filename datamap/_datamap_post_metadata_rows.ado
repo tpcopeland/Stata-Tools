@@ -1,4 +1,4 @@
-*! _datamap_post_metadata_rows Version 2.1.0  2026/11/16
+*! _datamap_post_metadata_rows Version 2.1.1  2026/11/30
 *! Post common variable-metadata rows from a loaded dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 

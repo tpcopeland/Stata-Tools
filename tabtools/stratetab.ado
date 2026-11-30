@@ -1,4 +1,4 @@
-*! stratetab Version 1.2.1  2026/11/20
+*! stratetab Version 1.2.2  2026/11/30
 *! Author: Timothy P Copeland, Karolinska Institutet
 
 /*
@@ -54,7 +54,7 @@ capture putexcel close
 * Auto-load shared helper programs if not already in memory
 capture _tabtools_helpers_ready
 if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
 * (a session can hold an older _tabtools_common.ado's programs: run,
 * so discard keeps them; this release's Mata must be there too)
 if _rc {
@@ -62,7 +62,7 @@ if _rc {
 	if _rc == 0 {
 		run "`r(fn)'"
 		capture _tabtools_helpers_ready
-		if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+		if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
 		if _rc {
 			noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 			exit 111
@@ -1055,6 +1055,24 @@ local _outcome_ids_return = substr(strtrim(`"`macval(_outcome_ids_return)'"'), 3
 return local outcome_ids `"`macval(_outcome_ids_return)'"'
 return local methods "Incidence rates and confidence intervals were formatted at the `_ci_level_txt'% level; rate-ratio intervals use an independent-rate log-normal approximation at the same level."
 
+local sht = cond(`"`macval(sheet)'"' != "", `"`macval(sheet)'"', "Results")
+_tabtools_validate_sheet `"`macval(sht)'"' "sheet()"
+
+* Workbook preflight. CSV, Markdown and LaTeX are written before the
+* workbook (frame() is staged until every export succeeds). Run the
+* workbook's deterministic checks (Excel limits, destination directory, an
+* existing file that is not a workbook) first, so a workbook that cannot be
+* written refuses before any requested file is replaced; the analytical
+* payload above is already posted. Each footnote paragraph is one cell
+* written after the sheet, so its length is checked here too (otherwise the
+* sheet was left half-styled under r(16116)).
+if `_has_xlsx' {
+	_stratetab_fn_check `"`macval(footnote)'"'
+	if `"`macval(csv)'`macval(markdown)'`macval(latex)'"' != "" {
+		_tabtools_xlsx_write using `"`macval(xlsx)'"', sheet(`"`macval(sht)'"') preflight
+	}
+}
+
 * CSV export (if requested)
 if `"`macval(csv)'"' != "" {
 	_tabtools_validate_path `"`macval(csv)'"' "csv()"
@@ -1063,8 +1081,6 @@ if `"`macval(csv)'"' != "" {
 	local _ret_csv `"`macval(csv)'"'
 }
 
-local sht = cond(`"`macval(sheet)'"' != "", `"`macval(sheet)'"', "Results")
-_tabtools_validate_sheet `"`macval(sht)'"' "sheet()"
 local _ret_markdown ""
 local _ret_markdown_rows .
 local _ret_markdown_cols .
@@ -1400,4 +1416,42 @@ set varabbrev `_orig_varabbrev'
 * exit, not error: the failing step already printed its own message, and
 * error would append Stata's generic text for the code ("invalid syntax").
 if `_rc' exit `_rc'
+end
+
+* _stratetab_fn_check: refuse a footnote paragraph over Excel's cell limit.
+* The workbook gets one cell per " \ "-separated paragraph, written after the
+* sheet; a paragraph over 32,767 characters failed there with r(16116), after
+* the CSV, Markdown and LaTeX files had been replaced and with the sheet left
+* half-styled. The split and trim are the writer's own.
+capture program drop _stratetab_fn_check
+program define _stratetab_fn_check, nclass
+	version 17.0
+	local _orig_varabbrev = c(varabbrev)
+	set varabbrev off
+	capture noisily {
+		gettoken _fn_rest 0 : 0
+		* no paragraph can exceed the limit when the whole footnote does not
+		mata: st_local("_fn_len", strofreal(ustrlen(st_local("_fn_rest"))))
+		if `_fn_len' > 32767 {
+			while `"`macval(_fn_rest)'"' != "" {
+				local _fn_at = strpos(`"`macval(_fn_rest)'"', " \ ")
+				if `_fn_at' == 0 {
+					local _fn_piece `"`macval(_fn_rest)'"'
+					local _fn_rest ""
+				}
+				else {
+					local _fn_piece = substr(`"`macval(_fn_rest)'"', 1, `_fn_at' - 1)
+					local _fn_rest = substr(`"`macval(_fn_rest)'"', `_fn_at' + 3, .)
+				}
+				mata: st_local("_fn_len", strofreal(ustrlen(strtrim(st_local("_fn_piece")))))
+				if `_fn_len' > 32767 {
+					noisily display as error "footnote() paragraph holds " strtrim(string(`_fn_len', "%20.0fc")) " characters; an Excel cell holds at most 32,767; nothing was written"
+					exit 198
+				}
+			}
+		}
+	}
+	local rc = _rc
+	set varabbrev `_orig_varabbrev'
+	if `rc' exit `rc'
 end

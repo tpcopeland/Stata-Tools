@@ -224,9 +224,11 @@ computation is shared with {help dataprobe:dataprobe, groupstat(pmiss ...)}.
 larger {opt mincell()} wins), the likely identifiers (by name, as
 {help datamap}'s {cmd:r(suggested_exclude)}) left out of the varlist, and no
 identifier, date, or text holding a digit as a {opt bytable()}, {opt gby()},
-{opt over()}, or {cmd:by} variable. {opt save()} writes the patterns the table
-shows: patterns below the mask, and the smallest ones pooled with them, are
-left out, and {bf:cumpct} is not written. {cmd:nomaskrare} is refused, and
+{opt over()}, or {cmd:by} variable; with the {cmd:by} prefix the check runs
+before the first group heading is printed. {opt save()} writes only the
+patterns the table lists by name: patterns beyond {opt top()} (20 by default),
+patterns below the mask, and the smallest ones pooled with them are left out,
+and {bf:cumpct} is not written. {cmd:nomaskrare} is refused, and
 {cmd:dataqa set agent} turns {opt safe} on for the session. It covers printed
 output and written files only; {cmd:r()} and {opt generate()} are not masked, and
 differencing across outputs is out of scope: a {cmd:datamvp} table read together
@@ -269,9 +271,11 @@ call, and correlations, which are not counts, are shown as computed.
 
 {pstd}
 {cmd:r(N_patterns)} still counts every pattern that passes the
-filters; {cmd:r(N_patterns_pooled)} counts the pooled ones. {opt save()} and {opt generate()}
-are not masked: the saved pattern file holds small cells and belongs with the
-data, not in a shared folder.
+filters; {cmd:r(N_patterns_pooled)} counts the pooled ones. With {opt maskrare} or {opt mincell()}
+alone, {opt save()} and {opt generate()} are not masked: the saved pattern file
+holds every pattern, small cells included, and belongs with the data, not in a
+shared folder. Under {opt safe}, {opt save()} writes only the patterns the table
+lists (see {opt safe} above); {opt generate()} is still not masked.
 
 {dlgtab:Output}
 

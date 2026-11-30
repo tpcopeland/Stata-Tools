@@ -164,7 +164,12 @@ frame.{p_end}
 {opt title()} written as the first row and {opt footnote()} as the last row,
 both in the first column and the table body between them. {opt xlsx()},
 {opt csv()}, {opt markdown()}, and {opt latex()} must name different files; a collision is
-refused before anything is written.{p_end}
+refused before anything is written.
+With {opt xlsx()} and another output, the workbook is checked first (Excel's
+size limits, that its directory exists, and that an existing file is a
+workbook), so a workbook that cannot be written stops {cmd:survtab} before any
+requested file or frame is replaced; a {opt footnote()} longer than an Excel cell's 32,767
+characters is refused before anything is written.{p_end}
 
 {phang}
 {opt dig:its(#)} decimal places for survival estimates and CIs (default 1,

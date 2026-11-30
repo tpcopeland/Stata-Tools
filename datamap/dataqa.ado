@@ -1,4 +1,4 @@
-*! dataqa Version 2.1.0  2026/11/16
+*! dataqa Version 2.1.1  2026/11/30
 *! Session defaults and a structured QA ledger over dataprobe gate calls
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -193,6 +193,15 @@ program define _dataqa_set, rclass
                         }
                     }
                     else {
+                        // the flow file is checked first (2026-11-30): a
+                        // reset that fails on it must not have saved the
+                        // ledger deletion already
+                        capture noisily _dataqa_flow clear, efile(`"`ledger'"') run(`"`run'"') validate
+                        if _rc {
+                            local _vrc = _rc
+                            display as error "dataqa set: replace left the ledger and the flow file untouched"
+                            exit `_vrc'
+                        }
                         quietly use `"`ledger'"', clear
                         foreach v in run seq dataset family label status kind observed observed_num {
                             capture confirm variable `v'
@@ -205,6 +214,10 @@ program define _dataqa_set, rclass
                         quietly count if run == `"`run'"'
                         local n_removed = r(N)
                         if `n_removed' > 0 {
+                            // the prior ledger, restored when the flow file
+                            // cannot be cleared below
+                            tempfile _lbak
+                            copy `"`ledger'"' `"`_lbak'"'
                             quietly drop if run == `"`run'"'
                             quietly save `"`ledger'"', replace
                         }
@@ -221,7 +234,16 @@ program define _dataqa_set, rclass
     // written, the shard in a worker session
     local n_flow_removed = .
     if "`replace'" != "" & `"`ledger'"' != "" & `"`run'"' != "" {
-        _dataqa_flow clear, efile(`"`ledger'"') run(`"`run'"')
+        capture noisily _dataqa_flow clear, efile(`"`ledger'"') run(`"`run'"')
+        if _rc {
+            local rc = _rc
+            if `n_removed' > 0 {
+                capture copy `"`_lbak'"' `"`ledger'"', replace
+                if _rc display as error "dataqa set: the flow file could not be cleared and the ledger could not be restored"
+                else display as error "dataqa set: the flow file could not be cleared; the ledger was restored"
+            }
+            exit `rc'
+        }
         if r(found) {
             local n_flow_removed = r(n_cleared)
             local _ffile `"`r(flowfile)'"'
@@ -1237,7 +1259,7 @@ program define _dataqa_compare, rclass
     tempname lf bf
     capture noisily {
         syntax [using/] [, RUN(string) BASEline(string) BASELEDger(string) PHASE(namelist) ///
-            NTOL(real 0.05) STATTOL(real 0.05)]
+            NTOL(real 0.05) STATTOL(real 0.05) STRICT]
         if `ntol' < 0 | `stattol' < 0 {
             display as error "dataqa compare: ntol() and stattol() must be non-negative"
             exit 198
@@ -1249,9 +1271,16 @@ program define _dataqa_compare, rclass
             if `"`baseledger'"' == "" local baseledger `"`r(baseledger)'"'
         }
         local nflag = 0
+        // r(compared) (2026-11-30): 0 when no baseline rows were compared,
+        // which r(n_flags) = 0 alone does not tell; strict makes that an error
+        local compared = 0
         local _pho = cond("`phase'" != "", "phase(`phase')", "")
         display ""
         if `"`macval(baseline)'"' == "" {
+            if "`strict'" != "" {
+                display as error "dataqa compare: strict requires a baseline run; give baseline() or set one with dataqa set baseline()"
+                exit 198
+            }
             display as text "dataqa compare: no baseline run given; nothing to compare (first run on this extract)"
         }
         else {
@@ -1273,9 +1302,14 @@ program define _dataqa_compare, rclass
             as result `"`macval(_baselineshow)'"'
         if "`phase'" != "" display as text "  phase(s): " as result "`phase'" as text " (call error rows of any phase are kept)"
         if `NB' == 0 {
+            if "`strict'" != "" {
+                display as error `"dataqa compare: baseline run `macval(_baselineshow)' has no rows; strict requires rows to compare"'
+                exit 2000
+            }
             display as text `"  baseline run `macval(_baselineshow)' has no rows; nothing to compare"'
         }
         else {
+        local compared = 1
         // a call that errors now: reported whatever the baseline held
         frame `lf' {
             tempvar _er
@@ -1477,6 +1511,7 @@ program define _dataqa_compare, rclass
         return local run `"`macval(run)'"'
         }
         return scalar n_flags = `nflag'
+        return scalar compared = `compared'
         return local baseline `"`macval(baseline)'"'
         if "`phase'" != "" return local phase "`phase'"
     }

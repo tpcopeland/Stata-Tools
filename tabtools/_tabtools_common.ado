@@ -1,4 +1,4 @@
-*! _tabtools_common Version 1.2.1  2026/11/20
+*! _tabtools_common Version 1.2.2  2026/11/30
 *! Shared utility programs for tabtools package
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -2231,7 +2231,7 @@ string scalar _tt_sep_optarg(string scalar name, string scalar s)
 // and Mata pass the other checks) loads this one again.
 string scalar _tt_bundle_build()
 {
-    return("1.2.1")
+    return("1.2.2")
 }
 
 end

@@ -1,4 +1,4 @@
-*! outtab Version 1.2.1  2026/11/20
+*! outtab Version 1.2.2  2026/11/30
 *! Binary outcomes by a binary exposure: events/N (%) per group and one ratio per model
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -36,13 +36,13 @@ program define outtab, rclass
         * Auto-load shared helper programs (_tabtools_smallcells_opt)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -199,9 +199,15 @@ program define outtab, rclass
             display as error `"estimator(): "`_ecmd'" is not a command"'
             exit 199
         }
-        * the interval level is the estimator's: its level() option or c(level)
-        local level = c(level)
-        if regexm(`"`_eopt'"', "(^| )le?v?e?l?\(([0-9.]+)\)") local level = real(regexs(2))
+        * the interval level is the one the fits used: read back from each
+        * fitted r(table) (crit, df) below. Without a fitted table, Stata's
+        * own parse of the estimator's level() option (Level(cilevel), the
+        * c(level) default); option text that does not parse leaves it
+        * unknown, and outtab refuses rather than print a guessed level.
+        local _lvl_fit = .
+        local _lvl_opt = .
+        capture _outtab_optlevel `_eopt'
+        if !_rc local _lvl_opt = r(level)
 
         **# Model specifications (\ separated; "" is the crude model)
         local _K 0
@@ -399,9 +405,10 @@ program define outtab, rclass
                         * estimator receives before its own drops
                         capture drop `_cc'
                         quietly gen byte `_cc' = `_s'
+                        * the operator-expanded terms (L.x, D.x, i.g), not the
+                        * underlying names: L.x is missing where x is not
                         if `"`_spec`_k''"' != "" {
-                            fvrevar `_spec`_k'', list
-                            markout `_cc' `r(varlist)'
+                            _outtab_ccmark `_cc' `_spec`_k''
                         }
                         quietly count if `_cc'
                         local _ncc = r(N)
@@ -428,6 +435,31 @@ program define outtab, rclass
                             tempname _rt
                             capture matrix `_rt' = r(table)
                             local _has_rt = !_rc
+                            * the level behind this fit's limits: crit (and df,
+                            * for a t interval) in its r(table) column
+                            if `_has_rt' {
+                                local _jl = colnumb(`_rt', "`exposure'")
+                                local _rcr = rownumb(`_rt', "crit")
+                                local _rdf = rownumb(`_rt', "df")
+                                if !missing(`_jl') & !missing(`_rcr') {
+                                    * stata-dev-ignore: omitted-coef-display — crit and df only give the interval level for the heading, never displayed or exported; an omitted exposure column is named o.<exposure>, so colnumb() misses it and no level is read
+                                    local _crit = el(`_rt', `_rcr', `_jl')
+                                    local _df = cond(missing(`_rdf'), ., el(`_rt', `_rdf', `_jl'))
+                                    if !missing(`_crit') {
+                                        local _lv = cond(missing(`_df'), 200 * normal(`_crit'), 200 * t(`_df', `_crit')) - 100
+                                        local _lvr = round(`_lv', .01)
+                                        if abs(`_lv' - `_lvr') > 1e-6 | `_lvr' < 10 | `_lvr' > 99.99 {
+                                            display as error "outtab: the `_y' fit's interval (r(table) crit `_crit') is not a confidence level outtab can label"
+                                            exit 498
+                                        }
+                                        if !missing(`_lvl_fit') & `_lvr' != `_lvl_fit' {
+                                            display as error "outtab: the fits report different confidence levels (`_lvl_fit'%, `_lvr'%)"
+                                            exit 498
+                                        }
+                                        local _lvl_fit = `_lvr'
+                                    }
+                                }
+                            }
                             * eform on top of a ratio the estimator already
                             * reports (irr, or, eform) would exponentiate twice
                             if "`eform'" != "" & `_has_rt' {
@@ -481,6 +513,13 @@ program define outtab, rclass
         }
         _estimates unhold `_hold'
         local _held 0
+
+        **# Interval level for the column labels: the fits', else the option's
+        local level = cond(missing(`_lvl_fit'), `_lvl_opt', `_lvl_fit')
+        if missing(`level') {
+            display as error `"estimator(): no fit reported its confidence level and the options "`_eopt'" do not give a valid level()"'
+            exit 198
+        }
 
         **# Column labels and names
         local _cn "n1 e1 n0 e0"
@@ -607,4 +646,78 @@ program define outtab, rclass
         return add
         exit `rc'
     }
+end
+
+* the estimator's level() as Stata's own syntax reads it (Level(cilevel):
+* any spacing, any abbreviation down to l(), the c(level) default). The
+* argument is the option text after the estimator's first comma; a
+* multilevel estimator (mepoisson, melogit, mixed) continues it with
+* "|| id: [varlist] [, re-options]" equations, whose options follow their
+* own comma, so each equation's option text is parsed separately. Two
+* different level() values, or option text that does not parse, is an error.
+capture program drop _outtab_optlevel
+program define _outtab_optlevel, rclass
+    version 17.0
+    local _orig_varabbrev = c(varabbrev)
+    set varabbrev off
+    capture noisily {
+        local _txt `"`0'"'
+        local _s 1
+        local _inopt 1
+        local _bar 0
+        local _o1 ""
+        while strtrim(`"`_txt'"') != "" {
+            gettoken _t _txt : _txt, parse(" ,|") bind quotes
+            if `"`_t'"' == "|" {
+                if !`_bar' {
+                    local ++_s
+                    local _o`_s' ""
+                    local _inopt 0
+                }
+                local _bar 1
+                continue
+            }
+            local _bar 0
+            if `"`_t'"' == "," & !`_inopt' local _inopt 1
+            else if `_inopt' local _o`_s' `"`_o`_s'' `_t'"'
+        }
+        local _lvl = .
+        forvalues _j = 1/`_s' {
+            local 0 `", `_o`_j''"'
+            syntax [, Level(passthru) *]
+            if `"`level'"' == "" continue
+            local 0 `", `level'"'
+            syntax [, Level(cilevel)]
+            if !missing(`_lvl') & `level' != `_lvl' {
+                display as error "estimator(): level() is given more than once, with different values"
+                exit 198
+            }
+            local _lvl = `level'
+        }
+        if missing(`_lvl') local _lvl = c(level)
+        return scalar level = `_lvl'
+    }
+    local rc = _rc
+    set varabbrev `_orig_varabbrev'
+    if `rc' exit `rc'
+end
+
+* marks out the rows where any term of a model specification is missing,
+* evaluated as the estimator sees it: fvrevar, tsonly materialises L.x, D.x,
+* L2.x (also inside interactions) as temporary variables, dropped when this
+* program returns; factor terms keep their underlying names, as before
+capture program drop _outtab_ccmark
+program define _outtab_ccmark, nclass
+    version 17.0
+    local _orig_varabbrev = c(varabbrev)
+    set varabbrev off
+    capture noisily {
+        gettoken _mark 0 : 0
+        fvrevar `0' if `_mark', tsonly
+        fvrevar `r(varlist)', list
+        markout `_mark' `r(varlist)'
+    }
+    local rc = _rc
+    set varabbrev `_orig_varabbrev'
+    if `rc' exit `rc'
 end

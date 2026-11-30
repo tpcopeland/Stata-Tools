@@ -67,9 +67,13 @@ a note lists it. Key columns may still be used in {it:if} and to compute the
 rows given to {opt hlines()} and {opt boldrows()}, which count the exported
 data rows. Variables without the characteristic are unaffected.{p_end}
 
-{pstd}Specify either {cmd:using} {it:filename}{cmd:.xlsx} for Excel output or
-{opt markdown(filename)} for Markdown-only output, or {opt latex(filename)} for
-LaTeX-only output. {opt open} requires an
+{pstd}Specify {cmd:using} {it:filename}{cmd:.xlsx} for Excel output,
+{opt csv(filename)} for CSV-only output, {opt markdown(filename)} for
+Markdown-only output, or {opt latex(filename)} for LaTeX-only output; any
+combination writes each. With {cmd:using} and another file, the workbook is
+checked first (Excel's size limits, that its directory exists, and that an
+existing file is a workbook), so a workbook that cannot be written stops
+{cmd:puttab} before any requested file is replaced. {opt open} requires an
 Excel workbook target. After {cmd:tabtools set workbook},
 {cmd:tabtools set markdown}, or {cmd:tabtools set latex}, either may be omitted; see
 {it:Session destinations} below.{p_end}

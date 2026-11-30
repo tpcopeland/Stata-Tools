@@ -61,10 +61,11 @@ program define _qakm_oracle
             else qa_assert_equal LM[`row',3] expected, property("enumerated Kaplan-Meier landmark") tol(1e-12)
             if `k'==0 | tv<mint {
                 * 1.4.0 contract: no bounds where S = 1, as in -sts list-.
-                assert missing(LM[`row',4], LM[`row',5])
+                * Each bound separately: missing(a, b) is true when either is.
+                assert missing(LM[`row',4]) & missing(LM[`row',5])
             }
             else if !missing(expected) & (S==0 | S==1) {
-                assert missing(LM[`row',4], LM[`row',5])
+                assert missing(LM[`row',4]) & missing(LM[`row',5])
             }
             else if !missing(expected) & S>0 & S<1 & gw>0 {
                 scalar z=invnormal(.975)
@@ -75,7 +76,7 @@ program define _qakm_oracle
                 qa_assert_equal LM[`row',4] wantlo, property("independent Greenwood loglog lower") tol(1e-11)
                 qa_assert_equal LM[`row',5] wanthi, property("independent Greenwood loglog upper") tol(1e-11)
             }
-            else assert missing(LM[`row',4],LM[`row',5])
+            else assert missing(LM[`row',4]) & missing(LM[`row',5])
             quietly count if x1==`a' & t>=tv & (t0<tv | (t0==0 & tv==0))
             scalar nr=r(N)
             quietly count if x1==`a' & t<=tv & `event'

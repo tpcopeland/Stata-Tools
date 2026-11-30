@@ -1,4 +1,4 @@
-*! _tabtools_xlsx_write Version 1.2.1  2026/11/20
+*! _tabtools_xlsx_write Version 1.2.2  2026/11/30
 *! Write the current dataset to an Excel sheet through Mata xl()
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -8,7 +8,19 @@ program define _tabtools_xlsx_write, rclass
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
     capture noisily {
-        syntax using/ , SHEET(string) [BOOK(name)]
+        syntax using/ , SHEET(string) [BOOK(name) PREFLIGHT ///
+            ADDROWS(integer 0) ADDCOLS(integer 0)]
+
+        * preflight: run only the deterministic checks below (sheet limits,
+        * destination directory, an existing file that is not a readable
+        * workbook) and touch nothing, so a caller with several outputs can
+        * refuse before replacing any of them. addrows()/addcols() count the
+        * rows/columns the caller will add to the current dataset before the
+        * real write (puttab's spacer column and blank title row).
+        if "`preflight'" == "" & (`addrows' != 0 | `addcols' != 0) {
+            noisily display as error "addrows() and addcols() require preflight"
+            exit 198
+        }
 
         if "`book'" == "" tempname book
 
@@ -42,23 +54,59 @@ program define _tabtools_xlsx_write, rclass
         * an empty workbook, under a generic r(16116)/r(16122). The session
         * workbook is erased by xlsxstart below, so the check precedes it.
         local _tt_xlsx_over 0
-        mata: _tt_xlsx_limits(st_local("_vars"))
+        mata: _tt_xlsx_limits(st_local("_vars"), `addrows', `addcols')
         if `_tt_xlsx_over' exit 198
 
-        * tabtools set workbook: the first write to the session workbook,
-        * from any command and however the path was given, starts it over.
-        _tabtools_set_sinks xlsxstart, path(`"`using'"')
+        if "`preflight'" != "" {
+            * The directory must exist (xl() fails late with r(16106)
+            * otherwise). A leading ~ is left to the write itself.
+            local _tt_dir = ustrregexra(`"`using'"', "[^/\\\\]*$", "")
+            if `"`_tt_dir'"' != "" & substr(`"`_tt_dir'"', 1, 1) != "~" {
+                mata: st_local("_tt_dir_ok", strofreal(direxists(st_local("_tt_dir"))))
+                if !`_tt_dir_ok' {
+                    noisily display as error `"cannot write `using': its directory does not exist; nothing was written"'
+                    exit 603
+                }
+            }
+            * An existing file must load as a workbook, unless it is the
+            * session workbook about to be started over (xlsxstart erases
+            * it before the write). That is the condition xlsxstart applies:
+            * the path IS the session workbook (normalised) and this session
+            * has not written it yet. Any other path is checked.
+            local _tt_restart 0
+            if "$TABTOOLS_set_workbook_fresh" == "1" & `"$TABTOOLS_set_workbook"' != "" {
+                _tabtools_set_sinks normalize, path(`"$TABTOOLS_set_workbook"')
+                local _tt_sess_abs `"`_ss_abs'"'
+                _tabtools_set_sinks normalize, path(`"`using'"')
+                if `"`_ss_abs'"' == `"`_tt_sess_abs'"' & !`_ss_written' local _tt_restart 1
+            }
+            capture confirm file `"`using'"'
+            if !_rc & !`_tt_restart' {
+                mata: st_local("_tt_load_rc", strofreal(_tt_xlsx_loadable(st_local("using"))))
+                if `_tt_load_rc' {
+                    noisily display as error `"file `using' exists but could not be loaded as an Excel workbook; nothing was written"'
+                    exit `_tt_load_rc'
+                }
+            }
+            return scalar n_rows = _N + `addrows'
+            return scalar n_cols = `: word count `_vars'' + `addcols'
+        }
+        else {
+            * tabtools set workbook: the first write to the session workbook,
+            * from any command and however the path was given, starts it over.
+            _tabtools_set_sinks xlsxstart, path(`"`using'"')
 
-        local _tt_sheet_used `"`macval(sheet)'"'
-        mata: `book' = _tt_xlsx_write_mata(`"`using'"', `"`macval(sheet)'"', `"`_vars'"')
+            local _tt_sheet_used `"`macval(sheet)'"'
+            mata: `book' = _tt_xlsx_write_mata(`"`using'"', `"`macval(sheet)'"', `"`_vars'"')
 
-        return scalar n_rows = _N
-        return scalar n_cols = `: word count `_vars''
-        return local book "`book'"
-        * Excel matches an existing sheet case-insensitively; report the
-        * spelling actually written so callers can style and echo it.
-        return local sheet `"`macval(_tt_sheet_used)'"'
-        return local xlsx `"`using'"'
+            return scalar n_rows = _N
+            return scalar n_cols = `: word count `_vars''
+            return local book "`book'"
+            * Excel matches an existing sheet case-insensitively; report the
+            * spelling actually written so callers can style and echo it.
+            return local sheet `"`macval(_tt_sheet_used)'"'
+            return local xlsx `"`using'"'
+        }
     }
     local rc = _rc
     set varabbrev `_orig_varabbrev'
@@ -77,6 +125,7 @@ version 17.0
 capture mata: mata drop _tt_xlsx_write_mata()
 capture mata: mata drop _tt_cur_strmat()
 capture mata: mata drop _tt_xlsx_limits()
+capture mata: mata drop _tt_xlsx_loadable()
 
 * matastrict is a session setting: save the caller's value here and
 * restore it after the block, so loading this file never leaks it.
@@ -130,15 +179,16 @@ class xl scalar _tt_xlsx_write_mata(
 // Refuse a table that exceeds an Excel worksheet: 1,048,576 rows, 16,384
 // columns, 32,767 characters per cell. xl() counts characters (ustrlen), not
 // bytes. Prints the reason and posts _tt_xlsx_over = 1; nothing is written.
-void _tt_xlsx_limits(string scalar varlist)
+// addrows/addcols: rows and columns a caller adds before the real write.
+void _tt_xlsx_limits(string scalar varlist, real scalar addrows, real scalar addcols)
 {
     string rowvector vars
     real colvector len
     real scalar j, N, K, at
 
     vars = tokens(varlist)
-    N = st_nobs()
-    K = cols(vars)
+    N = st_nobs() + addrows
+    K = cols(vars) + addcols
     if (N > 1048576) {
         errprintf("table has %s rows; an Excel worksheet holds at most 1,048,576; nothing was written\n",
             strtrim(strofreal(N, "%20.0fc")))
@@ -151,19 +201,34 @@ void _tt_xlsx_limits(string scalar varlist)
         st_local("_tt_xlsx_over", "1")
         return
     }
-    for (j = 1; j <= K; j++) {
+    for (j = 1; j <= cols(vars); j++) {
         // str# holds at most 2,045 bytes; only strL can exceed the limit
         if (st_vartype(vars[j]) != "strL") continue
         len = ustrlen(st_sdata(., vars[j]))
         if (max(len) > 32767) {
             // the first offending row
-            at = select(1::N, len :> 32767)[1]
+            at = select(1::rows(len), len :> 32767)[1]
             errprintf("cell at row %s, column %s (%s) holds %s characters; an Excel cell holds at most 32,767; nothing was written\n",
                 strofreal(at), strofreal(j), vars[j], strtrim(strofreal(len[at], "%20.0fc")))
             st_local("_tt_xlsx_over", "1")
             return
         }
     }
+}
+
+// 0 when filepath loads as a workbook, else xl()'s error code; the file is
+// only read.
+real scalar _tt_xlsx_loadable(string scalar filepath)
+{
+    class xl scalar b
+    real scalar rc
+
+    b = xl()
+    b.set_error_mode("off")
+    b.load_book(filepath)
+    rc = b.get_last_error()
+    b.close_book()
+    return(rc)
 }
 
 string matrix _tt_cur_strmat(string scalar varlist)
@@ -173,7 +238,7 @@ string matrix _tt_cur_strmat(string scalar varlist)
     string colvector scol
     real colvector ncol
     string scalar fmt
-    real scalar i, j, N, K
+    real scalar i, j, N, K, isdate
 
     vars = tokens(varlist)
     N = st_nobs()
@@ -188,9 +253,14 @@ string matrix _tt_cur_strmat(string scalar varlist)
             ncol = st_data(., vars[j])
             scol = J(N, 1, "")
             fmt = st_varformat(vars[j])
+            // negative-zero cleanup ("-0.00" -> "0.00") is for numbers only:
+            // on a date/time display it strips a separator ("12-00" -> "1200")
+            isdate = regexm(fmt, "^%-?t")
             for (i = 1; i <= N; i++) {
                 if (ncol[i] < .) {
-                    scol[i] = strtrim(ustrregexra(strofreal(ncol[i], fmt), "-(?=[0.,]+\z)", ""))
+                    scol[i] = strofreal(ncol[i], fmt)
+                    if (!isdate) scol[i] = ustrregexra(scol[i], "-(?=[0.,]+\z)", "")
+                    scol[i] = strtrim(scol[i])
                 }
             }
             out[, j] = scol

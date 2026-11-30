@@ -932,7 +932,8 @@ capture noisily {
     * label cell, note, level label, coded-missing label, token, 3 samples
     assert `nE' == 8
     mata: _vr_in("  - " + st_local("E"), 1)
-    mata: _vr_in("| . | " + st_local("E") + " |", 1)
+    * g is .a in the sample rows: it prints as .a, not . (2026-11-30 F9)
+    mata: _vr_in("| .a | " + st_local("E") + " |", 1)
     mata: _vr_in("non-numeric " + char(34) + st_local("E") + char(34) + " 8", 1)
     mata: _vr_in("a|b" + char(36), 0)
     mata: _vr_in("d<e>f", 0)

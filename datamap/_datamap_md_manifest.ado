@@ -1,4 +1,4 @@
-*! _datamap_md_manifest Version 2.1.0  2026/11/16
+*! _datamap_md_manifest Version 2.1.1  2026/11/30
 *! Read a datamap manifest() file: one dataset path per line
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

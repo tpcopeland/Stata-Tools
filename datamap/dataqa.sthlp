@@ -39,7 +39,7 @@
 
 {p 8 17 2}
 {cmd:dataqa compare} [{cmd:using} {it:ledger}] [{cmd:,} {opt run(string)} {opt base:line(string)}
-{opt baseled:ger(filename)} {opt phase(names)} {opt ntol(#)} {opt stattol(#)}]
+{opt baseled:ger(filename)} {opt phase(names)} {opt ntol(#)} {opt stattol(#)} {opt strict}]
 
 {p 8 17 2}
 {cmd:dataqa flow step} {it:name} [{cmd:,} {opt led:ger(filename)} {opt run(string)} {opt flow(name)} {opt id(varname)}
@@ -161,7 +161,11 @@ before any gate call of the session writes, and says how many; the rows of
 other runs, such as the baseline {cmd:dataqa compare} reads, are kept. Put it
 on the {cmd:dataqa set} line of a do-file that is rerun under the same
 label. Without {opt replace}, {cmd:dataqa set} prints a note when the run already
-has rows; they are then read with the session's own rows.
+has rows; they are then read with the session's own rows. {opt replace} checks the
+ledger and its flow file (see {cmd:dataqa flow}) before it removes anything: a file
+that is not a ledger or not a flow file stops the call with r(610) and both files are
+left as they were, and if the flow file cannot be written after the ledger rows were
+removed, the ledger is put back.
 
 {pstd}
 A {cmd:dataprobe} call under a ledger that exits for any reason other than a
@@ -481,8 +485,10 @@ call names its group in brackets. A count or {opt stat()} value withheld under t
 mask (or, for {opt stat()}, undefined) in one run and shown in the other is flagged
 without printing the withheld number; against a baseline of 0 any change is
 flagged. The output has review severity and never halts. With no {opt baseline()} on
-the call and none set by {cmd:dataqa set baseline()}, it prints a note and exits 0,
-as on the first run on an extract.
+the call and none set by {cmd:dataqa set baseline()}, or a baseline run with no rows, it
+prints a note and exits 0, as on the first run on an extract, with {cmd:r(compared)} 0
+and {cmd:r(n_flags)} 0; check {cmd:r(compared)}, or type {opt strict}, where a
+mistyped baseline must not pass as a clean comparison.
 
 
 {marker options}{...}
@@ -646,6 +652,11 @@ baseline run; the default is the ledger being compared.
 {opt ntol(#)} and {opt stattol(#)} ({cmd:compare}) are the nonnegative
 tolerances for a change in rows in scope and in a {opt stat()} value; both
 default to 0.05.
+
+{phang}
+{opt strict} ({cmd:compare}) requires a comparison: no baseline run is r(198)
+and a baseline run with no rows (a typo in {opt baseline()}, say) is r(2000),
+where the default prints a note and exits 0.
 
 
 {dlgtab:Options for flow}
@@ -841,7 +852,8 @@ datasets that have rows). {cmd:dataqa report}, {cmd:dataqa assert}, {cmd:dataqa 
 {cmd:dataqa compare} store {cmd:r(phase)}, the phases read, when {opt phase()} is
 given. {cmd:dataqa export} stores {cmd:r(N)}, {cmd:r(n_scope_dropped)}, {cmd:r(n_text_dropped)}
 (expected, label, and message texts blanked), {cmd:r(n_sig_dropped)} (signatures
-blanked), and {cmd:r(saving)}. {cmd:dataqa compare} stores {cmd:r(n_flags)} and {cmd:r(baseline)}, and
+blanked), and {cmd:r(saving)}. {cmd:dataqa compare} stores {cmd:r(n_flags)}, {cmd:r(compared)} (1 when baseline rows were
+compared, 0 when there was no baseline or it had no rows), and {cmd:r(baseline)}, and
 with {opt baseline()} {cmd:r(run)}. With {opt worker()}, {cmd:dataqa set} also stores {cmd:r(shard)}.
 
 {pstd}

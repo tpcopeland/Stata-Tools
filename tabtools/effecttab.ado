@@ -1,4 +1,4 @@
-*! effecttab Version 1.2.1  2026/11/20
+*! effecttab Version 1.2.2  2026/11/30
 *! Format treatment effects and margins results for Excel export
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -63,7 +63,7 @@ program define effecttab, rclass
 	* Auto-load shared helper programs if not already in memory
 	capture _tabtools_helpers_ready
 	if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
 	* (a session can hold an older _tabtools_common.ado's programs: run,
 	* so discard keeps them; this release's Mata must be there too)
 	if _rc {
@@ -71,7 +71,7 @@ program define effecttab, rclass
 		if _rc == 0 {
 			run "`r(fn)'"
 			capture _tabtools_helpers_ready
-			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
 			if _rc {
 				display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 				exit 111

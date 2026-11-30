@@ -1,4 +1,4 @@
-*! stacktab Version 1.2.1  2026/11/20
+*! stacktab Version 1.2.2  2026/11/30
 *! Assemble multi-sheet composite Excel tables from source blocks
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -79,13 +79,13 @@ program define stacktab, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -1834,7 +1834,7 @@ string matrix _stacktab_cur_strmat(string scalar varlist)
     string colvector scol
     real colvector ncol
     string scalar fmt
-    real scalar i, j, N, K
+    real scalar i, j, N, K, isdate
 
     vars = tokens(varlist)
     N = st_nobs()
@@ -1849,9 +1849,14 @@ string matrix _stacktab_cur_strmat(string scalar varlist)
             ncol = st_data(., vars[j])
             scol = J(N, 1, "")
             fmt = st_varformat(vars[j])
+            // negative-zero cleanup ("-0.00" -> "0.00") is for numbers only:
+            // on a date/time display it strips a separator ("12-00" -> "1200")
+            isdate = regexm(fmt, "^%-?t")
             for (i = 1; i <= N; i++) {
                 if (ncol[i] < .) {
-                    scol[i] = strtrim(ustrregexra(strofreal(ncol[i], fmt), "-(?=[0.,]+\z)", ""))
+                    scol[i] = strofreal(ncol[i], fmt)
+                    if (!isdate) scol[i] = ustrregexra(scol[i], "-(?=[0.,]+\z)", "")
+                    scol[i] = strtrim(scol[i])
                 }
             }
             out[, j] = scol
@@ -2479,9 +2484,17 @@ program define _stacktab_frames, rclass
         preserve
         local _restore_needed = 1
         tempfile _acc _one
+        tempname _fcopy
         local _K 0
         forvalues _i = 1/`_nf' {
-            quietly frame `_f`_i'': save `"`_one'"', replace
+            * Save a copy, never the source frame itself: -save- resets the
+            * frame's c(filename) and c(changed) (the caller's frame would
+            * report a tempfile and no unsaved edits).
+            frame copy `_f`_i'' `_fcopy'
+            capture quietly frame `_fcopy': save `"`_one'"', replace
+            local _fcopy_rc = _rc
+            frame drop `_fcopy'
+            if `_fcopy_rc' exit `_fcopy_rc'
             quietly use `"`_one'"', clear
             quietly ds
             local _vars `r(varlist)'
@@ -2625,7 +2638,7 @@ void _stacktab_frames_fmt(string scalar src, string scalar dst,
 {
     real colvector v
     string colvector out, mapped
-    real scalar i
+    real scalar i, isdate
 
     v = st_data(., src)
     out = J(rows(v), 1, "")
@@ -2633,9 +2646,16 @@ void _stacktab_frames_fmt(string scalar src, string scalar dst,
     if (vl != "") {
         if (st_vlexists(vl)) mapped = st_vlmap(vl, v)
     }
+    // negative-zero cleanup ("-0.00" -> "0.00") is for numbers only: on a
+    // date/time display it strips a separator ("12-00" -> "1200")
+    isdate = regexm(fmt, "^%-?t")
     for (i = 1; i <= rows(v); i++) {
         if (mapped[i] != "") out[i] = mapped[i]
-        else if (v[i] < .) out[i] = strtrim(ustrregexra(strofreal(v[i], fmt), "-(?=[0.,]+\z)", ""))
+        else if (v[i] < .) {
+            out[i] = strofreal(v[i], fmt)
+            if (!isdate) out[i] = ustrregexra(out[i], "-(?=[0.,]+\z)", "")
+            out[i] = strtrim(out[i])
+        }
     }
     st_sstore(., dst, out)
 }

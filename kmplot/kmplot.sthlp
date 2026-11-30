@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.0.2  04nov2026}{...}
+{* *! version 1.0.3  30nov2026}{...}
 {vieweralsosee "sts graph" "help sts graph"}{...}
 {vieweralsosee "stci" "help stci"}{...}
 {vieweralsosee "sts test" "help sts test"}{...}
@@ -158,7 +158,10 @@ competing event when {cmd:_d} is 0, {it:exp} is true, and {cmd:stset}
 cumulative incidence plot ({opt failure} is accepted and redundant); the
 default y-axis title is "Cumulative incidence". It is an error (r(459)) for
 {it:exp} to be true on a record that is also an {cmd:stset} failure, or, with
-{cmd:id()}, on a record followed by further follow-up of the same subject; {it:exp}
+{cmd:id()}, for a competing event or a failure of interest to be followed by
+further follow-up of the same subject, whether the next record starts at that
+exit or after a gap: the cumulative incidence counts a subject's first event
+only, so a second failure under {cmd:stset exit(time .)} is refused too; {it:exp}
 evaluating to missing on any record is an error (r(416)), so write,
 for example, {cmd:compete(cause == 2)} rather than {cmd:compete(death)} when
 {cmd:death} can be missing. {cmd:stset exit()} is supported only in the form
@@ -178,7 +181,15 @@ listed follow in sort order. {opt colors()} and {opt lpattern()} are then
 assigned in this order. For example, with a 0/1 variable, {cmd:byorder(1 0)}
 draws level 1 first. {opt byorder()} requires a numeric {opt by()} variable
 (otherwise r(109)); a listed value that is not a level of {opt by()} in the
-analysis sample, or a repeated value, is an error (r(198)). The {cmd:group}
+analysis sample, or a repeated value, is an error (r(198)). Each value is
+matched to the level with exactly that value, as typed, so
+{cmd:byorder(1.000000000000002)} selects that level and not a level 1. A
+{cmd:float} {opt by()} variable is also matched at float precision, so that
+{cmd:byorder(.1)} finds a float .1; other storage types are not, and the error
+for a value that is not a level lists the levels equal to it at float
+precision in full, ready to be typed. A range ({cmd:1/3}, {cmd:3(-1)1},
+{cmd:1 2 to 4}) may be used only when every value in the list is a whole
+number (otherwise r(198)). The {cmd:group}
 column of {cmd:r(landmarks)}, {cmd:r(medians)}, {cmd:r(risktable)}, and the
 saved datasets, and the {it:#} in {cmd:r(median_#)}, are positions in the
 drawing order (1, 2, ...), not level values; {cmd:r(group_labels)} lists the
@@ -300,7 +311,11 @@ control. Any at-risk, event, or censored count from 1 to {it:#}-1 is printed
 as {cmd:<}{it:#} (or as {opt text()}); 0 is printed as 0. {it:#} must be an
 integer of 2 or more. Masking is decided on people counts, so it may not be
 combined with {cmd:riskweight(stset)} under probability or importance weights
-(frequency-weighted sums are counts and are allowed). Masked cells are missing
+(frequency-weighted sums are counts and are allowed). With {cmd:id()}, an event
+or censored cell counts exits, and one subject can contribute several (repeated
+failures, or a censoring exit at each gap in follow-up); the cell is masked
+when the subjects contributing to it number 1 to {it:#}-1, however many exits
+they supply. Masked cells are missing
 in {cmd:r(risktable)} and, together with their weighted companions, in
 {opt risksaving()}, which also gets 0/1 flags {cmd:at_risk_masked},
 {cmd:events_masked}, and {cmd:censored_masked}. The exact values of masked
@@ -534,16 +549,26 @@ tied times repeat (two deaths at time 1 give two rows), plus one time-zero
 row per group flagged by {cmd:anchor}; {cmd:group} and {cmd:time} therefore
 do not identify rows. {cmd:lower} and {cmd:upper} are missing unless
 {opt ci} is specified. {cmd:se}, {cmd:lower}, and
-{cmd:upper} are missing where the survival estimate is 1 or 0 (the cumulative
-incidence 0 or 1), and {cmd:se} is missing throughout under {cmd:stset}
+{cmd:upper} are missing where the estimate itself is 1 or 0: survival or
+cumulative failure 1 or 0, and, with {opt compete()}, cumulative incidence 0
+(before the first event of interest) or 1 (all-cause survival 0 with no
+competing event: every subject failed from the event of interest). An
+all-cause survival of 0 with a cumulative incidence below 1 keeps its
+standard error and bounds. {cmd:se} is missing throughout under {cmd:stset}
 probability weights, and under importance weights with {opt compete()}.{p_end}
 
 {phang}The files written by {opt saving()} and {opt risksaving()} carry no
 dataset label, notes, characteristics (including {cmd:stset} settings), or
 value labels from the data in memory. Their names are checked before the
 graph is drawn: the {cmd:replace} suboption must be spelled out, as with
-{cmd:save}, and {opt saving()} and {opt risksaving()} must name different
-files (r(198)).{p_end}
+{cmd:save}, and {opt export()}, {opt saving()}, and {opt risksaving()} must
+name different files (r(198)). The names are compared as they are written:
+{cmd:.dta} is added to a {opt saving()} or {opt risksaving()} name without an
+extension ({opt export()} writes the name as given), relative paths are taken
+from the working directory, a directory reached through a symbolic link is
+the directory it points to, and case is ignored where the file system ignores
+it. A refused call writes nothing and leaves existing files as they
+were.{p_end}
 
 {phang}{opt risksaving(filename[, replace])} saves risk-table counts in a
 Stata dataset with {cmd:group}, {cmd:group_label}, {cmd:time},
@@ -626,7 +651,11 @@ in the form given by Coviello and Boggess (2004, 104). At each distinct exit
 time t_j in a group, with weighted counts (weight 1 without {cmd:stset}
 weights), n_j is the number at risk just before t_j (records with
 _t0 < t_j <= _t, so delayed entry and {cmd:id()} data are honoured), d1_j the
-events of interest, and d2_j the competing events. Then
+events of interest, and d2_j the competing events. n_j is summed over the
+records at risk, not taken as a difference of running totals, so a small risk
+set is not lost beside a very large weight that has left or has yet to enter.
+It is an error (r(459)) for n_j to be zero or negative, or smaller than
+d1_j + d2_j, at a time with events, which nonnegative weights cannot produce. Then
 S(t_j) = prod_{c -(}i<=j{c )-} [1 - (d1_i + d2_i)/n_i] is the all-cause
 Kaplan-Meier, and F(t) = sum_{c -(}t_j<=t{c )-} S(t_{c -(}j-1{c )-}) d1_j/n_j. Events
 at t_j precede censoring at t_j. Multiplying all weights by a constant
@@ -648,8 +677,11 @@ with d_a = d1_a + d2_a and the first term dropped where n_a = d_a, exactly as
 {cmd:stcompet} computes it; the default interval is the ln(-ln) interval
 F^exp(-/+z se/(F ln F)) of Choudhury (2002) used by {cmd:stcompet}. Without
 weights, standard errors and bounds agree with {cmd:stcompet} to rounding
-error. The variance is not valid under probability or importance weights,
-so {opt ci} is refused there (r(198)); point estimates, {opt landmark()},
+error, except that where F reaches 1 {cmd:kmplot} reports no standard error
+(the variance is degenerate there) while {cmd:stcompet} reports a standard
+error of 0; neither reports bounds there. The variance is not valid under
+probability or importance weights, so {opt ci} is refused there (r(198));
+point estimates, {opt landmark()},
 and {opt saving()} remain available and saved standard errors are missing.{p_end}
 
 {pstd}
@@ -848,7 +880,7 @@ confidence interval, and the log-rank test.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.0.2, 2026-11-04{p_end}
+{pstd}Version 1.0.3, 2026-11-30{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

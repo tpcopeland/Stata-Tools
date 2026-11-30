@@ -1,4 +1,4 @@
-*! _dataprobe_datefull Version 2.1.0  2026/11/16
+*! _dataprobe_datefull Version 2.1.1  2026/11/30
 *! A date-formatted value for a gate failure message, at full precision
 *! when its date does not show it exactly
 *! Author: Timothy P Copeland, Karolinska Institutet

@@ -1,4 +1,4 @@
-*! datamap Version 2.1.0  2026/11/16
+*! datamap Version 2.1.1  2026/11/30
 *! Generate privacy-safe LLM-readable dataset documentation
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -104,7 +104,7 @@ program define datamap, rclass
 			DIRectory(string) FILElist(string asis) SINGLE(string) ///
 			MANifest(string) RECursive ///
 			Output(string) OUTDir(string) SUFfix(string) SEParate APPend ///
-			SAVing(string) CONFig(string) ///
+			SAVing(string asis) CONFig(string) ///
 			TItle(string) SUBTitle(string) VERsion(string) AUTHor(string) ///
 			DOCDate(string) NOTEs(string) CHANGElog(string) ///
 			COLumns(string asis) COMpact NOSTats NOFReq NOLAbels ///
@@ -378,15 +378,24 @@ program define datamap, rclass
 		local saving_replace 0
 		local result_metadata ""
 		if `"`saving'"' != "" {
-			local saving_spec = subinstr(`"`macval(saving)'"', char(34), "", .)
-			local saving_cpos = strpos(`"`macval(saving_spec)'"', ",")
-			if `saving_cpos' > 0 {
-				local saving_file = strtrim(substr(`"`macval(saving_spec)'"', 1, `saving_cpos' - 1))
-				local saving_rest = strtrim(substr(`"`macval(saving_spec)'"', `saving_cpos' + 1, .))
+			// the filename is the first token, read quote-aware: a comma
+			// inside "x,y.dta" belongs to the name (2026-11-30: the quotes
+			// were stripped first and the name was cut at its comma).  The
+			// option is parsed asis, so saving("x,y.dta") keeps its quotes.
+			local saving_spec = strtrim(`"`macval(saving)'"')
+			gettoken saving_file saving_rest : saving_spec, parse(",")
+			local saving_file = strtrim(`"`macval(saving_file)'"')
+			local saving_rest = strtrim(`"`macval(saving_rest)'"')
+			if `"`saving_file'"' == "," {
+				noisily di as error "saving() requires a filename"
+				exit 198
 			}
-			else {
-				local saving_file = strtrim(`"`macval(saving_spec)'"')
-				local saving_rest ""
+			if `"`macval(saving_rest)'"' != "" & substr(`"`macval(saving_rest)'"', 1, 1) != "," {
+				noisily di as error `"saving(): invalid filename; quote a name that holds spaces or commas"'
+				exit 198
+			}
+			if `"`macval(saving_rest)'"' != "" {
+				local saving_rest = strtrim(substr(`"`macval(saving_rest)'"', 2, .))
 			}
 			if `"`saving_file'"' == "" {
 				noisily di as error "saving() requires a filename"
@@ -585,29 +594,52 @@ program define datamap, rclass
 					outdir(`"`outdir'"') `memoryopt'
 				local _out`_i' `"`r(output)'"'
 				_datamap_validate_path `"`_out`_i''"', option("separate output path")
-				// compared without ./ segments or repeated slashes: a.dta,
-				// ./a.dta and d//a.dta write one file (2026-11-17: both were
-				// written, the second over the first, at rc 0)
-				local _cmp`_i' = subinstr(`"`_out`_i''"', "\", "/", .)
-				while strpos(substr(`"`_cmp`_i''"', 2, .), "//") {
-					local _cmp`_i' = substr(`"`_cmp`_i''"', 1, 1) + subinstr(substr(`"`_cmp`_i''"', 2, .), "//", "/", .)
-				}
-				while strpos(`"`_cmp`_i''"', "/./") {
-					local _cmp`_i' = subinstr(`"`_cmp`_i''"', "/./", "/", .)
-				}
-				while substr(`"`_cmp`_i''"', 1, 2) == "./" {
-					local _cmp`_i' = substr(`"`_cmp`_i''"', 3, .)
-				}
-				forvalues _j = 1/`=`_i' - 1' {
-					if `"`_cmp`_i''"' == `"`_cmp`_j''"' {
-						noisily di as error `"separate outputs collide: `_out`_i''"'
-						exit 198
-					}
-				}
+				local _dst`_i' `"`_out`_i''"'
+				local _dsto`_i' "the separate report"
 				file read `_fhl' _fp
 			}
 			file close `_fhl'
 			local _fhl_open = 0
+			local _ndst = `nfiles'
+		}
+		else {
+			local _dst1 `"`output'"'
+			local _dsto1 "output()"
+			local _ndst = 1
+		}
+		if `"`saving_file'"' != "" {
+			local ++_ndst
+			local _dst`_ndst' `"`saving_file'"'
+			local _dsto`_ndst' "saving()"
+			if `saving_csv' {
+				local ++_ndst
+				local _dst`_ndst' `"`saving_csvfile'"'
+				local _dsto`_ndst' "saving()'s csv"
+			}
+		}
+		// Every destination (the report or the separate reports, the
+		// saving() file, its csv) is one set: two that name one file, or
+		// one that names an input dataset, stop here before anything is
+		// read or written.  Paths are compared resolved (_datamap_canon:
+		// .., ./, //, absolute or relative spelling), case-folded where file
+		// names are case-insensitive
+		// (2026-11-30: output() equal to single() replaced the dataset with
+		// Markdown at rc 0; output() equal to the saving() csv kept only the
+		// csv; sub/../a.dta and a.dta wrote one file twice).
+		local _srcf ""
+		if "`input_source'" != "memory" local _srcf `"`filelist_tmp'"'
+		mata: _datamap_destcheck(`_ndst', st_local("_srcf"))
+		if `_dcoll' == 1 {
+			noisily di as error `"output destinations collide: `_dst`_dca'' and `_dst`_dcb'' are one file"'
+			exit 198
+		}
+		if `_dcoll' == 2 {
+			// the option that produced the destination is named (_dsto<k>):
+			// a saving() file or its csv read as "output" (2026-11-30)
+			noisily di as error `"`_dsto`_dca'' destination `_dst`_dca'' is the input `_dcsrc'; name another file"'
+			exit 198
+		}
+		if "`separate'" != "" {
 			forvalues _i = 1/`nfiles' {
 				_datamap_stage check `"`_out`_i''"'
 			}
@@ -717,6 +749,7 @@ program define datamap, rclass
 		// separate, one file per dataset; not append, dataset sections only)
 		local _lkdoc ""
 		if `nfiles' >= 2 & "`append'" == "" local _lkdoc "linkage"
+		local _pairs ""
 		if "`separate'" == "" {
 			tempfile _stage
 			if "`append'" != "" {
@@ -733,9 +766,7 @@ program define datamap, rclass
 				version(`"`macval(version)'"') author(`"`macval(author)'"') ///
 				docdate(`"`macval(docdate)'"') notes(`"`macval(notes)'"') ///
 				changelog(`"`macval(changelog)'"')
-			_datamap_stage commit `"`_stage'"' `"`output'"'
-			noisily di as result `"Output written to: `output'"'
-			local result_outputs `"`output'"'
+			local _pairs `"`"`_stage'"' `"`output'"'"'
 		}
 		else {
 			forvalues _i = 1/`nfiles' {
@@ -749,32 +780,48 @@ program define datamap, rclass
 					docdate(`"`macval(docdate)'"') notes(`"`macval(notes)'"') ///
 					changelog(`"`macval(changelog)'"')
 			}
-			// every file is staged before the first is copied over its
-			// destination: a failure leaves the previous outputs in place
 			forvalues _i = 1/`nfiles' {
-				_datamap_stage commit `"`_stage`_i''"' `"`_out`_i''"'
+				local _pairs `"`_pairs' `"`_stage`_i''"' `"`_out`_i''"'"'
+			}
+		}
+
+		// saving(): the variables frame, as collected (written from a
+		// frame of its own: the user's data in memory is never replaced),
+		// staged like the reports
+		if `"`saving_file'"' != "" {
+			tempfile _svstage
+			_datamap_post_metadata_rows, frame(`_dm_fvar') ///
+				savefile(`"`_svstage'"') replace `safe'
+			local _pairs `"`_pairs' `"`_svstage'"' `"`saving_file'"'"'
+			// csv: the same table, comma-separated, every string quoted
+			// (a cell may hold a comma, a quote or a line break), numbers at
+			// full precision (import delimited reads it back)
+			if `saving_csv' {
+				tempfile _csvstage
+				_datamap_post_metadata_rows, frame(`_dm_fvar') ///
+					savefile(`"`_csvstage'"') csv replace `safe'
+				local _pairs `"`_pairs' `"`_csvstage'"' `"`saving_csvfile'"'"'
+			}
+		}
+
+		// every output is staged before the first is copied over its
+		// destination, and the copies are all-or-nothing: a failure on any
+		// leaves every destination as it was (_datamap_stage commit)
+		_datamap_stage commit `_pairs'
+		if "`separate'" == "" {
+			noisily di as result `"Output written to: `output'"'
+			local result_outputs `"`output'"'
+		}
+		else {
+			forvalues _i = 1/`nfiles' {
 				noisily di as result `"Output written to: `_out`_i''"'
 				if `_i' == 1 local result_outputs `"`_out`_i''"'
 				else local result_outputs `"`result_outputs';`_out`_i''"'
 			}
 		}
-
-		// saving(): the variables frame, as collected (written from a
-		// frame of its own: the user's data in memory is never replaced)
 		if `"`saving_file'"' != "" {
-			local _svrep ""
-			if `saving_replace' local _svrep "replace"
-			_datamap_post_metadata_rows, frame(`_dm_fvar') ///
-				savefile(`"`saving_file'"') `_svrep' `safe'
 			local result_metadata `"`saving_file'"'
-			// csv: the same table, comma-separated, every string quoted
-			// (a cell may hold a comma, a quote or a line break), numbers at
-			// full precision (import delimited reads it back)
-			if `saving_csv' {
-				_datamap_post_metadata_rows, frame(`_dm_fvar') ///
-					savefile(`"`saving_csvfile'"') csv `_svrep' `safe'
-				local result_metadata_csv `"`saving_csvfile'"'
-			}
+			if `saving_csv' local result_metadata_csv `"`saving_csvfile'"'
 		}
 
 		// observations and variables of a single dataset (single, memory)
@@ -1070,7 +1117,7 @@ program define _datamap_CollectDataset, rclass
 		if "`quality_level'" != "" & `_vf' > 0 {
 			_datamap_collect_cands, varframe(`varframe') vfirst(`_vf') vlast(`_vl') ///
 				levframe(`levframe') lfirst(`_lf') mincell(`mincell') ///
-				dateformat(`"`dateformat'"') `_phopt' `datesafe'
+				dateformat(`"`dateformat'"') `_phopt' `datesafe' `safe'
 		}
 
 		// the fragments that need the data
@@ -1112,7 +1159,106 @@ end
 capture mata: mata drop _datamap_transport_encode()
 capture mata: mata drop _datamap_emptyopts()
 capture mata: mata drop _datamap_shared()
+capture mata: mata drop _datamap_canon()
+capture mata: mata drop _datamap_destcheck()
 mata:
+// The resolved spelling of file path p, for comparing two paths: made
+// absolute against the working directory (a leading ~ is the home
+// directory), backslashes as slashes, and empty, . and .. segments resolved
+// by text, so ./a, d//a, sub/../a and an absolute spelling of one file are one
+// name.  By text, not by chdir: Mata's pwd() after _chdir("sub/..") still
+// reads .../sub/ (Stata 17, 2026-11-30).  Case-folded off Unix (Windows and
+// macOS file names are case-insensitive by default).
+string scalar _datamap_canon(string scalar p)
+{
+	string scalar here, r, s, lead
+	string rowvector out
+	real scalar i
+	p = subinstr(strtrim(p), char(92), "/")
+	if (substr(p, 1, 1) == "~" & (strlen(p) == 1 | substr(p, 2, 1) == "/")) {
+		here = pwd()
+		if (_chdir("~") == 0) {
+			p = pwd() + "/" + substr(p, 2, .)
+			(void) _chdir(here)
+		}
+	}
+	if (!pathisabs(p)) p = pwd() + "/" + p
+	r = subinstr(p, char(92), "/")
+	lead = (substr(r, 1, 1) == "/" ? "/" : "")
+	out = J(1, 0, "")
+	while (r != "") {
+		i = strpos(r, "/")
+		if (i == 0) {
+			s = r
+			r = ""
+		}
+		else {
+			s = substr(r, 1, i - 1)
+			r = substr(r, i + 1, .)
+		}
+		if (s == "" | s == ".") continue
+		if (s == "..") {
+			if (cols(out) > 1) out = out[|1 \ cols(out) - 1|]  // stata-dev-ignore: shape-dispatch — pops one path segment for "..", not a layout dispatch
+			else out = J(1, 0, "")
+			continue
+		}
+		out = out, s
+	}
+	r = lead + invtokens(out, "/")
+	if (c("os") != "Unix") r = strlower(r)
+	return(r)
+}
+
+// The destination check: the caller's locals _dst1.._dst<n> against each
+// other and against the datasets listed one per line in srcfile ("" = none).
+// Sets local _dcoll: 0 none; 1 two destinations are one file (_dca, _dcb
+// their numbers); 2 destination _dca is input dataset _dcsrc.
+void _datamap_destcheck(real scalar n, string scalar srcfile)
+{
+	string colvector dst, src, srcc, lab
+	real colvector o, hit
+	real scalar i, j
+	st_local("_dcoll", "0")
+	dst = J(n, 1, "")
+	for (i = 1; i <= n; i++) dst[i] = _datamap_canon(st_local("_dst" + strofreal(i)))
+	if (n >= 2) {
+		o = order(dst, 1)
+		for (j = 2; j <= n; j++) {
+			if (dst[o[j]] == dst[o[j - 1]]) {
+				st_local("_dcoll", "1")
+				st_local("_dca", strofreal(min((o[j], o[j - 1]))))
+				st_local("_dcb", strofreal(max((o[j], o[j - 1]))))
+				return
+			}
+		}
+	}
+	// inputs: the datasets, then the manifest() and config() files, which
+	// an output() of the same name would also replace (2026-11-30)
+	src = J(0, 1, "")
+	if (srcfile != "") src = cat(srcfile)
+	if (rows(src)) src = select(src, strtrim(src) :!= "")
+	lab = J(rows(src), 1, "dataset ")
+	if (st_local("manifest") != "") {
+		src = src \ st_local("manifest")
+		lab = lab \ "manifest() file "
+	}
+	if (st_local("config") != "") {
+		src = src \ st_local("config")
+		lab = lab \ "config() file "
+	}
+	if (rows(src) == 0) return
+	srcc = J(rows(src), 1, "")
+	for (j = 1; j <= rows(src); j++) srcc[j] = _datamap_canon(src[j])
+	for (i = 1; i <= n; i++) {
+		hit = selectindex(srcc :== dst[i])
+		if (length(hit)) {
+			st_local("_dcoll", "2")
+			st_local("_dca", strofreal(i))
+			st_local("_dcsrc", lab[hit[1]] + src[hit[1]])
+			return
+		}
+	}
+}
 // The names that occur twice or more in the space-separated list s (sorted)
 string scalar _datamap_shared(string scalar s)
 {

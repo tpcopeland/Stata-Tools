@@ -1,4 +1,4 @@
-*! _dataprobe_reconcile Version 2.1.0  2026/11/16
+*! _dataprobe_reconcile Version 2.1.1  2026/11/30
 *! dataprobe reconcile(): row, id and total conservation against a saved file
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)

@@ -14,6 +14,31 @@ _kmplot_qa_bootstrap
 _kmqa_init
 global TABTOOLS_set_smallcells ""
 
+* A sentinel dataset (one row, keep == 4711) stands in for a file the user
+* already has; a refused call must leave it as it was.
+capture program drop _kmsf_sentinel
+program define _kmsf_sentinel
+    version 16.0
+    args path
+    preserve
+    clear
+    quietly set obs 1
+    quietly generate long keep = 4711
+    quietly save `"`path'"', replace
+    restore
+end
+capture program drop _kmsf_sentinel_ok
+program define _kmsf_sentinel_ok
+    version 16.0
+    args path
+    preserve
+    use `"`path'"', clear
+    assert _N == 1
+    confirm variable keep
+    assert keep == 4711
+    restore
+end
+
 local work "`c(tmpdir)'/kmplot_saved_files_`c(current_time)'"
 local work = subinstr("`work'", ":", "", .)
 capture mkdir "`work'"
@@ -31,6 +56,12 @@ capture noisily {
             text("same file")
         capture confirm file "`work'/same.dta"
         assert _rc != 0
+        * an existing file of that name survives the refusal
+        _kmsf_sentinel "`work'/same.dta"
+        _kmqa_expect, rc(198) ///
+            cmd(kmplot, by(drug) saving(`work'/`p1', replace) risksaving(`work'/`p2', replace) nodraw) ///
+            text("same file")
+        _kmsf_sentinel_ok "`work'/same.dta"
     }
     * distinct files are both written
     kmplot, by(drug) saving("`work'/c1", replace) risksaving("`work'/r1", replace) nodraw
@@ -129,5 +160,97 @@ capture noisily {
     assert r(N) == `ties1'
 }
 _kmqa_record, name("F4 saving(): records plus anchors, tied times repeat (documented)") rc(`=_rc')
+
+**## F5 export() and saving()/risksaving() naming one file are refused before anything is written
+* Through 1.0.2 only saving() and risksaving() were compared, so the curve
+* dataset replaced the exported graph at rc 0, also through an implicit .dta.
+capture noisily {
+    sysuse cancer, clear
+    quietly stset studytime, failure(died)
+    * same literal name; an existing file there keeps its content
+    _kmsf_sentinel "`work'/eq.svg"
+    capture graph drop _all
+    _kmqa_expect, rc(198) ///
+        cmd(kmplot, by(drug) export(`work'/eq.svg, replace) saving(`work'/eq.svg, replace)) ///
+        text("export() and saving() name the same file")
+    _kmsf_sentinel_ok "`work'/eq.svg"
+    capture graph describe kmplot
+    assert _rc != 0
+    * saving() adds .dta to a name without an extension; export() does not
+    _kmsf_sentinel "`work'/eq2.dta"
+    _kmqa_expect, rc(198) ///
+        cmd(kmplot, by(drug) export(`work'/eq2.dta, as(svg) replace) saving(`work'/eq2, replace)) ///
+        text("export() and saving() name the same file")
+    _kmsf_sentinel_ok "`work'/eq2.dta"
+    * export() against risksaving()
+    _kmsf_sentinel "`work'/eq3.dta"
+    _kmqa_expect, rc(198) ///
+        cmd(kmplot, by(drug) export(`work'/eq3.dta, as(svg) replace) risksaving(`work'/eq3, replace)) ///
+        text("export() and risksaving() name the same file")
+    _kmsf_sentinel_ok "`work'/eq3.dta"
+    * a relative and an absolute spelling of one file
+    local here "`c(pwd)'"
+    quietly cd "`work'"
+    capture noisily _kmqa_expect, rc(198) ///
+        cmd(kmplot, by(drug) export(eq4.svg, replace) saving(`work'/eq4.svg, replace)) ///
+        text("same file")
+    local rc_rel = _rc
+    quietly cd "`here'"
+    assert `rc_rel' == 0
+    * positive control: one stem, two files
+    capture erase "`work'/ok.svg"
+    capture erase "`work'/ok.dta"
+    kmplot, by(drug) export("`work'/ok.svg", replace) saving("`work'/ok", replace)
+    assert `"`r(export)'"' == "`work'/ok.svg"
+    capture graph drop _all
+    use "`work'/ok", clear
+    confirm variable estimate anchor
+    assert _N == 48 + 3
+    _kmplot_assert_file_contains using "`work'/ok.svg", pattern("<svg")
+}
+_kmqa_record, name("F5 export() vs saving()/risksaving(): same file refused, existing content kept") rc(`=_rc')
+
+**## F6 a directory reached through a symbolic link is the same directory
+capture noisily {
+    if "`c(os)'" == "Unix" {
+        sysuse cancer, clear
+        quietly stset studytime, failure(died)
+        capture mkdir "`work'/figs"
+        shell rm -f "`work'/alias" && ln -s figs "`work'/alias"
+        _kmsf_sentinel "`work'/figs/run.dta"
+        * the link resolves to the directory: writing through it reaches figs
+        _kmsf_sentinel_ok "`work'/alias/run.dta"
+        _kmqa_expect, rc(198) ///
+            cmd(kmplot, by(drug) saving(`work'/figs/run, replace) risksaving(`work'/alias/run.dta, replace) nodraw) ///
+            text("saving() and risksaving() name the same file")
+        _kmsf_sentinel_ok "`work'/figs/run.dta"
+        _kmqa_expect, rc(198) ///
+            cmd(kmplot, by(drug) export(`work'/alias/run.dta, as(svg) replace) saving(`work'/figs/run, replace)) ///
+            text("export() and saving() name the same file")
+        _kmsf_sentinel_ok "`work'/figs/run.dta"
+        * a path that leaves the link with .. is resolved physically
+        _kmqa_expect, rc(198) ///
+            cmd(kmplot, by(drug) saving(`work'/alias/../figs/run, replace) risksaving(`work'/figs/run.dta, replace) nodraw) ///
+            text("same file")
+        _kmsf_sentinel_ok "`work'/figs/run.dta"
+        * positive controls: different names through the link; names that
+        * differ only in case are two files on this file system
+        kmplot, by(drug) saving("`work'/figs/c6", replace) risksaving("`work'/alias/r6", replace) nodraw
+        use "`work'/figs/c6", clear
+        confirm variable estimate anchor
+        use "`work'/figs/r6", clear
+        confirm variable at_risk events censored
+        sysuse cancer, clear
+        quietly stset studytime, failure(died)
+        kmplot, by(drug) saving("`work'/Case6", replace) risksaving("`work'/case6", replace) nodraw
+        use "`work'/Case6", clear
+        confirm variable estimate
+        use "`work'/case6", clear
+        confirm variable at_risk
+        shell rm -f "`work'/alias"
+    }
+    else display as text "F6 skipped: symbolic links are a Unix test"
+}
+_kmqa_record, name("F6 saving()/risksaving()/export() through a linked directory refused; distinct names kept") rc(`=_rc')
 
 _kmqa_finish, suite("test_kmplot_saved_files")

@@ -1,4 +1,4 @@
-*! _dataprobe_qshow Version 2.1.0  2026/11/16
+*! _dataprobe_qshow Version 2.1.1  2026/11/30
 *! Format one summary statistic for display, suppressed under a mask
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

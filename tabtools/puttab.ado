@@ -1,4 +1,4 @@
-*! puttab Version 1.2.1  2026/11/20
+*! puttab Version 1.2.2  2026/11/30
 *! Style an in-memory table (current data, a frame, or a matrix) as one Excel sheet
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -178,13 +178,13 @@ program define puttab, rclass
         * Auto-load shared helper programs
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.1")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -508,8 +508,16 @@ program define puttab, rclass
         }
         else {
             if "`_src'" == "frame" {
+                * Save a copy, never the source frame itself: -save- resets
+                * the frame's c(filename) and c(changed), so the caller's
+                * frame would report a tempfile and no unsaved edits.
                 tempfile _srcdata
-                quietly frame `_framename': save `"`_srcdata'"', replace
+                tempname _srccopy
+                frame copy `_framename' `_srccopy'
+                capture quietly frame `_srccopy': save `"`_srcdata'"', replace
+                local _srccopy_rc = _rc
+                frame drop `_srccopy'
+                if `_srccopy_rc' exit `_srccopy_rc'
                 * quietly: -use- echoes the frame's dataset label, e.g.
                 * "(1978 automobile data)", ahead of puttab's own lines.
                 quietly use `"`_srcdata'"', clear
@@ -835,6 +843,19 @@ program define puttab, rclass
         local _ret_npanels = `_pt_npanels'
         local _ret_nspan   = `_nspan'
         local _return_ready = 1
+
+        * ----- workbook preflight -----
+        * The CSV, Markdown and LaTeX files are written before the workbook.
+        * Run the workbook's deterministic checks (Excel limits, destination
+        * directory, an existing file that is not a workbook) first, so a
+        * workbook that cannot be written refuses before any requested file
+        * is replaced. The sheet adds a spacer column and, without a title,
+        * a blank title row.
+        if `_has_using' & (`"`csv'"' != "" | `_has_markdown' | `_has_latex') {
+            local _sink "xlsx"
+            _tabtools_xlsx_write using `"`using'"', sheet(`"`macval(sheet)'"') ///
+                preflight addrows(`=1 - `_titlerows'') addcols(1)
+        }
 
         * ----- optional CSV mirror of the assembled table -----
         if `"`csv'"' != "" {
@@ -1660,7 +1681,9 @@ string colvector _puttab_fmt_num(
     if (isdate) {
         for (i = 1; i <= n; i++) {
             if (mapped[i] != "") out[i] = mapped[i]
-            else if (v[i] < .) out[i] = strtrim(ustrregexra(strofreal(v[i], vfmt), "-(?=[0.,]+\z)", ""))
+            // a date/time display is kept as formatted: the negative-zero
+            // cleanup below would strip the separator in %tcHH-MM's "12-00"
+            else if (v[i] < .) out[i] = strtrim(strofreal(v[i], vfmt))
         }
         return(out)
     }

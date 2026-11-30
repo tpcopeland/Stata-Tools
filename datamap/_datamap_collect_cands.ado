@@ -1,10 +1,10 @@
-*! _datamap_collect_cands Version 2.1.0  2026/11/16
+*! _datamap_collect_cands Version 2.1.1  2026/11/30
 *! Placeholder candidates of each variable, for datamap's quality section
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
 
 // _datamap_collect_cands, varframe(v) vfirst(#) vlast(#) dateformat(fmt)
-//     [levframe(l) lfirst(#) mincell(#) placeholders(numlist) datesafe]
+//     [levframe(l) lfirst(#) mincell(#) placeholders(numlist) datesafe safe]
 //
 // With the dataset in the current frame (datamap 2.0.0 Phase 3, F5,
 // 2026-11-10; run only under quality): for rows vfirst..vlast of the
@@ -35,7 +35,10 @@
 // A variable whose levels the document lists takes the levels' own mask
 // (a candidate equal to a level withheld as a complement is withheld too),
 // and every count is withheld when the variable's nonmissing N= is
-// (n_state), since a candidate can equal it.
+// (n_state), since a candidate can equal it.  Under safe a candidate whose
+// count is below mincell() is not named at all, as the Values cell pools
+// such a level into "other values" (2026-11-30: "97: suppressed (<5)"
+// named the one of placeholders(97 98) that occurs).
 //
 // The variables frame needs the profile margins (n_state) first:
 // _datamap_collect_levels, profile runs before this.
@@ -77,7 +80,8 @@ string scalar _datamap_cd_item(string scalar what, real scalar c, real scalar h,
 // declared values, fcodes the same as float and ctxt their numlist text.
 void _datamap_cd_run(string scalar src, real scalar vf, real scalar vl,
 	string scalar lev, real scalar lf, real scalar m, string scalar dfmt,
-	real rowvector codes, real rowvector fcodes, string rowvector ctxt, real scalar datesafe)
+	real rowvector codes, real rowvector fcodes, string rowvector ctxt, real scalar datesafe,
+	real scalar safe)
 {
 	string matrix S, LS
 	real matrix D, LD
@@ -167,6 +171,7 @@ void _datamap_cd_run(string scalar src, real scalar vf, real scalar vl,
 				}
 				c = sum(b)
 				if (c == 0) continue
+				if (safe & m > 0 & c < m) continue
 				h = (m > 0 & c < m)
 				anyh = 0
 				if (length(lr)) anyh = sum(select(LD[lr, 3], lper)) > 0
@@ -180,6 +185,7 @@ void _datamap_cd_run(string scalar src, real scalar vf, real scalar vl,
 				cd = (isfl ? fcodes[k] : codes[k])
 				c = sum(x :== cd)
 				if (c == 0) continue
+				if (safe & m > 0 & c < m) continue
 				h = (m > 0 & c < m)
 				anyh = 0
 				if (length(lr)) anyh = sum(select(LD[lr, 3], LD[lr, 1] :== cd)) > 0
@@ -202,7 +208,7 @@ program define _datamap_collect_cands, nclass
     capture noisily {
         syntax , VARFrame(name) VFIRST(integer) VLAST(integer) ///
             DATEFormat(string) [LEVFrame(name) LFIRST(integer 0) ///
-            MINCell(integer 0) PLACEholders(numlist) DATESafe]
+            MINCell(integer 0) PLACEholders(numlist) DATESafe SAFE]
         local _src = c(frame)
         // the declared values, and the same as float for a float variable
         local _codes : list uniq placeholders
@@ -226,7 +232,7 @@ program define _datamap_collect_cands, nclass
             "`levframe'", `lfirst', `mincell', st_local("_df"), ///
             (`_ncod' ? st_matrix("`_C'") : J(1, 0, .)), ///
             (`_ncod' ? st_matrix("`_F'") : J(1, 0, .)), tokens(st_local("_codes")), ///
-            ("`datesafe'" != ""))
+            ("`datesafe'" != ""), ("`safe'" != ""))
     }
     local rc = _rc
     set varabbrev `_orig_varabbrev'

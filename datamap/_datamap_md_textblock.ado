@@ -1,4 +1,4 @@
-*! _datamap_md_textblock Version 2.1.0  2026/11/16
+*! _datamap_md_textblock Version 2.1.1  2026/11/30
 *! A Markdown text block (notes(), changelog()) from text or a text file
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
