@@ -140,7 +140,8 @@ def main() -> int:
     # 130 since 1.2.1 (S2): the dead _tabtools_xlsx_read moved to qa/tools/.
     # 134 since 1.2.2: _outtab_optlevel, _outtab_ccmark, _comptab_fn_check,
     # _stratetab_fn_check.
-    passed = program_count == 134 and not class_missing and not wrapper_missing
+    # 135 since 1.2.3: _tabtools_levels.
+    passed = program_count == 135 and not class_missing and not wrapper_missing
     verdict = "PASS" if passed else "FAIL"
     summary = (
         f"{verdict} programs={program_count} class_missing={len(class_missing)} "

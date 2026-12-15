@@ -1,4 +1,4 @@
-*! puttab Version 1.2.2  2026/11/30
+*! puttab Version 1.2.3  2026/12/14
 *! Style an in-memory table (current data, a frame, or a matrix) as one Excel sheet
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -178,13 +178,13 @@ program define puttab, rclass
         * Auto-load shared helper programs
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -744,6 +744,8 @@ program define puttab, rclass
                     mata: st_sstore(., "`_pt_head'", _puttab_fmt_num( ///
                         st_data(., "`panel'"), `digits', ///
                         st_varvaluelabel("`panel'"), st_varformat("`panel'"), ""))
+                    * A labelled extended missing is still an unheaded panel.
+                    quietly replace `_pt_head' = "" if missing(`panel')
                 }
                 quietly gen byte `_pt_new' = (_n == 1) | (`panel' != `panel'[_n - 1])
                 local _pt_headvar "`_pt_head'"

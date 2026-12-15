@@ -1,10 +1,10 @@
-* test_option_coverage.do - exercise every public option of every command.
+*! test_option_coverage.do - exercise every public option of every command.
 *
+*! Author: Timothy P Copeland, Karolinska Institutet
 * Purpose: drive per-command OPTION coverage to 100% of the testable surface.
 * An option counts as exercised only when it is passed in a REAL invocation of
 * its own command (not merely mentioned somewhere in qa/). The companion
-* analyzer qa/tools/option_coverage.py measures this and writes the diagnostic
-* table in qa/README.md.
+* analyzer qa/tools/option_coverage.py reports direct invocations.
 *
 * The `open` option is exercised through guard-path invocations (open without
 * an Excel target) so batch QA covers the parser branch without launching a GUI
@@ -15,7 +15,7 @@ set more off
 set varabbrev off
 version 17.0
 
-capture log close _optcov
+capture log close _all
 log using "test_option_coverage.log", replace text name(_optcov)
 
 local qa_dir "`c(pwd)'"
@@ -58,6 +58,69 @@ program define _oc_record
     }
 end
 
+* Assert document framing, explicit placement and preserved appended tables.
+capture program drop _oc_tex
+program define _oc_tex
+    args path tables
+    foreach marker in "\begin{document}" "\end{document}" "\begin{table}[!t]" "\end{table}" {
+        mata: st_local("count", strofreal(sum(cat(st_local("path")) :== st_local("marker"))))
+        assert `count' == cond(strpos("`marker'", "{table}"), `tables', 1)
+    }
+end
+
+**# Coverage audit counts only top-level options on the named command
+local ++test_count
+capture noisily {
+    clear
+    python:
+import json
+import runpy
+import subprocess
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from sfi import Macro
+audit = runpy.run_path(str(Path(Macro.getLocal("qa_dir")) / "tools" / "option_coverage.py"))
+fixture = """
+* fixturetab, comment
+// fixturetab, slash
+/* fixturetab, block */
+display "fixturetab, prose"
+othercmd fixturetab, other
+fixturetab, title("ignore /// here") second
+fixturetab, title("ignore /* here") third /* comment */
+capture noisily fixturetab x if inlist(x, 1, 2), ///
+    title("quoted") frame(result, replace) zebra // trailing
+"""
+fixture += "fixturetab, " + chr(36) + "globaloption\n"
+fixture += "python:\nraw = '''\nfixturetab, embedded\n'''\nend\n"
+blobs = audit["invocation_blobs"]("fixturetab", audit["_join_continuations"](audit["_strip_comments"](fixture)))
+words = "comment slash block prose other quoted replace trailing embedded globaloption second third title frame zebra".split()
+found = [word for word in words if audit["exercised"](word, word, " ".join(blobs))]
+assert found == ["second", "third", "title", "frame", "zebra"], found
+command = ["python3", audit["__file__"], "--json"]
+report = subprocess.run(command, stdout=subprocess.PIPE, text=True)
+coverage = json.loads(report.stdout)["per_command"]
+gaps = {cmd: row["missing"] for cmd, row in coverage.items() if row["missing"]}
+stack = audit["parse_options"](Path(Macro.getLocal("pkg_dir")) / "stacktab.ado", "stacktab")
+assert {"blocks", "sheetreplace", "frames", "fontsize"} <= set(stack), stack
+assert coverage and not gaps and report.returncode == 0, gaps
+with TemporaryDirectory() as root:
+    probe = command + ["--pkg-dir", root]
+    empty = subprocess.run(probe, capture_output=True, text=True)
+    (Path(root) / "fixturetab.ado").write_text("program define fixturetab\nend\n")
+    unparsed = subprocess.run(probe, capture_output=True, text=True)
+
+assert empty.returncode != 0 and unparsed.returncode != 0, (empty.stdout, unparsed.stdout)
+assert "fixturetab" in unparsed.stderr, unparsed.stderr
+end
+}
+_oc_record "audit controls" `=_rc'
+if `_oc_ok' local ++pass_count
+else {
+    local ++fail_count
+    local failed "`failed' audit_controls"
+}
+
 * =====================================================================
 **# crosstab: excel, footnote, font, headercolor, headershade, zebracolor
 * =====================================================================
@@ -68,7 +131,9 @@ capture noisily {
         footnote("note") headercolor("200 220 240") headershade zebracolor("240 245 250")
     confirm file "`out'/crosstab.xlsx"
     crosstab foreign rep78, xlsx("`out'/crosstab2.xlsx") sheet("T") ///
-        font("Times New Roman") fontsize(12) borderstyle(academic) headershade zebra
+        font("Times New Roman") fontsize(12) borderstyle(academic) headershade zebra ///
+        latex("`out'/crosstab.tex") texdocument texopts(placement(!t))
+    _oc_tex "`out'/crosstab.tex" 1
     confirm file "`out'/crosstab2.xlsx"
     clear
     input byte outcome byte exposure int frequency
@@ -99,7 +164,9 @@ capture noisily {
     confirm file "`out'/effecttab.xlsx"
     effecttab, from(mymat) markdown("`out'/effecttab.md") effect("OR")
     confirm file "`out'/effecttab.md"
-    effecttab, from(mymat) markdown("`out'/effecttab.md") mdappend effect("OR")
+    effecttab, from(mymat) markdown("`out'/effecttab.md") mdappend effect("OR") ///
+        latex("`out'/effecttab.tex") texdocument texopts(placement(!t))
+    _oc_tex "`out'/effecttab.tex" 1
 }
 _oc_record "effecttab" `=_rc'
 if `_oc_ok' local ++pass_count
@@ -175,7 +242,9 @@ capture noisily {
     confirm file "`out'/survtab.xlsx"
     survtab, times(2 5) by(grp) markdown("`out'/survtab.md")
     confirm file "`out'/survtab.md"
-    survtab, times(2 5) by(grp) markdown("`out'/survtab.md") mdappend
+    survtab, times(2 5) by(grp) markdown("`out'/survtab.md") mdappend ///
+        latex("`out'/survtab.tex") texdocument texopts(placement(!t))
+    _oc_tex "`out'/survtab.tex" 1
  capture survtab, times(2 5) by(grp) open
     assert _rc == 198
 }
@@ -222,7 +291,9 @@ capture noisily {
     confirm file "`out'/desctab.xlsx"
     desctab price mpg rep78, by(foreign) markdown("`out'/desctab.md")
     confirm file "`out'/desctab.md"
-    desctab price mpg rep78, by(foreign) markdown("`out'/desctab.md") mdappend
+    desctab price mpg rep78, by(foreign) markdown("`out'/desctab.md") mdappend ///
+        latex("`out'/desctab.tex") texdocument texopts(placement(!t))
+    _oc_tex "`out'/desctab.tex" 1
     clear
     input byte row byte col int frequency
     1 1 2
@@ -259,10 +330,14 @@ capture noisily {
         labelwidth(20) relabel(1 "Relabeled foreign") separator(1) ///
         highlight(0.05) boldp(0.05) compact frame(oc_cmp1, replace)
     confirm file "`out'/comptab.csv"
-    comptab oc_cf, rows(1 2) markdown("`out'/comptab.md") frame(oc_cmp2, replace)
+    comptab oc_cf, rows(1 2) markdown("`out'/comptab.md") frame(oc_cmp2, replace) ///
+        latex("`out'/comptab.tex") texdocument texopts(placement(!t))
+    _oc_tex "`out'/comptab.tex" 1
     confirm file "`out'/comptab.md"
     comptab oc_cf, rows(1 2) markdown("`out'/comptab.md") mdappend ///
-        frame(oc_cmp3, replace)
+        frame(oc_cmp3, replace) ///
+        latex("`out'/comptab.tex") texappend texopts(placement(!t))
+    _oc_tex "`out'/comptab.tex" 2
 }
 _oc_record "comptab" `=_rc'
 if `_oc_ok' local ++pass_count
@@ -357,6 +432,23 @@ capture noisily {
     stacktab using "`wb'", ///
         blocks(sheet(SrcB) rows(1/3) cols(A-C)) ///
         sheet("Composite3") sheetreplace markdown("`out'/stacktab.md") mdappend
+    local book "`out'/frame_style.xlsx"
+    stacktab using "`book'", frames(default) sheet("Styled") ///
+        headershade zebra font("Arial") fontsize(12) digits(2) borderstyle(academic)
+    assert r(n_frames) == 1 & r(n_cols) == 3
+    python:
+from openpyxl import load_workbook
+from sfi import Macro
+book = load_workbook(Macro.getLocal("book"))
+sheet = book["Styled"]
+assert sheet["B4"].value == "Low dose" and sheet["C5"].value == "1.67"
+assert sheet["B3"].font.name == "Arial" and sheet["B3"].font.sz == 12
+assert sheet["B2"].fill.patternType == sheet["B4"].fill.patternType == "solid"
+assert sheet["B3"].fill.patternType is None
+book.close()
+end
+    capture stacktab, frames(default) sheet("Guard") markdown("`out'/guard.md") open
+    assert _rc == 198
 }
 _oc_record "stacktab" `=_rc'
 if `_oc_ok' local ++pass_count
@@ -388,10 +480,14 @@ capture noisily {
     stratetab, using("`sr1'") outcomes(1) excel("`out'/stratetab.xlsx") sheet("Excel")
     confirm file "`out'/stratetab.xlsx"
     clear
-    stratetab, using("`sr1'") outcomes(1) markdown("`out'/stratetab.md")
+    stratetab, using("`sr1'") outcomes(1) markdown("`out'/stratetab.md") ///
+        latex("`out'/stratetab.tex") texdocument texopts(placement(!t))
+    _oc_tex "`out'/stratetab.tex" 1
     confirm file "`out'/stratetab.md"
     clear
-    stratetab, using("`sr1'") outcomes(1) markdown("`out'/stratetab.md") mdappend
+    stratetab, using("`sr1'") outcomes(1) markdown("`out'/stratetab.md") mdappend ///
+        latex("`out'/stratetab.tex") texappend texopts(placement(!t))
+    _oc_tex "`out'/stratetab.tex" 2
 }
 _oc_record "stratetab" `=_rc'
 if `_oc_ok' local ++pass_count

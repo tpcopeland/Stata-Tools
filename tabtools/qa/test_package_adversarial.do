@@ -619,15 +619,18 @@ capture frame drop adv_eff2
 * S1: table1_tc with single observation per group
 capture noisily {
     clear
-    set obs 4
+    set obs 2
     gen group = mod(_n, 2)
-    gen x = rnormal()
-    gen y = runiform() > 0.5
+    gen x = _n
+    gen y = _n - 1
     label variable x "Continuous var"
     label variable y "Binary var"
     table1_tc, by(group) vars(x contn \ y bin) ///
         xlsx("`output_dir'/_stress_t1_small.xlsx") sheet("small")
-    confirm file "`output_dir'/_stress_t1_small.xlsx"
+    import excel using "`output_dir'/_stress_t1_small.xlsx", sheet("small") clear allstring
+    assert C[3] == "N=1" & D[3] == "N=1"
+    assert B[4] == "Continuous var" & C[4] == "2±." & D[4] == "1±."
+    assert B[5] == "Binary var" & C[5] == "1 (100)" & D[5] == "0 (0)"
 }
 if _rc == 0 {
     display as result "  PASS: S1 table1_tc single obs per group"

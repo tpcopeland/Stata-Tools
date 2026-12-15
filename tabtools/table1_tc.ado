@@ -1,4 +1,4 @@
-*! table1_tc Version 1.2.2  2026/11/30 - Descriptive Statistics Table Generator
+*! table1_tc Version 1.2.3  2026/12/14 - Descriptive Statistics Table Generator
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
 *! Frontend for the consolidated desctab engine

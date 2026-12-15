@@ -187,8 +187,10 @@ foreach scenario in reordered compact literal missing duplicate missingframe sch
             assert _rc == 111
             frame c101_a: char _dta[tabtools_eplotframe] "c101_ea"
             comptab c101_a, rows(1) frame(c101_out) eplotframe(c101_plot)
+            frame c101_plot: assert !missing(estimate, scalar(oracle_twin))
             frame c101_plot: assert !missing(estimate) & reldif(estimate, scalar(oracle_twin)) < 1e-14
             comptab c101_out, rows(1) frame(c101_b, replace) eplotframe(c101_eb, replace)
+            frame c101_eb: assert !missing(estimate, scalar(oracle_twin))
             frame c101_eb: assert !missing(estimate) & reldif(estimate, scalar(oracle_twin)) < 1e-14
             frame c101_out: char _dta[tabtools_companion_id] ""
             capture noisily comptab c101_out, rows(1) eplotframe(c101_corpus, replace)
@@ -201,6 +203,7 @@ foreach scenario in reordered compact literal missing duplicate missingframe sch
             frame c101_plot: assert source_row == 1 & table_row == 2 if table_row == 2
             comptab c101_out, rows(1) frame(c101_b, replace) eplotframe(c101_eb, replace)
             frame c101_eb: assert _N == 1 & model == 2 & source_row == 1 & table_row == 1
+            frame c101_eb: assert !missing(estimate, scalar(oracle_second_row))
             frame c101_eb: assert !missing(estimate) & reldif(estimate, scalar(oracle_second_row)) < 1e-14
             frame c101_b: assert c1[4] == "" & substr(c4[4], 1, 1) == "-"
             frame c101_plot: drop table_row
@@ -256,6 +259,7 @@ foreach scenario in reordered compact literal missing duplicate missingframe sch
             frame c101_a: char _dta[tabtools_eplotframe] "c101_ea"
             comptab, rateframe(c101_rates) modelframes(c101_a) rows(1) ///
                 outcomemap("Outcome 1") frame(c101_out) eplotframe(c101_plot)
+            frame c101_plot: assert !missing(estimate, scalar(oracle_rate_hr)) if rowtype == "effect"
             frame c101_plot: assert !missing(estimate) & reldif(estimate, scalar(oracle_rate_hr)) < 1e-14 if rowtype == "effect"
             frame c101_plot: count if rowtype == "effect"
             assert r(N) == 1

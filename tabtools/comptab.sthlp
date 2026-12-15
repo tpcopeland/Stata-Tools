@@ -247,35 +247,33 @@ any other form is an error. (The name is {opt cisep()} because
 {opt separator()} already draws row borders.)
 
 {phang}
-{opt smallc:ells(#[, primary])} protects counts from 1 to #-1; # must be 3 or
-more, and an empty {cmd:smallcells()} is an error. Masking governs printed output only (console, Excel, CSV, Markdown,
-LaTeX, the forest plot, and the display {opt frame()}); {cmd:r()} and
-{opt eplotframe()} keep the numbers. In rate mode it has the meaning of
-{helpb stratetab}'s {opt smallcells()}: an event count from 1 to #-1 prints
-as {cmd:<}#, with its person-time and rate withheld ({cmd:–}), and the
-effect, interval and p-value of a row are withheld when the row's own event
-count or its section's reference count is masked. Each outcome is masked
-on its own. When a section of the rate frame holds a single category whose
-event count equals the sum of another section's counts (an "Overall" row),
-that row is the block's total, and a second cell of the masked section is
-suppressed as {cmd:≥}# with its person-time, rate and effect withheld, so no
-masked count can be recovered by subtraction; {cmd:primary} turns this off.
-When no unmasked cell of the section can serve (for example counts 0, 4
-and 4 under {cmd:smallcells(5)}), the total row itself prints as {cmd:≥}#
-with its person-time and rate withheld. If a second section's counts also
-add up to that total, which would reveal it, {cmd:comptab} cannot certify
-masks that span sections and exits with error 459; tabulate those sections
-in separate calls. A total row that is itself from 1 to #-1 prints as
-{cmd:<}# and remains the section's total: the masks must hold given that it
-lies between 1 and #-1 too. When no mask can (for example two categories
-with one event each and a total of 2 under {cmd:smallcells(3)}, where the
-bounds force both counts to 1), {cmd:comptab} exits with error 498.
-Without such a row, {cmd:comptab} adds no complementary cells, as
-{cmd:stratetab} does not. Sections are masked independently, so when two
-sections count the same events (for example two exposures), a masked count
-can be recovered by subtracting one section's printed counts from the
-other's.
-Counts are read from the rate frame's printed cells.
+{opt smallc:ells(#[, primary])} protects counts from 1 to #-1; # must be 3 or more,
+and an empty {cmd:smallcells()} is an error. Masking governs printed output only
+(console, Excel, CSV, Markdown, LaTeX, the forest plot, and the display
+{opt frame()}); {cmd:r()} and {opt eplotframe()} keep the numbers. In rate mode it has the
+meaning of {helpb stratetab}'s {opt smallcells()}: an event count from 1 to #-1 prints as
+{cmd:<}#, with its person-time and rate withheld ({cmd:–}), and the effect, interval and
+p-value of a row are withheld when the row's own event count or its section's
+reference count is masked. Each outcome is masked on its own. When a section
+of the rate frame holds a single category whose event count equals the sum of
+another section's counts (an "Overall" row), that row is the block's total,
+and a second cell of the masked section is suppressed as {cmd:≥}# with its
+person-time, rate and effect withheld, so no masked count can be recovered by
+subtraction; {cmd:primary} turns this off. When no unmasked cell of the section can
+serve (for example counts 0, 4 and 4 under {cmd:smallcells(5)}), the total row
+itself prints as {cmd:≥}# with its person-time and rate withheld. If a second
+section's counts also add up to that total, which would reveal it, {cmd:comptab}
+cannot certify masks that span sections and exits with error 459; tabulate
+those sections in separate calls. A total row that is itself from 1 to #-1
+prints as {cmd:<}# and remains the section's total: the masks must hold given that
+it lies between 1 and #-1 too. When no mask can (for example two categories
+with one event each and a total of 2 under {cmd:smallcells(3)}, where the bounds
+force both counts to 1), {cmd:comptab} exits with error 498. Without such a row,
+{cmd:comptab} adds no complementary cells, as {cmd:stratetab} does not. Sections are
+masked independently, so when two sections count the same events (for example
+two exposures), a masked count can be recovered by subtracting one section's
+printed counts from the other's. Counts are read from the rate frame's printed
+cells.
 
 {pmore}
 A rate frame that {cmd:stratetab} masked keeps its masked cells whatever
@@ -302,9 +300,9 @@ counts, so mask the estimates of sparse levels in {helpb regtab} with
 threshold, which a later {cmd:comptab} call applies in the same way.
 
 {pmore}
-Without {opt smallcells()}, the session default set by
-{cmd:tabtools set smallcells #} applies and is echoed in the log.
-{cmd:r(smallcells)} holds the threshold applied (0 = none).
+Without {opt smallcells()}, the session default set by {cmd:tabtools set smallcells #}
+applies and is echoed in the log. {cmd:r(smallcells)} holds the threshold applied (0
+= none).
 
 {phang}
 {opt nosmallc:ells} ignores the session default and a rate frame's recorded
@@ -372,15 +370,15 @@ smaller than the specified threshold.
 {opt border:style(string)} border style: {cmd:default}, {cmd:thin}, {cmd:medium}, or {cmd:academic}{p_end}
 
 {phang}
-{opt csv(filename)} export the composite table to a CSV file. {it:filename} must end in {cmd:.csv} and differ from the
-Excel and Markdown targets. The CSV mirrors
-the workbook with {opt title()} written as the first row and {opt footnote()}
-as the last row, both in the first column and the table body between them.
-With {opt xlsx()} and another output, the workbook is checked first (Excel's
-size limits, that its directory exists, and that an existing file is a
-workbook), so a workbook that cannot be written stops {cmd:comptab} before any
-requested file or frame is replaced; a {opt footnote()} paragraph longer than an Excel cell's 32,767
-characters is refused before anything is written.{p_end}
+{opt csv(filename)} export the composite table to a CSV file. {it:filename} must end in
+{cmd:.csv} and differ from the Excel and Markdown targets. The CSV mirrors the
+workbook with {opt title()} written as the first row and {opt footnote()} as the last row,
+both in the first column and the table body between them. With {opt xlsx()} and
+another output, the workbook is checked first (Excel's size limits, that its
+directory exists, and that an existing file is a workbook), so a workbook that
+cannot be written stops {cmd:comptab} before any requested file or frame is
+replaced; a {opt footnote()} paragraph longer than an Excel cell's 32,767 characters
+is refused before anything is written.{p_end}
 
 {phang}
 {opt eplotf:rame(name[, replace])} save a graph-ready composite companion frame for {helpb eplot}; source
@@ -434,13 +432,12 @@ combined with Excel, CSV, Markdown, and frame exports{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}

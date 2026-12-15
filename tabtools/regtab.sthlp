@@ -399,8 +399,8 @@ displayed row labels instead of raw names. For example, {cmd:keep(Fuel) labelmat
 selects a row labelled {it:Fuel efficiency}. Requires {opt keep()} or {opt drop()}.{p_end}
 
 {phang}
-{opt keepi:ntercept} force display of the intercept row even for exponentiated models;
-it cannot be combined with {opt nointercept} (r(198)){p_end}
+{opt keepi:ntercept} force display of the intercept row even for exponentiated
+models; it cannot be combined with {opt nointercept} (r(198)){p_end}
 
 {phang}
 {opt labelw:idth(#)} maximum width of the label column in characters (default
@@ -428,28 +428,27 @@ rows keep their indentation: each leading space of a row label is written as
 {opt mdappend} append the Markdown table to an existing file; requires {opt markdown()}{p_end}
 
 {phang}
-{opt latex(filename)} export the table as a LaTeX {cmd:table} float; {it:filename}
-must end in {cmd:.tex} and differ from the other output files. An existing file is
+{opt latex(filename)} export the table as a LaTeX {cmd:table} float; {it:filename} must end in
+{cmd:.tex} and differ from the other output files. An existing file is
 replaced. Both header levels are kept: each model's name spans its own columns
-({cmd:\multicolumn} with {cmd:\cmidrule}) over the statistic labels; a
-one-column model block ({opt compact} {opt nopvalue}, {opt transpose}) keeps the
-model name as a plain cell. {opt title()} becomes the {cmd:\caption} (with a
-{cmd:\label} built from the file name) and {opt footnote()} a note under the table.
-The file needs only {cmd:\usepackage{c -(}booktabs{c )-}} in the document preamble{p_end}
+({cmd:\multicolumn} with {cmd:\cmidrule}) over the statistic labels; a one-column model
+block ({opt compact} {opt nopvalue}, {opt transpose}) keeps the model name as a plain
+cell. {opt title()} becomes the {cmd:\caption} (with a {cmd:\label} built from the file name)
+and {opt footnote()} a note under the table. The file needs only
+{cmd:\usepackage{c -(}booktabs{c )-}} in the document preamble{p_end}
 
 {phang}
-{opt texappend} append the LaTeX table to an existing file instead of replacing it;
-requires {opt latex()}. The appended table's label gets a {cmd:-}{it:n} suffix{p_end}
+{opt texappend} append the LaTeX table to an existing file instead of replacing
+it; requires {opt latex()}. The appended table's label gets a {cmd:-}{it:n} suffix{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}
@@ -860,16 +859,18 @@ leaves out from one it holds but does not estimate (see {opt mincount()} and
 {opt absentlabel()}). They do not appear in {cmd:regtab}'s coefficient rows, but a layout
 of your own naming {cmd:result} levels can show them.{p_end}
 
-{pstd}The fit is identified exactly: the collection's latest {cmd:cmdset} must carry the
-active {cmd:e(cmdline)} and {cmd:e(N)}; every coefficient of the active {cmd:e(b)} that the
-collected model also holds under the same equation and name must equal its
-collected {cmd:_r_b} (as is, or exponentiated where the collection holds an eform
-estimate) to a relative difference below 1e-12, and at least one must
-match; and {cmd:e(sample)} must still hold {cmd:e(N)} observations of the data in
-memory. A refit of the same command line on changed data is therefore
-refused. Otherwise {cmd:fitcount} exits with r(459) (r(119) when nothing is
-collected, r(301) with no estimation results) rather than attach counts to the
-wrong model. {cmd:mi estimate} results, which have no single estimation sample, are
+{pstd}Run {cmd:fitcount} immediately after collecting the fit, before refitting or
+changing the data. A collection does not store observation membership. Two
+samples can produce identical stored results even when their event counts
+differ. {cmd:fitcount} always counts the active {cmd:e(sample)}.{p_end}
+
+{pstd}The command checks the latest {cmd:cmdset} against the active {cmd:e(cmdline)}, the
+available sample size, and the full set of coefficients. Each coefficient must
+map uniquely by equation and name. The estimates and available standard errors
+must agree on the displayed scale to a relative difference below 1e-12. The
+active {cmd:e(sample)} must contain {cmd:e(N)} observations. A mismatch gives r(459), an
+empty collection gives r(119), and missing estimation results give
+r(301). {cmd:mi estimate} results, which have no single estimation sample, are
 refused (r(198)). Missing, negative, or noninteger {opt events()} values, or missing
 or negative {opt exposure()} values, in the estimation sample are errors
 (r(459)). {cmd:fitcount} leaves the data and its sort order unchanged and returns
@@ -905,13 +906,13 @@ read like {it:Partial response: Age z-score} or
 names across equations. For labeled multinomial outcomes, value labels are used
 when available. {cmd:mlogit} is displayed as relative risk ratios (RRR) by
 default; zero-inflated and hurdle models remain on their native coefficient
-scale unless {opt coef()} and collection styling are supplied by the user.
-{cmd:zip} and {cmd:zinb} fitted with {cmd:irr} are labelled IRR: Stata
+scale unless {opt coef()} and collection styling are supplied by the
+user. {cmd:zip} and {cmd:zinb} fitted with {cmd:irr} are labelled IRR: Stata
 exponentiates the count equation only, so the {it:Inflation equation} rows under
 that header remain logit (or probit) coefficients. The same equation-aware rows
 are used whenever a model has more than one equation holding regression,
-intercept, or {cmd:lnsigma} terms, including an equation of {cmd:_cons} alone:
-{cmd:gnbreg}'s {it:lnalpha: Intercept}, {cmd:betareg}'s {it:scale: Intercept},
+intercept, or {cmd:lnsigma} terms, including an equation of {cmd:_cons}
+alone: {cmd:gnbreg}'s {it:lnalpha: Intercept}, {cmd:betareg}'s {it:scale: Intercept},
 {cmd:xtologit}'s {it:cut1: Intercept}, {cmd:nl}'s parameters, and the
 {it:Scale} rows of {cmd:hetprobit} and {cmd:intreg} (with or without
 {cmd:het()}). Such terms share a name with the main equation's terms, so one
@@ -1412,31 +1413,31 @@ family) are posted.{p_end}
 {pstd}
 {cmd:AIC} and {cmd:BIC} are recomputed from the log-likelihood, parameter count, and N as
 {cmd:AIC = -2*ll + 2*k} and {cmd:BIC = -2*ll + k*ln(N)}, rather than read from
-{cmd:e(aic)}/{cmd:e(bic)}. As {helpb estat ic} does, {cmd:N} in BIC is {cmd:e(N)}
-unless the command set {cmd:e(N_ic)}, in which case it is {cmd:e(N_ic)}: the
-{cmd:cm} choice-model commands set it to the number of cases ({bf:[R] IC note}).
-{cmd:e(aic)}/{cmd:e(bic)} are not read because {cmd:glm}/GEE backends store them on an incomparable per-observation
-or deviance scale. {cmd:k} is the number of estimated free parameters, whatever the
-variance estimator. That is {cmd:e(rank)}, under a robust-type {cmd:vce()} too: it leaves
-out base levels, omitted levels and the base outcome equation of {cmd:mlogit}, nets
-out linear constraints, and gives the values {helpb estat ic} reports. The one
-exception is a robust-type {cmd:vce()} ({cmd:cluster}, {cmd:robust}, {cmd:bootstrap}, {cmd:jackknife},
-{cmd:linearized}) over too few clusters, GEE panels, or replications. The sandwich
-variance then has rank at most G-1 (G clusters or panels) or R-1 (R
-replications); when that cap is below the number of collected coefficients
-with a nonzero standard error (outside the derived {cmd:_diparm} parameters; collect
-stores the standard error of a base or omitted level, or of a coefficient
-fixed by a constraint, as 0), {cmd:k} is that number. {bf:Divergence from estat ic:} in
-that capped case {helpb estat ic} uses the capped {cmd:e(rank)} (for example df = 1 for a
-{cmd:logit} with four coefficients and {cmd:vce(cluster)} on two clusters), while {cmd:regtab}
-counts four, so its AIC and BIC equal those of the same model fitted with the
-model-based variance. The likelihood itself does not depend on {cmd:vce()}. The
-collection does not hold {cmd:e(Cns)}, so in the capped case a constraint fixing a
-coefficient at a value is netted out (its standard error is 0) but an equality
-constraint between coefficients is not: {cmd:constraints()} with {cmd:mpg = weight} and
-{cmd:vce(cluster)} on two clusters counts four, where the model-based fit has
-three. A robust variance that is rank deficient for another reason while the
-cap is not below that number keeps {cmd:e(rank)}, as {helpb estat ic} does.{p_end}
+{cmd:e(aic)}/{cmd:e(bic)}. As {helpb estat ic} does, {cmd:N} in BIC is {cmd:e(N)} unless the command set
+{cmd:e(N_ic)}, in which case it is {cmd:e(N_ic)}: the {cmd:cm} choice-model commands set it to
+the number of cases ({bf:[R] IC note}). {cmd:e(aic)}/{cmd:e(bic)} are not read because {cmd:glm}/GEE
+backends store them on an incomparable per-observation or deviance scale. {cmd:k} is
+the number of estimated free parameters, whatever the variance estimator. That
+is {cmd:e(rank)}, under a robust-type {cmd:vce()} too: it leaves out base levels, omitted
+levels and the base outcome equation of {cmd:mlogit}, nets out linear constraints,
+and gives the values {helpb estat ic} reports. The one exception is a robust-type
+{cmd:vce()} ({cmd:cluster}, {cmd:robust}, {cmd:bootstrap}, {cmd:jackknife}, {cmd:linearized}) over too few
+clusters, GEE panels, or replications. The sandwich variance then has rank at
+most G-1 (G clusters or panels) or R-1 (R replications); when that cap is
+below the number of collected coefficients with a nonzero standard error
+(outside the derived {cmd:_diparm} parameters; collect stores the standard error of
+a base or omitted level, or of a coefficient fixed by a constraint, as 0), {cmd:k}
+is that number. {bf:Divergence from estat ic:} in that capped case {helpb estat ic} uses
+the capped {cmd:e(rank)} (for example df = 1 for a {cmd:logit} with four coefficients and
+{cmd:vce(cluster)} on two clusters), while {cmd:regtab} counts four, so its AIC and BIC
+equal those of the same model fitted with the model-based variance. The
+likelihood itself does not depend on {cmd:vce()}. The collection does not hold
+{cmd:e(Cns)}, so in the capped case a constraint fixing a coefficient at a value is
+netted out (its standard error is 0) but an equality constraint between
+coefficients is not: {cmd:constraints()} with {cmd:mpg = weight} and {cmd:vce(cluster)} on two
+clusters counts four, where the model-based fit has three. A robust variance
+that is rank deficient for another reason while the cap is not below that
+number keeps {cmd:e(rank)}, as {helpb estat ic} does.{p_end}
 
 {pstd}
 {cmd:QICu} is {it:not} a likelihood criterion and does not come from

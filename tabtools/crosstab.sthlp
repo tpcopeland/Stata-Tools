@@ -17,34 +17,30 @@ Markdown, and LaTeX export
 {marker syntax}{title:Syntax}
 
 {p 4 8 2}{cmd:crosstab} {it:rowvar} {it:colvar} [{it:if}] [{it:in}] {cmd:[fweight=}{it:exp}{cmd:]},
-[{opt xlsx(filename)} {opt excel(filename)} {opt col:pct} {opt row:pct} {opt total:pct}
-{opt or} {opt rr} {opt rd} {opt tr:end} {opt coch:ran} {opt ex:act} {opt fi:sher}
-{opt lab:el} {opt mis:sing} {opt smallc:ells(#[, primary])} {opt nosmallc:ells} {opt l:evel(#)}
-{opt dig:its(#)}
-{opt sheet(string)} {opt title(string)} {opt foot:note(string)}
-{opt font(string)} {opt fontsize(#)} {opt border:style(string)} {opt bold:p(#)} {opt zebra}
-{opt headers:hade} {opt headerc:olor(string)} {opt zebrac:olor(string)}
-{opt csv(filename)} {opt mark:down(filename)} {opt mdapp:end} {opt latex(filename)} {opt texapp:end} {opt texdocument} {opt texopts(string)}
-{opt fra:me(name)} {opt open}]{p_end}
+[{opt xlsx(filename)} {opt excel(filename)} {opt col:pct} {opt row:pct} {opt total:pct} {opt or} {opt rr} {opt rd}
+{opt tr:end} {opt coch:ran} {opt ex:act} {opt fi:sher} {opt lab:el} {opt mis:sing} {opt smallc:ells(#[, primary])}
+{opt nosmallc:ells} {opt l:evel(#)} {opt dig:its(#)} {opt sheet(string)} {opt title(string)} {opt foot:note(string)}
+{opt font(string)} {opt fontsize(#)} {opt border:style(string)} {opt bold:p(#)} {opt zebra} {opt headers:hade}
+{opt headerc:olor(string)} {opt zebrac:olor(string)} {opt csv(filename)} {opt mark:down(filename)}
+{opt mdapp:end} {opt latex(filename)} {opt texapp:end} {opt texdocument} {opt texopts(string)} {opt fra:me(name)}
+{opt open}]{p_end}
 
 {marker description}{title:Description}
 
-{pstd}{cmd:crosstab} generates a formatted cross-tabulation table with
-frequencies, percentages, and association measures (OR, RR, RD). {it:rowvar}
-and {it:colvar} must be numeric categorical variables. The command supports
-Pearson's chi-squared test, Fisher's exact test (auto-selected when any
-expected cell count is below 5), and a Spearman rank-correlation trend test.
-If an auto-selected Fisher's exact test cannot be computed for the table
-({cmd:tabulate} stops with a memory or margin-size error, as on larger r x c
-tables), Pearson's chi-squared test is reported instead and the test row and
-{cmd:r(methods)} say so; an explicit {opt exact} or {opt fisher} request that
-cannot be computed is an error. A table whose row or column variable has a
-single level has no test of association: the test row reads "No test of
-association", {cmd:r(chi2)} and {cmd:r(p)} are not stored, and
-{cmd:r(methods)} states that no test was performed. Test and trend
-p-values print by the package rule shared with {helpb regtab}: {cmd:< 0.001}
-below 0.001, three decimals below 0.10, two decimals from 0.10, and
-{cmd:> 0.99} above 0.99.{p_end}
+{pstd}{cmd:crosstab} generates a formatted cross-tabulation table with frequencies,
+percentages, and association measures (OR, RR, RD). {it:rowvar} and {it:colvar} must be
+numeric categorical variables. The command supports Pearson's chi-squared
+test, Fisher's exact test (auto-selected when any expected cell count is below
+5), and a Spearman rank-correlation trend test. If an auto-selected Fisher's
+exact test cannot be computed for the table ({cmd:tabulate} stops with a memory or
+margin-size error, as on larger r x c tables), Pearson's chi-squared test is
+reported instead and the test row and {cmd:r(methods)} say so; an explicit {opt exact} or
+{opt fisher} request that cannot be computed is an error. A table whose row or
+column variable has a single level has no test of association: the test row
+reads "No test of association", {cmd:r(chi2)} and {cmd:r(p)} are not stored, and
+{cmd:r(methods)} states that no test was performed. Test and trend p-values print by
+the package rule shared with {helpb regtab}: {cmd:< 0.001} below 0.001, three decimals below
+0.10, two decimals from 0.10, and {cmd:> 0.99} above 0.99.{p_end}
 
 {marker options}{title:Options}
 
@@ -137,15 +133,15 @@ and 1{p_end}
 {opt col:pct} column percentages (default); may not be combined with {opt rowpct} or {opt totalpct}{p_end}
 
 {phang}
-{opt csv(filename)} also export the output dataset as CSV. {it:filename} must end in {cmd:.csv} and differ from the
-Excel, Markdown, and LaTeX targets. The CSV mirrors the
-workbook with {opt title()} written as the first row and {opt footnote()} as
-the last row, both in the first column and the table body between them.
-With {opt xlsx()} and another output, the workbook is checked first (Excel's
-size limits, that its directory exists, and that an existing file is a
-workbook), so a workbook that cannot be written stops {cmd:crosstab} before any
-requested file or frame is replaced; a {opt footnote()} longer than an Excel cell's 32,767
-characters is refused before anything is written.{p_end}
+{opt csv(filename)} also export the output dataset as CSV. {it:filename} must end in {cmd:.csv}
+and differ from the Excel, Markdown, and LaTeX targets. The CSV mirrors the
+workbook with {opt title()} written as the first row and {opt footnote()} as the last row,
+both in the first column and the table body between them. With {opt xlsx()} and
+another output, the workbook is checked first (Excel's size limits, that its
+directory exists, and that an existing file is a workbook), so a workbook that
+cannot be written stops {cmd:crosstab} before any requested file or frame is
+replaced; a {opt footnote()} longer than an Excel cell's 32,767 characters is
+refused before anything is written.{p_end}
 
 {phang}
 {opt dig:its(#)} decimal places for percentages and association measures
@@ -181,22 +177,25 @@ Excel, CSV, and frame exports{p_end}
 {opt mdappend} append the Markdown table to an existing file; requires {opt markdown()}{p_end}
 
 {phang}
-{opt latex(filename)} export the rendered table as a LaTeX {cmd:table} float with {cmd:booktabs} rules; {it:filename} must end in
-{cmd:.tex}, and an existing file is replaced. The file needs {cmd:\usepackage}{c -(}{cmd:booktabs}{c )-} in the
-document preamble and nothing else. May be combined with Excel, CSV, Markdown, and frame exports. A table with many columns can run past the text width: set it in a smaller font or wrap it in {cmd:\resizebox}. The association-measure and test rows under the table carry text in their first column only and span the table width.{p_end}
+{opt latex(filename)} export the rendered table as a LaTeX {cmd:table} float with {cmd:booktabs}
+rules; {it:filename} must end in {cmd:.tex}, and an existing file is replaced. The file
+needs {cmd:\usepackage}{c -(}{cmd:booktabs}{c )-} in the document preamble and nothing else. May be
+combined with Excel, CSV, Markdown, and frame exports. A table with many
+columns can run past the text width: set it in a smaller font or wrap it in
+{cmd:\resizebox}. The association-measure and test rows under the table carry text
+in their first column only and span the table width.{p_end}
 
 {phang}
 {opt texapp:end} append the LaTeX table to an existing file; requires {opt latex()}{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}

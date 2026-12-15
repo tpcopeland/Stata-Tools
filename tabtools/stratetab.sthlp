@@ -82,8 +82,9 @@ of files must be divisible by this number.
 
 {phang}
 {opt xlsx(string)} specifies the Excel workbook name. Must include the .xlsx
-extension. {opt excel()} is accepted as a synonym; giving the two different file names is an error (r(198)). If omitted, {cmd:stratetab}
-can still display the table, write {opt csv()} or {opt markdown()}, or populate {opt frame()}.
+extension. {opt excel()} is accepted as a synonym; giving the two different file
+names is an error (r(198)). If omitted, {cmd:stratetab} can still display the table,
+write {opt csv()} or {opt markdown()}, or populate {opt frame()}.
 
 {phang}
 {opt sheet(string)} specifies the Excel sheet name. Default is {bf:Results}. When
@@ -279,16 +280,15 @@ when header shading is active via {opt headershade}.{p_end}
 color name or RGB triplet (e.g., "245 245 255"). It is applied when {opt zebra} is
 active.{p_end}
 
-{phang2}{opt csv(string)} exports the table data as CSV. The filename must end in {cmd:.csv} and differ from the
-Excel and Markdown targets. It may be used with or
-without {opt xlsx()}. The CSV mirrors the workbook with {opt title()} written
-as the first row and {opt footnote()} as the last row, both in the first
-column and the table body between them.
-With {opt xlsx()} and another output, the workbook is checked first (Excel's
-size limits, that its directory exists, and that an existing file is a
-workbook), so a workbook that cannot be written stops {cmd:stratetab} before any
-requested file or frame is replaced; a {opt footnote()} paragraph longer than an Excel cell's 32,767
-characters is refused before anything is written.{p_end}
+{phang2}{opt csv(string)} exports the table data as CSV. The filename must end in {cmd:.csv} and
+differ from the Excel and Markdown targets. It may be used with or without
+{opt xlsx()}. The CSV mirrors the workbook with {opt title()} written as the first row and
+{opt footnote()} as the last row, both in the first column and the table body
+between them. With {opt xlsx()} and another output, the workbook is checked first
+(Excel's size limits, that its directory exists, and that an existing file is
+a workbook), so a workbook that cannot be written stops {cmd:stratetab} before any
+requested file or frame is replaced; a {opt footnote()} paragraph longer than an
+Excel cell's 32,767 characters is refused before anything is written.{p_end}
 
 {phang2}{opt markdown(filename)} exports the rendered table as GitHub-Flavored
 Markdown. It may be used with or without {opt xlsx()}. Markdown tables have
@@ -309,15 +309,15 @@ replaced. It may be used with or without {opt xlsx()}.{p_end}
 {opt latex()}.{p_end}
 
 {phang2}{opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
-{phang2}{opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}
+{phang2}{opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in
+{help tabtools}.{p_end}
 
 {phang2}{opt fra:me(name)} stores the output dataset in a named frame. Specify
 {cmd:frame(name, replace)} to replace an existing frame. The frame is created
@@ -393,7 +393,9 @@ determines the column order in the output.
 Within each exposure group, all outcome files must have the same category
 labels. {cmd:stratetab} aligns later outcomes to the category labels from the first
 outcome file for that exposure and rejects files with missing, duplicated, or
-unmatched category labels.
+unmatched category labels. With a value label attached, each code that can
+carry a Stata value label must have a nonblank label. Fractional codes and
+codes outside the range of {cmd:long} use their numeric values.
 
 {pstd}
 When {opt rateratio} is specified, categories in exposures 2, 3, ... are matched to

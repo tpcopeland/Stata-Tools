@@ -1,4 +1,4 @@
-*! _tabtools_fvterm_label Version 1.2.2  2026/11/30
+*! _tabtools_fvterm_label Version 1.2.3  2026/12/14
 *! reader-facing label for an interaction or margins at() row key
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

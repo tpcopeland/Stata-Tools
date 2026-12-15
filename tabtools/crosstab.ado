@@ -1,4 +1,4 @@
-*! crosstab Version 1.2.2  2026/11/30
+*! crosstab Version 1.2.3  2026/12/14
 *! Cross-tabulation with association measures
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -34,13 +34,13 @@ capture noisily {
     * Auto-load shared helper programs
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -286,8 +286,8 @@ capture noisily {
     if "`missing'" != "" local _missing_opt "missing"
 
     * Get levels
-    qui levelsof `rowvar', local(row_levels) `missing'
-    qui levelsof `colvar', local(col_levels) `missing'
+    _tabtools_levels `rowvar', local(row_levels) `missing'
+    _tabtools_levels `colvar', local(col_levels) `missing'
     local n_rows : word count `row_levels'
     local n_cols : word count `col_levels'
     if ("`trend'" != "" | "`cochran'" != "") & (`n_rows' < 2 | `n_cols' < 2) {

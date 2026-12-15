@@ -1,4 +1,4 @@
-*! desctab Version 1.2.2  2026/11/30 - Consolidated descriptive Table 1 engine
+*! desctab Version 1.2.3  2026/12/14 - Consolidated descriptive Table 1 engine
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Fork of -table1_mc- version 3.5 (2024-12-19) by Mark Chatfield
 *! This program generates descriptive statistics tables with formatting options
@@ -20,13 +20,13 @@ program define desctab, rclass
     * Auto-load shared helper programs if not already in memory
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -606,15 +606,12 @@ program define desctab, rclass
             mata: st_varlabel("`groupnum'", st_varlabel("`by'"))
         }
         else qui encode `by', gen(`groupnum')  // If by() is string, encode to numeric
-        // Validate non-integer / non-negative values BEFORE recast long, force,
-        // because that recast silently truncates non-integer values.
-        qui levelsof `groupnum' if `touse', local(_pre_levels)
-        foreach _pl of local _pre_levels {
-            capture confirm integer number `_pl'
-            if _rc!=0 {
-                display as error "by() variable must be either (i) string, or (ii) numeric and contain only non-negative integers, whether or not a value label is attached"
-                exit 498
-            }
+        * Test the stored numbers. Rounded level text can turn a fraction
+        * into an integer that no observation in the group actually has.
+        quietly count if `touse' & !missing(`groupnum') & `groupnum' != int(`groupnum')
+        if r(N) {
+            display as error "by() variable must be either (i) string, or (ii) numeric and contain only non-negative integers, whether or not a value label is attached"
+            exit 498
         }
         // Double storage holds every validated integer code exactly, and the
         // total sentinel c(maxlong) too. F04 (codex audit 2026-09-27): a
@@ -645,7 +642,7 @@ program define desctab, rclass
     }
 
     // Get unique values of the grouping variable
-    qui levelsof `groupnum' if `touse', local(levels)
+    _tabtools_levels `groupnum' if `touse', local(levels)
     local _group_levels "`levels'"  // Save group levels for wtcompare merge
 
     * The crude columns are the groups of the weighted table: a by() group
@@ -983,7 +980,7 @@ program define desctab, rclass
     }
 
     /* Get levels of group variable for subsequent labelling */
-    qui levelsof `groupnum' if `touse', local(levels)
+    _tabtools_levels `groupnum' if `touse', local(levels)
 
     /* Load results table */
     preserve
@@ -2782,13 +2779,13 @@ program define _desctab_collect, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -2919,7 +2916,7 @@ program define _desctab_collect, rclass
         local include_missing = "`missing'" == "missing"
         local suppress_p = `has_wt' | "`nopvalue'" == "nopvalue"
 
-        quietly levelsof `by' if `touse', local(group_levels)
+        _tabtools_levels `by' if `touse', local(group_levels)
         local groupcount : word count `group_levels'
         if `groupcount' == 0 {
             display as error "no observations"
@@ -3057,7 +3054,7 @@ program define _desctab_collect, rclass
 
                 if inlist("`vartype'", "cat", "cate") {
                     local any_cat 1
-                    quietly levelsof `workvar' if `touse' & `by' < . & `workvar' < ., local(_clevels)
+                    _tabtools_levels `workvar' if `touse' & `by' < . & `workvar' < ., local(_clevels)
                     if `include_missing' {
                         quietly count if `touse' & `by' < . & `workvar' >= .
                         if r(N) > 0 local _clevels "`_clevels' ."

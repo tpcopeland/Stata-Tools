@@ -1,4 +1,4 @@
-*! tabcell Version 1.2.2  2026/11/30
+*! tabcell Version 1.2.3  2026/12/14
 *! One formatter for publication cells: estimate (CI), p, n, n (%), e/n (%), median (IQR), rate (CI)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -85,13 +85,13 @@ program define tabcell, rclass
         _return hold `_ldr_r'
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -331,7 +331,24 @@ program define tabcell, rclass
                     exit 111
                 }
                 if regexm(`"`_row'"', "^[0-9]+$") local _i = real(`"`_row'"')
-                else local _i = rownumb(`_M', `"`_row'"')
+                else {
+                    * rownumb() takes the first match, even across equations.
+                    * Resolve the exact name or equation:name against the stripe.
+                    if strpos(`"`_row'"', ":") {
+                        mata: st_local("_i", invtokens(strofreal(selectindex( ///
+                            (st_matrixrowstripe("`_M'")[,1] :+ ":" :+ ///
+                            st_matrixrowstripe("`_M'")[,2]) :== st_local("_row"))')))
+                    }
+                    else {
+                        mata: st_local("_i", invtokens(strofreal(selectindex( ///
+                            st_matrixrowstripe("`_M'")[,2] :== st_local("_row"))')))
+                    }
+                    if `: word count `_i'' > 1 {
+                        display as error `"matrix(): row "`_row'" is ambiguous; give equation:name or a row number"'
+                        exit 111
+                    }
+                    if "`_i'" == "" local _i .
+                }
                 if missing(`_i') | `_i' < 1 | `_i' > rowsof(`_M') {
                     display as error `"matrix(): row "`_row'" not found"'
                     exit 111
@@ -342,12 +359,14 @@ program define tabcell, rclass
                     local _cu : word 3 of `cols'
                 }
                 else {
-                    local _cb = colnumb(`_M', "b")
-                    local _cl = colnumb(`_M', "ll")
-                    local _cu = colnumb(`_M', "ul")
-                    if missing(`_cb') | missing(`_cl') | missing(`_cu') {
-                        display as error "matrix(): columns b, ll and ul not found; give cols(# # #)"
-                        exit 111
+                    foreach _stat in b ll ul {
+                        mata: st_local("_pos", invtokens(strofreal(selectindex( ///
+                            st_matrixcolstripe("`_M'")[,2] :== st_local("_stat"))')))
+                        if `: word count `_pos'' != 1 {
+                            display as error "matrix(): column `_stat' is missing or ambiguous; give cols(# # #)"
+                            exit 111
+                        }
+                        local _c`=substr("`_stat'", 1, 1)' `_pos'
                     }
                 }
                 foreach _c in `_cb' `_cl' `_cu' {
@@ -369,6 +388,27 @@ program define tabcell, rclass
                 if `"`e(cmd)'"' == "" {
                     display as error "tabcell est: no estimation results; fit a model or give lincom, nlcom, matrix() or b()"
                     exit 301
+                }
+                * Stata resolves unqualified names in the first equation.
+                * Ask its coefficient parser about each equation so aliases
+                * such as c.x and interaction notation get the same check.
+                local coef = ustrregexra(`"`coef'"', "^_?:", "")
+                if !strpos(`"`coef'"', ":") {
+                    local _eqs : coleq e(b)
+                    local _eqs : list uniq _eqs
+                    if `: word count `_eqs'' > 1 {
+                        local _match
+                        foreach _eq of local _eqs {
+                            capture scalar `_sb' = _b[`_eq':`coef']
+                            if _rc continue
+                            if `"`_match'"' != "" {
+                                display as error `"tabcell est: coefficient "`coef'" is ambiguous; give equation:name"'
+                                exit 111
+                            }
+                            local _match "`_eq'"
+                        }
+                        if `"`_match'"' != "" local coef "`_match':`coef'"
+                    }
                 }
                 capture scalar `_sb' = _b[`coef']
                 if _rc {
@@ -766,9 +806,11 @@ program define tabcell, rclass
             }
             if "`form'" == "est" {
                 return local source "`_src'"
-                return scalar estimate = `_s1'
-                return scalar lb = `_s2'
-                return scalar ub = `_s3'
+                * A missing cell has no displayed estimate or limits. Keep
+                * lincom's original results separately below.
+                return scalar estimate = cond(`_isbad', ., `_s1')
+                return scalar lb = cond(`_isbad', ., `_s2')
+                return scalar ub = cond(`_isbad', ., `_s3')
                 if "`_src'" != "matrix" & !("`_src'" == "numbers" & `"`se'"' == "") {
                     return scalar level = `level'
                 }
@@ -802,7 +844,7 @@ end
 * an implied observation (a bare name: x, x+1, ln(x)), or "" if none. A
 * scalar expression reads such a variable at observation 1 without error, so
 * the scalar forms refuse it. Not data references, and so skipped: string
-* literals, subscripts (x[2], _b[x], [eq]_b[x]), the arguments of r(), e(),
+* literals, explicit references (x[2], _b[x], [eq]_b[x]), names in r(), e(),
 * s(), c(), scalar() and the matrix functions, names called as functions,
 * and numbers. Sets no r(), e() or s(): the caller's r() may still be read.
 capture program drop _tabcell_barevar
@@ -817,31 +859,30 @@ program define _tabcell_barevar, nclass
         local _s : copy local 0
         * string literals
         mata: st_local("_s", ustrregexra(st_local("_s"), char(34) + "[^" + char(34) + "]*" + char(34), " 0 "))
-        * subscripts, innermost first, become a # after their name
-        local _prev ""
-        local _guard 0
-        while `"`macval(_s)'"' != `"`macval(_prev)'"' & `_guard' < 500 {
-            local _prev : copy local _s
-            mata: st_local("_s", ustrregexra(st_local("_s"), "\[[^\[\]]*\]", "#"))
-            local ++_guard
-        }
+        * Coefficient brackets contain names. Ordinary data and matrix
+        * subscripts contain expressions, so keep their contents for the scan.
+        mata: st_local("_s", ustrregexra(st_local("_s"), "(?:\[[^\[\]]*\]\s*)?\b_(?:b|se)\s*\[[^\[\]]*\]", " 0 "))
+        * A matrix name is safe, but el() indices can read data.
+        mata: st_local("_s", ustrregexra(st_local("_s"), "\b(?:el|rownumb|colnumb)\s*\(\s*\w+\s*,", " ( "))
         * numbers, then the system and extended missing values
-        mata: st_local("_s", ustrregexra(st_local("_s"), "(?<![A-Za-z0-9_])[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?", " "))
-        mata: st_local("_s", ustrregexra(st_local("_s"), "(?<![A-Za-z0-9_])\.[a-z]?(?![A-Za-z0-9_])", " "))
-        * stored results and matrix functions: their arguments are names of
-        * results, scalars or matrices, never data (innermost call first)
+        mata: st_local("_s", ustrregexra(st_local("_s"), "(?<!\w)[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?", " "))
+        mata: st_local("_s", ustrregexra(st_local("_s"), "(?<!\w)\.[a-z]?(?!\w)", " "))
+        * Stored results and named scalar or matrix arguments
         local _prev ""
         local _guard 0
         while `"`macval(_s)'"' != `"`macval(_prev)'"' & `_guard' < 500 {
             local _prev : copy local _s
-            mata: st_local("_s", ustrregexra(st_local("_s"), "\b(?:r|e|s|c|scalar|el|rownumb|colnumb|rowsof|colsof|matrix|issymmetric|diag0cnt|trace|det|matmissing|mreldif)\s*\([^()]*\)", " 0 "))
+            mata: st_local("_s", ustrregexra(st_local("_s"), "\b(?:r|e|s|c|scalar|rowsof|colsof|matrix|issymmetric|diag0cnt|trace|det|matmissing|mreldif)\s*\([^()]*\)", " 0 "))
             local ++_guard
         }
-        * names called as functions or subscripted
-        mata: st_local("_s", ustrregexra(st_local("_s"), "[A-Za-z_][A-Za-z0-9_]*\s*[(#]", " "))
-        mata: st_local("_s", ustrregexra(st_local("_s"), "[^A-Za-z0-9_]+", " "))
+        * Strip function and subscripted names, including Unicode identifiers.
+        mata: st_local("_s", ustrregexra(st_local("_s"), "\w+\s*[(\[]", " "))
+        mata: st_local("_s", ustrregexra(st_local("_s"), "\W+", " "))
         foreach _w of local _s {
-            if !ustrregexm("`_w'", "^[A-Za-z_]") continue
+            if "`_w'" == "_n" {
+                c_local `_lm' "_n"
+                continue, break
+            }
             capture confirm variable `_w', exact
             if !_rc {
                 c_local `_lm' "`_w'"

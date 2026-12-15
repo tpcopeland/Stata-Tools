@@ -2029,6 +2029,191 @@ else {
 capture frame drop _quoted_strate
 
 
+**## stratetab clears stale rates for zero person-time in every outcome
+capture noisily {
+    clear
+    input str1 cat double(_D _Y _Rate _Lower _Upper)
+    "A" 5 100 .05 .02 .09
+    "B" 0   0 .30 .18 .50
+    end
+    tempfile first second
+    quietly save "`first'.dta", replace
+    gsort -cat
+    quietly save "`second'.dta", replace
+    stratetab, using("`first'" "`second'") outcomes(2) level(95) frame(_st_nopt, replace)
+    assert r(N_nopt) == 2
+    assert el(r(rates), 1, 1) == 50 & el(r(rates), 1, 2) == 50
+    assert missing(el(r(rates), 2, 1)) & missing(el(r(rates), 2, 2))
+    frame _st_nopt: assert c4[6] == "" & c7[6] == ""
+}
+if _rc == 0 {
+    display as result "  PASS: stratetab clears stale rates for zero person-time in every outcome"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: stratetab clears stale rates for zero person-time in every outcome (rc=`=_rc')"
+    local ++fail_count
+}
+capture erase "`first'.dta"
+capture erase "`second'.dta"
+capture frame drop _st_nopt
+
+**## stratetab refuses an all-empty table even with a known confidence level
+capture noisily {
+    clear
+    foreach v in _D _Y _Rate _Lower _Upper {
+        generate double `v' = .
+    }
+    tempfile empty
+    quietly save "`empty'.dta", replace emptyok
+    capture noisily stratetab, using("`empty'") outcomes(1) level(95) frame(_st_none)
+    local rc = _rc
+    assert `rc' == 2000
+    capture frame _st_none: count
+    assert _rc == 111
+    assert _N == 0
+}
+if _rc == 0 {
+    display as result "  PASS: stratetab refuses an all-empty table even with a known confidence level"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: stratetab refuses an all-empty table even with a known confidence level (rc=`=_rc')"
+    local ++fail_count
+}
+capture erase "`empty'.dta"
+capture frame drop _st_none
+
+**## stratetab refuses a nonempty strict subset of the reference categories for IRRs
+capture noisily {
+    clear
+    input str1 cat double(_D _Y _Rate _Lower _Upper)
+    "A" 5 100 .05 .02 .09
+    "B" 6 100 .06 .03 .10
+    end
+    tempfile ref sub
+    quietly save "`ref'.dta", replace
+    drop in 2
+    quietly save "`sub'.dta", replace
+    capture noisily stratetab, using("`ref'" "`sub'") outcomes(1) level(95) rateratio
+    local rc = _rc
+    assert `rc' == 198
+    assert _N == 1 & cat == "A"
+    stratetab, using("`ref'" "`sub'") outcomes(1) level(95)
+    assert rowsof(r(rates)) == 3
+}
+if _rc == 0 {
+    display as result "  PASS: stratetab refuses a nonempty strict subset of the reference categories for IRRs"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: stratetab refuses a nonempty strict subset of the reference categories for IRRs (rc=`=_rc')"
+    local ++fail_count
+}
+
+
+capture erase "`ref'.dta"
+capture erase "`sub'.dta"
+**## stratetab describes only intervals requested by the caller
+capture noisily {
+    clear
+    input str1 cat double(_D _Y _Rate _Lower _Upper)
+    "A" 5 100 .05 .02 .09
+    end
+    tempfile rates
+    quietly save "`rates'.dta", replace
+    stratetab, using("`rates'") outcomes(1) level(95)
+    assert strpos("`r(methods)'", "95%") & !strpos("`r(methods)'", "rate-ratio")
+    stratetab, using("`rates'" "`rates'") outcomes(1) level(95) rateratio
+    assert strpos("`r(methods)'", "independent-rate") > 0
+}
+if _rc == 0 {
+    display as result "  PASS: stratetab describes only intervals requested by the caller"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: stratetab describes only intervals requested by the caller (rc=`=_rc')"
+    local ++fail_count
+}
+
+
+capture erase "`rates'.dta"
+**## A partial value label leaves the neighboring numeric category distinct
+capture noisily {
+    clear
+    set obs 4
+    generate double g = cond(_n <= 2, 1 + (_n - 1) * 2^-52, 1e15 + (_n - 3) * .125)
+    label define _one 1 "One"
+    label values g _one
+    generate double _D = _n
+    generate double _Y = 100
+    generate double _Rate = _D / _Y
+    generate double _Lower = .005
+    generate double _Upper = .065
+    tempfile numeric
+    quietly save "`numeric'.dta", replace
+    stratetab, using("`numeric'") outcomes(1) level(95) frame(_st_num, replace)
+    assert el(r(rates), 1, 1) == 10 & el(r(rates), 2, 1) == 20
+    assert rowsof(r(rates)) == 4 & el(r(rates), 4, 1) == 40
+    frame _st_num {
+        assert strtrim(c1[5]) == "One" & real(c1[6]) == 1 + 2^-52
+        assert real(c1[7]) == 1e15 & real(c1[8]) == 1e15 + .125
+    }
+    * A deliberately blank label must still fail before replacing the frame.
+    foreach blank in "" "   " {
+        label define _blank 1 "`blank'" 2 "Two", replace
+        label values g _blank
+        quietly save "`numeric'.dta", replace
+        capture noisily stratetab, using("`numeric'") outcomes(1) level(95) frame(_st_num, replace)
+        local rc = _rc
+        assert `rc' == 198
+        frame _st_num: assert strtrim(c1[5]) == "One"
+    }
+}
+if _rc == 0 {
+    display as result "  PASS: stratetab preserves partially labeled numeric categories"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: stratetab preserves partially labeled numeric categories (rc=`=_rc')"
+    local ++fail_count
+}
+capture erase "`numeric'.dta"
+capture frame drop _st_num
+
+**## Scientific notation must not collapse distinct unlabeled categories
+local original_dp = c(dp)
+capture noisily {
+    clear
+    set obs 4
+    generate double g = cond(_n <= 2, 1e-40 * (1 + (_n - 1) * 2^-52), 1e20 + (_n - 3) * 16384)
+    generate double _D = _n
+    generate double _Y = 100
+    generate double _Rate = _D / _Y
+    generate double _Lower = .005
+    generate double _Upper = .065
+    tempfile codes
+    quietly save "`codes'.dta", replace
+    set dp comma
+    stratetab, using("`codes'") outcomes(1) level(95) frame(_st_codes, replace)
+    assert rowsof(r(rates)) == 4 & el(r(rates), 4, 1) == 40
+    frame _st_codes {
+        assert real(c1[5]) == 1e-40 & real(c1[6]) == 1e-40 * (1 + 2^-52)
+        assert real(c1[7]) == 1e20 & real(c1[8]) == 1e20 + 16384
+    }
+}
+if _rc == 0 {
+    display as result "  PASS: stratetab retains distinct scientific-notation categories"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: stratetab retains distinct scientific-notation categories (rc=`=_rc')"
+    local ++fail_count
+}
+set dp `original_dp'
+capture erase "`codes'.dta"
+capture frame drop _st_codes
+
 **# Summary
 local test_count = `pass_count' + `fail_count'
 display ""

@@ -742,6 +742,61 @@ else {
     display as result "PASS: Tips content unsorted"
 }
 
+**# Forty labelled observations give the same four rates in any row order
+local ++tests
+capture noisily {
+    qa_fx_a7_labelled, clear seed(37)
+    tempname rates ratios
+    generate byte exposed = group > 2
+    ratetab group, events(y) exposure(onelevel) ptunit(years) per(100)
+    matrix `rates' = r(estimates)
+    assert rowsof(`rates') == 4
+    forvalues j = 1/4 {
+        assert `rates'[`j',4] == 5 & `rates'[`j',5] == 10 & `rates'[`j',6] == 50
+    }
+    outtab y, exposure(exposed) models("") estimator(poisson, irr)
+    matrix `ratios' = r(table)
+    assert `ratios'[1,1] == 20 & `ratios'[1,2] == 10
+    assert `ratios'[1,3] == 20 & `ratios'[1,4] == 10
+    assert `ratios'[1,8] == 0 & abs(`ratios'[1,5] - 1) < 1e-10
+    tabcell np, n(y) d(onelevel) generate(cell)
+    assert r(N) == 40 & r(N_missing) == 0
+    assert cell == cond(mod(id,2), "1 (100.0)", "0 (0.0)")
+}
+if _rc {
+    local ++fail
+    display as error "FAIL: labelled rate, outcome and percentage cells"
+}
+else local ++pass
+
+**# Reversing the input order leaves group results and row identities intact
+local ++tests
+capture noisily {
+    * expect: INVARIANT
+    qa_fx_a7_labelled, clear seed(37) perturb(unsorted)
+    tempname rates ratios
+    generate byte exposed = group > 2
+    ratetab group, events(y) exposure(onelevel) ptunit(years) per(100)
+    matrix `rates' = r(estimates)
+    assert rowsof(`rates') == 4
+    forvalues j = 1/4 {
+        assert `rates'[`j',4] == 5 & `rates'[`j',5] == 10 & `rates'[`j',6] == 50
+    }
+    outtab y, exposure(exposed) models("") estimator(poisson, irr)
+    matrix `ratios' = r(table)
+    assert `ratios'[1,1] == 20 & `ratios'[1,2] == 10
+    assert `ratios'[1,3] == 20 & `ratios'[1,4] == 10
+    assert `ratios'[1,8] == 0 & abs(`ratios'[1,5] - 1) < 1e-10
+    tabcell np, n(y) d(onelevel) generate(cell)
+    assert r(N) == 40 & r(N_missing) == 0
+    assert cell == cond(mod(id,2), "1 (100.0)", "0 (0.0)")
+}
+if _rc {
+    local ++fail
+    display as error "FAIL: unsorted rate, outcome and percentage cells"
+}
+else local ++pass
+
 display "RESULT: validation_tabtools_fixture_remaining tests=`tests' pass=`pass' fail=`fail'"
 log close
 if `fail' exit 1

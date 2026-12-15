@@ -1,4 +1,4 @@
-*! stacktab Version 1.2.2  2026/11/30
+*! stacktab Version 1.2.3  2026/12/14
 *! Assemble multi-sheet composite Excel tables from source blocks
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -24,13 +24,20 @@ program define stacktab, rclass
     * I3 (2.3.0): frames(name "label" [\ ...]) stacks in-memory frames as
     * labelled panels through puttab's panel() rendering; it shares none of
     * the workbook-block machinery below, so it is routed to its own program.
-    local _st_rhs ""
-    * stata-dev-ignore: capture-rc, capture_rc — a failed parse leaves _st_rhs empty, which routes the call to the workbook syntax and its own errors
-    capture _parse comma _st_lhs _st_rhs : 0
-    * A call that also names blocks() stays on the workbook route, whose
-    * syntax then refuses frames().
-    if regexm(`"`macval(_st_rhs)'"', "(^|[ ,])[Ff][Rr][Aa][Mm][Ee][Ss][(]") & ///
-        !regexm(`"`macval(_st_rhs)'"', "(^|[ ,])[Bb][Ll][Oo]?[Cc]?[Kk]?[Ss]?[(]") {
+    * Parse only top-level options. Quoted labels can themselves contain
+    * blocks() or frames() without changing the route.
+    local _st_call : copy local 0
+    local _st_frames 0
+    capture {
+        _parse comma _st_lhs _st_rhs : 0
+        local 0 : copy local _st_rhs
+        syntax [, FRAMES(string asis) BLocks(string asis) *]
+        mata: st_local("_st_frames", strofreal(st_local("frames") != "" & st_local("blocks") == ""))
+    }
+    * A failed probe falls through to the full parser and its diagnostics.
+    if _rc local _st_frames 0
+    local 0 : copy local _st_call
+    if `_st_frames' {
         capture noisily _stacktab_frames `macval(0)'
         local rc = _rc
         set varabbrev `_vao'
@@ -79,13 +86,13 @@ program define stacktab, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -2450,8 +2457,7 @@ program define _stacktab_frames, rclass
             local _spec = strtrim(`"`macval(_spec)'"')
             if substr(`"`macval(_spec)'"', 1, 1) == `"""' | ///
                 substr(`"`macval(_spec)'"', 1, 2) == char(96) + `"""' {
-                gettoken _flab _spec : _spec, quotes
-                local _flab `_flab'
+                gettoken _flab _spec : _spec
             }
             local _spec = strtrim(`"`macval(_spec)'"')
             if `"`macval(_spec)'"' != "" {
@@ -2490,6 +2496,9 @@ program define _stacktab_frames, rclass
             * Save a copy, never the source frame itself: -save- resets the
             * frame's c(filename) and c(changed) (the caller's frame would
             * report a tempfile and no unsaved edits).
+            * Between iterations the active frame holds the previous
+            * panel's working data. Read its original rows when requested.
+            if `_i' > 1 & "`_f`_i''" == "`c(frame)'" restore, preserve
             frame copy `_f`_i'' `_fcopy'
             capture quietly frame `_fcopy': save `"`_one'"', replace
             local _fcopy_rc = _rc
@@ -2585,7 +2594,9 @@ program define _stacktab_frames, rclass
         drop _stk_ord
         tempname _stk_vl
         forvalues _i = 1/`_nf' {
-            if `"`macval(_l`_i')'"' != "" label define `_stk_vl' `_i' `"`macval(_l`_i')'"', add
+            if `"`macval(_l`_i')'"' != "" {
+                label define `_stk_vl' `_i' `"`macval(_l`_i')'"', add
+            }
         }
         capture label list `_stk_vl'
         if !_rc label values _stk_panel `_stk_vl'
@@ -2617,7 +2628,7 @@ program define _stacktab_frames, rclass
             footnote(`"`macval(note)'"') `macval(_opts)'
         return add
         return scalar n_frames = `_nf'
-        return local frames `"`frames'"'
+        return local frames `"`macval(frames)'"'
     }
     local rc = _rc
     if `_restore_needed' capture restore

@@ -65,6 +65,7 @@ capture noisily {
     local lb0 = 2 * exp(-`z')
     local ub0 = 2 * exp(`z')
     assert !missing(E[1, 7]) & !missing(E[1, 8])
+    assert !missing(E[1, 7], `lb0', E[1, 8], `ub0')
     assert reldif(E[1, 7], `lb0') < 1e-9 & reldif(E[1, 8], `ub0') < 1e-9
     * the values quoted in the ticket, independently
     assert reldif(E[1, 7], 0.28172698818643499) < 1e-9
@@ -88,6 +89,7 @@ capture noisily {
     ratetab g, events(d) exposure(y) ci(cluster(cid)) per(1) pyscale(1) level(95) nosmallcells
     assert r(N_noci) == 1
     matrix E = r(estimates)
+    assert !missing(E[1, 6], 2)
     assert E[1, 4] == 6 & E[1, 5] == 3 & reldif(E[1, 6], 2) < 1e-12
     assert missing(E[1, 7]) & missing(E[1, 8])
     assert el(r(clusters), 1, 1) == 1
@@ -108,6 +110,7 @@ capture noisily {
     ratetab g, events(d) exposure(y) ci(cluster(cid)) per(1) pyscale(1) level(95) nosmallcells
     assert r(N_noci) == 1
     matrix E = r(estimates)
+    assert !missing(E[1, 6], 1)
     assert E[1, 4] == 3 & E[1, 5] == 3 & reldif(E[1, 6], 1) < 1e-12
     assert missing(E[1, 7]) & missing(E[1, 8])
     assert el(r(clusters), 1, 1) == 3

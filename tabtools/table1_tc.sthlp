@@ -225,22 +225,25 @@ space of a row label is written as {cmd:&nbsp;}, which survives Markdown cell tr
 {opt mdappend} append the Markdown table to an existing file; requires {opt markdown()}{p_end}
 
 {phang}
-{opt latex(filename)} export the rendered table as a LaTeX {cmd:table} float with {cmd:booktabs} rules; {it:filename} must end in
-{cmd:.tex}, and an existing file is replaced. The file needs {cmd:\usepackage}{c -(}{cmd:booktabs}{c )-} in the
-document preamble and nothing else. May be combined with Excel, CSV, Markdown, and frame exports. A table with many columns can run past the text width: set it in a smaller font or wrap it in {cmd:\resizebox}. Categorical level rows keep their indentation as {cmd:\hspace*}; the group labels and each group's N print as a two-row header block.{p_end}
+{opt latex(filename)} export the rendered table as a LaTeX {cmd:table} float with {cmd:booktabs}
+rules; {it:filename} must end in {cmd:.tex}, and an existing file is replaced. The file
+needs {cmd:\usepackage}{c -(}{cmd:booktabs}{c )-} in the document preamble and nothing else. May be
+combined with Excel, CSV, Markdown, and frame exports. A table with many
+columns can run past the text width: set it in a smaller font or wrap it in
+{cmd:\resizebox}. Categorical level rows keep their indentation as {cmd:\hspace*}; the
+group labels and each group's N print as a two-row header block.{p_end}
 
 {phang}
 {opt texapp:end} append the LaTeX table to an existing file; requires {opt latex()}{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}
@@ -719,16 +722,14 @@ See Yang, D. and J. E. Dalton (2012),
 {browse "https://support.sas.com/resources/papers/proceedings12/335-2012.pdf":A unified approach to measuring the effect size between two groups},
 SAS Global Forum Paper 335-2012.{p_end}
 
-{pstd}When {opt wt()} is specified, SMDs use weighted means, weighted standard
-deviations, and weighted proportions for the compared {opt by()} groups. The
-weighted SD, in the table and in the SMD, is that of {helpb summarize} with an
-{cmd:aweight}: {it:s}^2 = {it:n}/(({it:n}-1) sum {it:w}) * sum {it:w}({it:x}-{it:xbar_w})^2, where {it:n} is the
-number of records. Austin and Stuart (2015) and {cmd:cobalt} use the
-reliability-weight form sum {it:w}/((sum {it:w})^2 - sum {it:w}^2) * sum {it:w}({it:x}-{it:xbar_w})^2;
-the two differ by the factor {it:n}/({it:n}-1) against ESS/(ESS-1), so the SMD can
-differ from theirs in the third decimal for small or highly variable-weight
-groups (see
-{help table1_tc##multismd:Multi-group SMD} for {cmd:smdtype(population)}).{p_end}
+{pstd}When {opt wt()} is specified, SMDs use weighted means, weighted standard deviations,
+and weighted proportions for the compared {opt by()} groups. The weighted SD, in the
+table and in the SMD, is that of {helpb summarize} with an {cmd:aweight}: {it:s}^2 = {it:n}/(({it:n}-1) sum
+{it:w}) * sum {it:w}({it:x}-{it:xbar_w})^2, where {it:n} is the number of records. Austin and Stuart
+(2015) and {cmd:cobalt} use the reliability-weight form sum {it:w}/((sum {it:w})^2 - sum {it:w}^2)
+* sum {it:w}({it:x}-{it:xbar_w})^2; the two differ by the factor {it:n}/({it:n}-1) against ESS/(ESS-1),
+so the SMD can differ from theirs in the third decimal for small or highly
+variable-weight groups (see {help table1_tc##multismd:Multi-group SMD} for {cmd:smdtype(population)}).{p_end}
 
 {pstd}{bf:Weight type.} {opt wt()} is intended for probability / inverse-probability weights
 (IPTW, survey, or sampling weights), {it:not} frequency weights -- pass true

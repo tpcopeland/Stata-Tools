@@ -305,7 +305,11 @@ capture noisily {
     quietly regress price weight
     regtab, notestlabel("n.e.") frame(_b2, replace)
     * the two routes print the same table
-    frame _b2: cf _all using "`b2a'"
+    quietly describe using "`b2a'", varlist
+    local expected_vars "`r(varlist)'"
+    frame _b2: unab actual_vars : _all
+    assert "`actual_vars'" == "`expected_vars'"
+    frame _b2: cf `expected_vars' using "`b2a'"
     _v240_cell _b2 A "Repair record 1978" A 4
     local rrow = r(row)
     frame _b2: assert strtrim(A[`rrow' + `brep']) == "`brep'"

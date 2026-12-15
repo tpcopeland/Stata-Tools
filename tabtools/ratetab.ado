@@ -1,4 +1,4 @@
-*! ratetab Version 1.2.2  2026/11/30
+*! ratetab Version 1.2.3  2026/12/14
 *! Events, person-time and incidence rates (CI) by grouping variables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -58,13 +58,13 @@ program define ratetab, rclass
         * _tabtools_st_timescale)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -533,14 +533,25 @@ program define ratetab, rclass
                 tempfile _tf
                 frame `_work' {
                     tempvar _grp _dl _lo _hi
-                    quietly egen long `_grp' = group(`_gv'), label
+                    capture confirm string variable `_gv'
+                    local _gstr = !_rc
+                    if `_gstr' quietly egen long `_grp' = group(`_gv'), label
+                    else {
+                        * egen, label rounds close numeric codes to the same
+                        * text. Resolve their labels before collapse drops them.
+                        quietly egen long `_grp' = group(`_gv')
+                        _tabtools_levels `_gv', local(_codes)
+                        local _l 0
+                        foreach _code of local _codes {
+                            local ++_l
+                            local _category`_l' : label (`_gv') `_code'
+                        }
+                    }
                     quietly sort `_grp' `_ord'
                     quietly levelsof `_grp', local(_levs)
                     * saving(): the grouping variable's own value of each
                     * level, exact (%21x for numbers), for the saved file
                     if `_o' == 1 & `"`_save_file'"' != "" {
-                        capture confirm string variable `_gv'
-                        local _gstr = !_rc
                         foreach _l of local _levs {
                             if `_gstr' {
                                 mata: st_local("_gval`_g'_`_l'", st_sdata(selectindex(st_data(., "`_grp'") :== `_l')[1], "`_gv'"))
@@ -617,7 +628,13 @@ program define ratetab, rclass
                     quietly count if _Y == 0
                     local _n_nopt = `_n_nopt' + r(N)
                     local _n_cells = `_n_cells' + _N
-                    quietly decode `_grp', gen(cat)
+                    if `_gstr' quietly decode `_grp', gen(cat)
+                    else {
+                        quietly generate str1 cat = ""
+                        foreach _l of local _levs {
+                            quietly replace cat = `"`macval(_category`_l')'"' in `_l'
+                        }
+                    }
                     * person-time in pyscale units (what stratetab prints) and
                     * rates per unit of it
                     quietly replace _Y = _Y / `pyscale'

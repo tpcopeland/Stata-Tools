@@ -578,6 +578,7 @@ capture noisily {
         capture noisily tabcell est, lincom
         if _rc display as error "B6b lincom `st': rc `=_rc'"
         assert _rc == 0
+        assert !missing(r(se), `lc_se')
         assert reldif(r(se), `lc_se') < 1e-12
         local lc_cell_`st' `"`r(cell)'"'
         quietly nlcom _b[mpg] / _b[weight]

@@ -226,7 +226,7 @@ capture noisily {
         quietly count if strpos(c4, "(90% CI)") > 0
         assert r(N) == 1
         quietly count if ustrregexm(c4, "^[0-9]+\.[0-9][0-9] \(")
-        assert r(N) >= 1
+        assert !missing(r(N)) & r(N) >= 1
     }
 }
 if _rc == 0 {

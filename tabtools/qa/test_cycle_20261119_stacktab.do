@@ -220,6 +220,7 @@ capture noisily {
         assert _xcol1[4] == "-1.2345678912345e-12"
         assert _xcol1[5] == "0.333333333333333"
         assert real(_xcol1[1]) == 1e20
+        assert !missing(real(_xcol1[2]), 1.5e20)
         assert reldif(real(_xcol1[2]), 1.5e20) < 1e-15
     }
 }
@@ -378,9 +379,9 @@ capture noisily {
     keep c_
     sort c_
     quietly count
-    assert r(N) >= 4
+    assert !missing(r(N)) & r(N) >= 4
     quietly count if c_ == "0.500" | c_ == "0.50" | c_ == "0.5" | c_ == "0.123" | c_ == "0.12"
-    assert r(N) >= 1
+    assert !missing(r(N)) & r(N) >= 1
     tempfile src
     quietly save `src'
     capture frame drop cyc_f3g
@@ -395,7 +396,9 @@ capture noisily {
         quietly keep if c_ != ""
         keep c_
         sort c_
-        cf _all using `src'
+        quietly describe using `src', varlist
+        assert "`r(varlist)'" == "c_"
+        cf c_ using `src'
     }
 }
 if _rc == 0 {

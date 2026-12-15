@@ -656,7 +656,7 @@ capture noisily {
     * the estimate itself rounds to zero, so the check above saw a zero cell
     import excel using "`stem'.xlsx", sheet("E1") allstring clear
     quietly count if C == "0.00"
-    assert r(N) >= 1
+    assert !missing(r(N)) & r(N) >= 1
     * B2: table1_tc t statistic that rounds to zero
     clear
     quietly set obs 400

@@ -342,7 +342,7 @@ foreach t in ct sv cv cr st {
         assert `"`r(xlsx)'"' == "`xl'" & `"`r(markdown)'"' == "`stem'.md"
         foreach e in csv md tex {
             _cyc_sum "`stem'.`e'"
-            assert r(sum) != `s_`e''
+            assert !missing(r(sum)) & r(sum) != `s_`e''
         }
         quietly import excel using "`xl'", sheet(T1) clear allstring
         assert _N > 2

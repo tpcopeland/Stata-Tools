@@ -68,7 +68,9 @@ capture noisily {
     capture erase "`_csv'"
     capture frame drop _cyc_ct_f1
     crosstab a b, frame(_cyc_ct_f1) csv("`_csv'")
+    assert !missing(r(chi2), `_ref_chi2')
     assert reldif(r(chi2), `_ref_chi2') < 1e-12
+    assert !missing(r(p), `_ref_p')
     assert reldif(r(p), `_ref_p') < 1e-12
     assert strpos(`"`r(methods)'"', "assessed using Pearson's chi-squared test because Fisher's exact test, selected for expected cell counts below 5, could not be computed") > 0
     assert _N == 5000
@@ -107,6 +109,7 @@ capture noisily {
     local _ref_chi2 = r(chi2)
     capture frame drop _cyc_ct_f1b
     crosstab a b, rowpct frame(_cyc_ct_f1b)
+    assert !missing(r(chi2), `_ref_chi2')
     assert reldif(r(chi2), `_ref_chi2') < 1e-12
     assert r(N) == 4000
     frame _cyc_ct_f1b {
@@ -170,6 +173,7 @@ capture noisily {
     local _ref_p = r(p_exact)
     capture frame drop _cyc_ct_ctl
     crosstab outcome exposure, frame(_cyc_ct_ctl)
+    assert !missing(r(p), `_ref_p')
     assert reldif(r(p), `_ref_p') < 1e-12
     assert strpos(`"`r(methods)'"', "assessed using Fisher's exact test.") > 0
     frame _cyc_ct_ctl {

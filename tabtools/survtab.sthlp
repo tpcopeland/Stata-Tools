@@ -18,16 +18,13 @@ and restricted mean survival time.{p_end}
 
 {marker syntax}{title:Syntax}
 
-{p 4 8 2}{cmd:survtab}, {opt times(numlist)} [{opt by(varname)} {opt rmst(#)}
-{opt med:ian} {opt risk:set} {opt timeu:nit(string)} {opt rev:erse} {opt diff:erence}
-{opt ev:ents} {opt l:evel(#)} {opt dig:its(#)}
-{opt xlsx(filename)} {opt excel(filename)} {opt sheet(string)} {opt title(string)}
-{opt foot:note(string)} {opt font(string)} {opt fontsize(#)} {opt border:style(string)}
-{opt headers:hade} {opt headerc:olor(string)} {opt bold:p(#)} {opt zebra}
-{opt zebrac:olor(string)} {opt high:light(#)} {opt pdp(#)} {opt highpdp(#)}
-{opt csv(filename)} {opt mark:down(filename)} {opt mdapp:end} {opt latex(filename)} {opt texapp:end} {opt texdocument} {opt texopts(string)}
-{opt fra:me(name)} {opt open}
-{opt addr:ow(string asis)}]{p_end}
+{p 4 8 2}{cmd:survtab}, {opt times(numlist)} [{opt by(varname)} {opt rmst(#)} {opt med:ian} {opt risk:set}
+{opt timeu:nit(string)} {opt rev:erse} {opt diff:erence} {opt ev:ents} {opt l:evel(#)} {opt dig:its(#)}
+{opt xlsx(filename)} {opt excel(filename)} {opt sheet(string)} {opt title(string)} {opt foot:note(string)}
+{opt font(string)} {opt fontsize(#)} {opt border:style(string)} {opt headers:hade} {opt headerc:olor(string)}
+{opt bold:p(#)} {opt zebra} {opt zebrac:olor(string)} {opt high:light(#)} {opt pdp(#)} {opt highpdp(#)}
+{opt csv(filename)} {opt mark:down(filename)} {opt mdapp:end} {opt latex(filename)} {opt texapp:end}
+{opt texdocument} {opt texopts(string)} {opt fra:me(name)} {opt open} {opt addr:ow(string asis)}]{p_end}
 
 {pstd}Data must be {helpb stset} before running {cmd:survtab}. Frequency weights
 declared in {cmd:stset} are honored with replication semantics for the
@@ -152,24 +149,22 @@ frame.{p_end}
 {opt addr:ow(string asis)} append custom rows below table body{p_end}
 
 {phang}
-{opt bold:p(#)} bold log-rank p-value and summary row when p < threshold;
-# must lie strictly between 0 and 1{p_end}
+{opt bold:p(#)} bold log-rank p-value and summary row when p < threshold; # must lie
+strictly between 0 and 1{p_end}
 
 {phang}
 {opt border:style(string)} border style: {cmd:default}, {cmd:thin}, {cmd:medium}, or {cmd:academic}{p_end}
 
 {phang}
-{opt csv(filename)} export a CSV file. {it:filename} must end in
-{cmd:.csv}. The CSV mirrors the workbook with
-{opt title()} written as the first row and {opt footnote()} as the last row,
-both in the first column and the table body between them. {opt xlsx()},
-{opt csv()}, {opt markdown()}, and {opt latex()} must name different files; a collision is
-refused before anything is written.
-With {opt xlsx()} and another output, the workbook is checked first (Excel's
-size limits, that its directory exists, and that an existing file is a
-workbook), so a workbook that cannot be written stops {cmd:survtab} before any
-requested file or frame is replaced; a {opt footnote()} longer than an Excel cell's 32,767
-characters is refused before anything is written.{p_end}
+{opt csv(filename)} export a CSV file. {it:filename} must end in {cmd:.csv}. The CSV mirrors
+the workbook with {opt title()} written as the first row and {opt footnote()} as the last
+row, both in the first column and the table body between them. {opt xlsx()}, {opt csv()},
+{opt markdown()}, and {opt latex()} must name different files; a collision is refused
+before anything is written. With {opt xlsx()} and another output, the workbook is
+checked first (Excel's size limits, that its directory exists, and that an
+existing file is a workbook), so a workbook that cannot be written stops
+{cmd:survtab} before any requested file or frame is replaced; a {opt footnote()} longer
+than an Excel cell's 32,767 characters is refused before anything is written.{p_end}
 
 {phang}
 {opt dig:its(#)} decimal places for survival estimates and CIs (default 1,
@@ -199,8 +194,8 @@ replace{p_end}
 {opt headers:hade} shade header row background{p_end}
 
 {phang}
-{opt high:light(#)} highlight log-rank summary row when p < threshold;
-# must lie strictly between 0 and 1{p_end}
+{opt high:light(#)} highlight log-rank summary row when p < threshold; # must lie
+strictly between 0 and 1{p_end}
 
 {phang}
 {opt highpdp(#)} max decimal places for large p-values (p >= 0.10); an integer
@@ -214,22 +209,25 @@ Excel, CSV, and frame exports{p_end}
 {opt mdappend} append the Markdown table to an existing file; requires {opt markdown()}{p_end}
 
 {phang}
-{opt latex(filename)} export the rendered table as a LaTeX {cmd:table} float with {cmd:booktabs} rules; {it:filename} must end in
-{cmd:.tex}, and an existing file is replaced. The file needs {cmd:\usepackage}{c -(}{cmd:booktabs}{c )-} in the
-document preamble and nothing else. May be combined with Excel, CSV, Markdown, and frame exports. A table with many columns can run past the text width: set it in a smaller font or wrap it in {cmd:\resizebox}. A row with text in its first column only, such as a section heading or the log-rank line, spans the table width.{p_end}
+{opt latex(filename)} export the rendered table as a LaTeX {cmd:table} float with {cmd:booktabs}
+rules; {it:filename} must end in {cmd:.tex}, and an existing file is replaced. The file
+needs {cmd:\usepackage}{c -(}{cmd:booktabs}{c )-} in the document preamble and nothing else. May be
+combined with Excel, CSV, Markdown, and frame exports. A table with many
+columns can run past the text width: set it in a smaller font or wrap it in
+{cmd:\resizebox}. A row with text in its first column only, such as a section
+heading or the log-rank line, spans the table width.{p_end}
 
 {phang}
 {opt texapp:end} append the LaTeX table to an existing file; requires {opt latex()}{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}

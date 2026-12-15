@@ -1,4 +1,4 @@
-*! _tabtools_set_sinks Version 1.2.2  2026/11/30
+*! _tabtools_set_sinks Version 1.2.3  2026/12/14
 *! Resolve and track the session workbook/Markdown/LaTeX targets (tabtools set)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

@@ -351,13 +351,12 @@ Markdown, and frame exports{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}
@@ -369,16 +368,15 @@ document is an error.{p_end}
 {opt sheet(string)} Excel sheet name; default {cmd:"Composite"}{p_end}
 
 {phang}
-{opt smallc:ells(#[, primary])} and {opt nosmallc:ells} are forwarded to
-{helpb comptab}, with the same meaning as {helpb stratetab}'s
-{opt smallcells()}: an event count from 1 to #-1 prints as {cmd:<}#, its
-person-time and rate are withheld, and the effect, interval and p-value of a
-row are withheld when its own or its section's reference count is masked.
-A total row (a one-category section whose count equals another section's
-sum) brings complementary suppression ({cmd:≥}#) unless {cmd:primary} is
-given. A rate frame masked by {cmd:stratetab} keeps its masks, and its
-threshold applies without {opt smallcells()}; {opt nosmallcells} withholds
-nothing further. See {helpb comptab} for the full contract.{p_end}
+{opt smallc:ells(#[, primary])} and {opt nosmallc:ells} are forwarded to {helpb comptab}, with the
+same meaning as {helpb stratetab}'s {opt smallcells()}: an event count from 1 to #-1 prints
+as {cmd:<}#, its person-time and rate are withheld, and the effect, interval and
+p-value of a row are withheld when its own or its section's reference count is
+masked. A total row (a one-category section whose count equals another
+section's sum) brings complementary suppression ({cmd:≥}#) unless {cmd:primary} is
+given. A rate frame masked by {cmd:stratetab} keeps its masks, and its threshold
+applies without {opt smallcells()}; {opt nosmallcells} withholds nothing further. See
+{helpb comptab} for the full contract.{p_end}
 
 {phang}
 {opt font(string)} sets the Excel font family. The default is Arial unless a

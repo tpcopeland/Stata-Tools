@@ -1,4 +1,4 @@
-*! _tabtools_common Version 1.2.2  2026/11/30
+*! _tabtools_common Version 1.2.3  2026/12/14
 *! Shared utility programs for tabtools package
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -28,6 +28,7 @@ PROGRAMS INCLUDED:
     _tabtools_frame_preflight   - Validate a frame spec without mutating anything
     _tabtools_resolve_ci_level  - Resolve the CI level to label intervals with
     _tabtools_companion_id      - Allocate an opaque identity for paired output frames
+    _tabtools_levels            - Numeric levels with distinct, recoverable codes
     _tabtools_helpers_ready     - Verify the helper bundle is fully loaded
     _tabtools_require_helpers   - Exit with package reinstall message if helpers are incomplete
 USAGE:
@@ -923,6 +924,38 @@ program _tabtools_console_display, nclass
     if `_rc_outer' exit `_rc_outer'
 end
 
+* Keep the short spelling of a numeric level when it represents the stored
+* code. levelsof alone rounds adjacent doubles to the same decimal text.
+capture program drop _tabtools_levels
+program define _tabtools_levels, nclass
+    version 17.0
+    local _orig_varabbrev = c(varabbrev)
+    set varabbrev off
+    capture noisily {
+        syntax varname(numeric) [if] [in], LOCAL(name) [MISSING]
+        quietly levelsof `varlist' `if' `in', hex local(exact) `missing'
+        local isfloat = ("`: type `varlist''" == "float")
+        local levels ""
+        foreach code of local exact {
+            local text = `code'
+            * Integer group codes can also form part of a column name.
+            if !missing(`code') & int(`code') == `code' & abs(`code') >= 1e15 {
+                local text = strtrim(string(`code', "%31.0f"))
+            }
+            if real("`text'") != `code' & !(`isfloat' & float(real("`text'")) == `code') {
+                local text = strtrim(string(`code', "%24.17g"))
+                if real("`text'") != `code' local text = strtrim(string(`code', "%25.16e"))
+                if real("`text'") != `code' local text "`code'"
+            }
+            local levels "`levels' `text'"
+        }
+        c_local `local' : list retokenize levels
+    }
+    local rc = _rc
+    set varabbrev `_orig_varabbrev'
+    if `rc' exit `rc'
+end
+
 * =============================================================================
 * _tabtools_helpers_ready: Verify helper bundle completeness
 * =============================================================================
@@ -943,7 +976,9 @@ program _tabtools_helpers_ready, nclass
         * from an older copy of this file must load it again
         mata: st_local("_sep_ready", strofreal(findexternal("_tt_sep_parse()") != NULL))
         if !`_sep_ready' exit 111
-        local required "_tabtools_col_letter _tabtools_validate_path _tabtools_validate_color _tabtools_build_col_letters _tabtools_open_file _tabtools_detect_vartype _tabtools_validate_sheet _tabtools_resolve_format _tabtools_resolve_colors _tabtools_classify_stat _tabtools_resolve_stat_format _tabtools_collect_ci_level _tabtools_resolve_ci_level _tabtools_strip_outer_quotes _tabtools_format_p _tabtools_console_display _tabtools_frame_put _tabtools_frame_preflight _tabtools_companion_id _tabtools_require_helpers _tabtools_export_done _regtab_bnotes _tabtools_colwidth _tabtools_export_hint _tabtools_fmt_pct _tabtools_smallcells_opt _tabtools_smallcells_render _tabtools_st_timescale _tabtools_texopts _tabtools_visible_vars"
+        mata: st_local("_compare_ready", strofreal(findexternal("_tt_compare_b()") != NULL))
+        if !`_compare_ready' exit 111
+        local required "_tabtools_col_letter _tabtools_validate_path _tabtools_validate_color _tabtools_build_col_letters _tabtools_open_file _tabtools_detect_vartype _tabtools_validate_sheet _tabtools_resolve_format _tabtools_resolve_colors _tabtools_classify_stat _tabtools_resolve_stat_format _tabtools_collect_ci_level _tabtools_resolve_ci_level _tabtools_strip_outer_quotes _tabtools_format_p _tabtools_console_display _tabtools_frame_put _tabtools_frame_preflight _tabtools_companion_id _tabtools_require_helpers _tabtools_export_done _regtab_bnotes _tabtools_colwidth _tabtools_export_hint _tabtools_fmt_pct _tabtools_smallcells_opt _tabtools_smallcells_render _tabtools_st_timescale _tabtools_texopts _tabtools_visible_vars _tabtools_levels"
     }
 
     local _pair_helper "_tabtools_companion_id"
@@ -2092,12 +2127,103 @@ capture mata: mata drop _tt_collect_ci_level_json()
 capture mata: mata drop _tt_sep_parse()
 capture mata: mata drop _tt_sep_optarg()
 capture mata: mata drop _tt_export_dims()
+capture mata: mata drop _tt_compare_b()
 capture mata: mata drop _tt_bundle_build()
 * matastrict is a session setting: save the caller's value here and
 * restore it after the block, so loading this file never leaks it.
 local _tt_ms0 = c(matastrict)
 mata:
 mata set matastrict on
+
+// Match the entire active stripe to one collection model. A replay without
+// cmdset metadata can establish a scale only when all its estimates agree.
+// Ancillary transformations added by _diparm are not coefficients of e(b).
+void _tt_compare_b(string scalar path, string scalar cmdset)
+{
+    string colvector lines, keys, eq, names, active, collected, sekeys
+    string matrix stripe
+    real colvector hits, values, b, pos, used, scales, v, sehits, sevalues, sepos
+    real scalar j, matched, differ, unmapped, unqualified, scale
+    string scalar state
+
+    lines = cat(path)
+    hits = selectindex(ustrregexm(lines, `"[#"]result\[_r_b\][#"]"'))
+    if (cmdset != "") {
+        hits = select(hits, ustrregexm(lines[hits], `"[#"]cmdset\["' + cmdset + `"\][#"]"'))
+    }
+    keys = lines[hits]
+    values = rows(hits) ? strtoreal(ustrregexra(lines[hits :+ 1],
+        `"^\s*"d":\s*([^,]*),?\s*$"', "$1")) : J(0, 1, .)
+    sehits = selectindex(ustrregexm(lines, `"[#"]result\[_r_se\][#"]"'))
+    sekeys = lines[sehits]
+    sevalues = rows(sehits) ? strtoreal(ustrregexra(lines[sehits :+ 1],
+        `"^\s*"d":\s*([^,]*),?\s*$"', "$1")) : J(0, 1, .)
+    eq = ustrregexra(keys, `"^.*[#"]coleq\[([^\]]*)\][#"].*$"', "$1") :*
+        ustrregexm(keys, `"[#"]coleq\["')
+    names = ustrregexra(keys, `"^.*?[#"]colname\[(.+?)\][#"].*$"', "$1")
+    stripe = st_matrixcolstripe("e(b)")
+    b = st_matrix("e(b)")'
+    v = diagonal(st_matrix("e(V)"))
+    if (rows(v) != rows(b)) v = J(rows(b), 1, .)
+    active = ustrregexra(ustrregexra(stripe[., 2], "(^|#)([0-9]+)[a-z]+\.", "$1$2."),
+        "(^|#)co?\.", "$1")
+    unqualified = all((stripe[., 1] :== "") :| (stripe[., 1] :== "_"))
+    if (!unqualified) active = stripe[., 1] :+ ":" :+ active
+    collected = unqualified ? names : (eq :+ ":" :+ names)
+    matched = differ = unmapped = 0
+    used = J(rows(keys), 1, 0)
+    scales = J(rows(b), 1, 0)
+    for (j = 1; j <= rows(active); j++) {
+        pos = selectindex(collected :== active[j])
+        if (rows(pos) != 1) {
+            unmapped++
+            continue
+        }
+        if (used[pos] | missing(values[pos]) | missing(b[j])) {
+            unmapped++
+            continue
+        }
+        used[pos] = 1
+        matched++
+        if (reldif(values[pos], b[j]) < 1e-12) scale = 1
+        else if (reldif(values[pos], exp(b[j])) < 1e-12) scale = 2
+        else {
+            differ++
+            continue
+        }
+        // A refit can reproduce the point estimate but change its variance.
+        // On the ratio scale collect reports the delta-method standard error.
+        if (v[j] > 0 & v[j] < .) {
+            sepos = selectindex(sekeys :== subinstr(keys[pos], "result[_r_b]", "result[_r_se]"))
+            if (rows(sepos) == 1) {
+                if (!missing(sevalues[sepos]) &
+                    reldif(sevalues[sepos], sqrt(v[j]) * (scale == 2 ? values[pos] : 1)) >= 1e-12) differ++
+            }
+        }
+        // A constrained zero can be shown as 0 even in a ratio table.
+        // Ancillary equations may be displayed on their own scale.
+        if (v[j] == 0 & b[j] == 0) continue
+        if (any((stripe[.,1] :== stripe[j,1]) :& (scales :== 3-scale))) differ++
+        scales[j] = scale
+    }
+    unmapped = unmapped + sum(!used :& !ustrregexm(eq, "^_diparm[0-9]+$"))
+    state = ""
+    if (!unmapped & !differ & matched) {
+        // Verify all terms above, but infer the header from the count
+        // equation alone when irr leaves inflation or dispersion on
+        // its original scale. Slash equations are ancillary parameters.
+        if (anyof(("zip", "zinb", "gnbreg"), st_global("e(cmd)"))) {
+            scales = select(scales, stripe[., 1] :== stripe[1, 1])
+        }
+        else scales = select(scales, stripe[., 1] :!= "/")
+        if (any(scales :== 1) & !any(scales :== 2)) state = "b"
+        if (any(scales :== 2) & !any(scales :== 1)) state = "exp"
+    }
+    st_local("_st", state)
+    st_local("_b_matched", strofreal(matched))
+    st_local("_b_differ", strofreal(differ))
+    st_local("_b_unmapped", strofreal(unmapped))
+}
 
 // Used range of the worksheet named sheet (Excel matches names without
 // regard to case) from the r() of -import excel, describe-: "A1:H6" is
@@ -2231,7 +2357,7 @@ string scalar _tt_sep_optarg(string scalar name, string scalar s)
 // and Mata pass the other checks) loads this one again.
 string scalar _tt_bundle_build()
 {
-    return("1.2.2")
+    return("1.2.3")
 }
 
 end

@@ -114,6 +114,7 @@ capture noisily {
     desctab, by(g) vars(x contn %12.3f) test statistic frame(_f2, replace)
     tempname T
     matrix `T' = r(table)
+    assert !missing(`T'[1, 1], `p_ref')
     assert reldif(`T'[1, 1], `p_ref') < 1e-10
     frame _f2 {
         quietly levelsof test if strtrim(factor) == "x", local(tst) clean
@@ -147,6 +148,7 @@ capture noisily {
     desctab, by(g) vars(x contn %12.3f) test statistic frame(_f2b, replace)
     tempname T
     matrix `T' = r(table)
+    assert !missing(`T'[1, 1], `p_ref')
     assert reldif(`T'[1, 1], `p_ref') < 1e-10
     frame _f2b {
         quietly levelsof statistic if strtrim(factor) == "x", local(st) clean
@@ -185,6 +187,7 @@ capture noisily {
     desctab, by(g) vars(s conts) test statistic pdp(4) frame(_f3, replace)
     tempname T
     matrix `T' = r(table)
+    assert !missing(`T'[1, 1], `p_ref')
     assert reldif(`T'[1, 1], `p_ref') < 1e-12
     assert strpos(`"`r(methods)'"', "Wilcoxon rank-sum test (normal approximation)") > 0
     frame _f3 {
@@ -238,6 +241,7 @@ capture noisily {
     desctab, by(g) vars(x contn) wt(w) smd nopvalue
     tempname T
     matrix `T' = r(table)
+    assert !missing(`T'[1, colnumb(`T', "smd")], `smd_ref')
     assert reldif(`T'[1, colnumb(`T', "smd")], `smd_ref') < 1e-10
     foreach h in desctab table1_tc {
         tempname fh
@@ -276,6 +280,7 @@ capture noisily {
     assert _rc == 498
     capture frame drop _f5
     crosstab y e [fw=n], or rd frame(_f5, replace)
+    assert !missing(r(rd), -1/6)
     assert reldif(r(rd), -1/6) < 1e-10
     frame _f5 {
         quietly count if strpos(c1, "RR = ") == 1
@@ -329,6 +334,7 @@ capture noisily {
     desctab, by(g) vars(c cat) smd missing nopvalue frame(_f6, replace)
     tempname T
     matrix `T' = r(table)
+    assert !missing(`T'[1, colnumb(`T', "smd")], `smd_miss')
     assert reldif(`T'[1, colnumb(`T', "smd")], `smd_miss') < 1e-10
     frame _f6 {
         quietly levelsof smd_str if strtrim(factor) == "c", local(sv) clean
@@ -336,14 +342,17 @@ capture noisily {
     }
     desctab, by(g) vars(c cat) smd nopvalue
     matrix `T' = r(table)
+    assert !missing(`T'[1, colnumb(`T', "smd")], `smd_nomiss')
     assert reldif(`T'[1, colnumb(`T', "smd")], `smd_nomiss') < 1e-10
     desctab, by(g) vars(c cat) smd smdtype(maxpair) missing nopvalue
     matrix `T' = r(table)
+    assert !missing(`T'[1, colnumb(`T', "smd")], `smd_miss')
     assert reldif(`T'[1, colnumb(`T', "smd")], `smd_miss') < 1e-10
     * an extended missing code joins the one Missing level, as in the table
     replace c = .a in 1/2 if missing(c)
     desctab, by(g) vars(c cat) smd missing nopvalue
     matrix `T' = r(table)
+    assert !missing(`T'[1, colnumb(`T', "smd")], `smd_miss')
     assert reldif(`T'[1, colnumb(`T', "smd")], `smd_miss') < 1e-10
 }
 if _rc == 0 {

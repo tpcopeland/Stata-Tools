@@ -553,7 +553,9 @@ capture noisily {
     matrix S = r(S)
     quietly regtab, stats(n bic aic) frame(c19k, replace)
     display as text "  regtab BIC " %12.6f r(bic_1) "  estat ic BIC " %12.6f S[1, 6]
+    assert !missing(r(bic_1), S[1, 6])
     assert reldif(r(bic_1), S[1, 6]) < 1e-10
+    assert !missing(r(aic_1), S[1, 5])
     assert reldif(r(aic_1), S[1, 5]) < 1e-10
     _c19_f2 S[1,6]
     local e "`r(s)'"
@@ -579,6 +581,7 @@ capture noisily {
     quietly estat ic
     matrix S = r(S)
     quietly regtab, stats(n bic)
+    assert !missing(r(bic_1), S[1, 6])
     assert reldif(r(bic_1), S[1, 6]) < 1e-10
 }
 if _rc == 0 {

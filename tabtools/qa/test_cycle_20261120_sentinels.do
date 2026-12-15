@@ -85,6 +85,7 @@ capture noisily {
         _cys_rc 198 desctab mpg, by(foreign) test `o'
         _cys_rc 198 table1_tc, by(foreign) vars(mpg contn) `o'
     }
+    assert _N == 74 & price[1] == 4099
 }
 if _rc == 0 {
     display as result "  PASS: S1a crosstab/desctab/table1_tc refuse a typed -1"
@@ -105,6 +106,7 @@ capture noisily {
         "highpdp(-1)" "level(-1)" "mincount(-1)" {
         _cys_rc 198 regtab, `o'
     }
+    assert "`e(cmd)'" == "regress" & e(N) == 74
 }
 if _rc == 0 {
     display as result "  PASS: S1b regtab refuses a typed -1"
@@ -125,6 +127,7 @@ capture noisily {
     }
     matrix E = (1, .5, 1.5, .04)
     _cys_rc 198 effecttab, from(E) digits(-1)
+    assert "`e(cmd)'" == "teffects" & e(N) == 600
 }
 if _rc == 0 {
     display as result "  PASS: S1c effecttab refuses a typed -1"
@@ -157,6 +160,7 @@ capture noisily {
     _cys_rc 198 stacktab using "`book'", frames(cys_a "All") sheet("T") digits(-1)
     confirm new file "`book'"
     capture frame drop cys_a
+    assert _N == 74 & price[1] == 4099
 }
 if _rc == 0 {
     display as result "  PASS: S1d puttab and stacktab frames() refuse digits(-1)"
@@ -260,6 +264,8 @@ capture noisily {
     * one workbook named twice is one destination
     _cys_rc 0 effecttab, effect(ATE) xlsx("`a'") excel("`a'") sheet(S)
     confirm file "`a'"
+    import excel using "`a'", sheet("S") clear allstring
+    assert _N > 1 & !missing(_N)
     capture erase "`a'"
 }
 if _rc == 0 {
@@ -306,6 +312,7 @@ capture noisily {
     capture erase "`w'/_cys_st.dta"
     capture frame drop cys_c1
     capture frame drop cys_c2
+    assert _D[1] == 5 & _Y[2] == 200 & _N == 2
 }
 if _rc == 0 {
     display as result "  PASS: S5 comptab and stratetab refuse -1 and two workbooks"

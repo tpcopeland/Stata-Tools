@@ -246,14 +246,17 @@ capture noisily {
         --row-bold-contains "age" --result-file "`status'"
     _cyc_dt_verdict, status("`status'")
     assert "`r(verdict)'" == "PASS"
-    * the bold is the p-value cell, not some other cell of the row: the same
-    * call without boldp() has no bold in that row
+    * Verify the exact p-value cell and the entire unstyled control row.
+    python: assert __import__("openpyxl").load_workbook(__import__("sfi").Macro.getLocal("book"))["BP"]["E4"].font.bold
     capture erase "`book'"
     desctab age, by(p) xlsx("`book'") sheet("BP")
-    capture erase "`status'"
-    shell python3 "`checker'" "`book'" --sheet "BP" --row-bold-contains "age" --result-file "`status'"
-    _cyc_dt_verdict, status("`status'")
-    assert "`r(verdict)'" == "FAIL"
+    python:
+from openpyxl import load_workbook
+from sfi import Macro
+row = load_workbook(Macro.getLocal("book"))["BP"][4]
+assert row[1].value.strip() == "age" and row[4].value is not None
+assert not any(cell.font.bold for cell in row)
+end
     capture erase "`book'"
 }
 if _rc == 0 {

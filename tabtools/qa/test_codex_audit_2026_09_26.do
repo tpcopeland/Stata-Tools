@@ -1019,7 +1019,9 @@ capture noisily {
         forvalues i = 1/3 {
             assert !missing(CA_R`d'[`i', 1], CA_B[1, `i'])
             assert reldif(CA_R`d'[`i', 1], CA_B[1, `i']) < 1e-12
+            frame ca_c6e: assert !missing(estimate[`i'], CA_B[1, `i'])
             frame ca_c6e: assert reldif(estimate[`i'], CA_B[1, `i']) < 1e-12
+            frame ca_c6e: assert !missing(ll[`i'], CA_B[5, `i'])
             frame ca_c6e: assert reldif(ll[`i'], CA_B[5, `i']) < 1e-12
         }
     }

@@ -1,4 +1,4 @@
-*! _tabtools_latex_write Version 1.2.2  2026/11/30
+*! _tabtools_latex_write Version 1.2.3  2026/12/14
 *! Write the current dataset as a LaTeX table float (booktabs rules)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -68,13 +68,13 @@ program define _tabtools_latex_write, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -455,6 +455,8 @@ string scalar _tt_tex_cell(real scalar j, real scalar i)
     if (st_isstrvar(j)) return(st_sdata(i, j))
     x = st_data(i, j)
     if (x >= .) return("")
+    // A trailing -00 in a time display is a separator and minutes.
+    if (regexm(st_varformat(j), "^%-?t")) return(strtrim(strofreal(x, st_varformat(j))))
     return(strtrim(ustrregexra(strofreal(x, st_varformat(j)), "-(?=[0.,]+\z)", "")))
 }
 

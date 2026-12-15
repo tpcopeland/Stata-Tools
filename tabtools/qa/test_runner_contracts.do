@@ -41,7 +41,7 @@ if checker.exists():
 end
 
 **# Rc-zero children require reconciled, nonempty, unique receipts
-foreach case in good wrap wrapnumber mismatch failed missing empty duplicate wrongname skipfull skipquick badrc screen stale core {
+foreach case in good wrap wrapnumber mismatch failed missing empty duplicate mixed wrongname skipfull skipquick badrc screen stale core {
     local ++tests
     capture noisily {
         clear

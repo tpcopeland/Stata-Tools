@@ -1,4 +1,4 @@
-*! stratetab Version 1.2.2  2026/11/30
+*! stratetab Version 1.2.3  2026/12/14
 *! Author: Timothy P Copeland, Karolinska Institutet
 
 /*
@@ -54,7 +54,7 @@ capture putexcel close
 * Auto-load shared helper programs if not already in memory
 capture _tabtools_helpers_ready
 if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
 * (a session can hold an older _tabtools_common.ado's programs: run,
 * so discard keeps them; this release's Mata must be there too)
 if _rc {
@@ -62,7 +62,7 @@ if _rc {
 	if _rc == 0 {
 		run "`r(fn)'"
 		capture _tabtools_helpers_ready
-		if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+		if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
 		if _rc {
 			noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 			exit 111
@@ -559,19 +559,28 @@ forvalues e = 1/`n_exposures' {
 			gen `catvar_str' = "Overall"
 		}
 		else {
-		cap confirm string var `catvar'
-		if _rc {
-			* Check if variable has a value label before decoding
-			local vallabel : value label `catvar'
-			if "`vallabel'" != "" {
-				decode `catvar', gen(`catvar_str')
-			}
-			else {
-				* No value label - convert to string directly. %21.0g keeps
-				* integer codes of any size exact (default string() turns
-				* 10000000 into "1.00e+07").
-				gen `catvar_str' = ustrregexra(string(`catvar', "%21.0g"), "-(?=[0.,]+\z)", "")
-			}
+			cap confirm string var `catvar'
+			if _rc {
+				* Scientific notation in %21.0g can give neighboring
+				* doubles the same category. Check the numeric fallback.
+				gen `catvar_str' = strtrim(string(`catvar', "%21.0g"))
+				replace `catvar_str' = strtrim(string(`catvar', "%25.16e")) ///
+					if real(`catvar_str') != `catvar'
+				replace `catvar_str' = string(`catvar', "%21x") ///
+					if real(`catvar_str') != `catvar'
+				local vallabel : value label `catvar'
+				if "`vallabel'" != "" {
+					* Require a defined label for every eligible value. Fractional
+					* and out-of-range codes cannot carry Stata value labels.
+					forvalues _row = 1/`=_N' {
+						if !missing(`catvar'[`_row']) & ///
+							(!inrange(`catvar'[`_row'], minlong(), maxlong()) | ///
+							`catvar'[`_row'] != floor(`catvar'[`_row'])) continue
+						local _code = `catvar_str'[`_row']
+						local _label : label (`catvar') `_code', strict
+						replace `catvar_str' = `"`macval(_label)'"' in `_row'
+					}
+				}
 			}
 			else {
 				gen `catvar_str' = `catvar'
@@ -609,7 +618,7 @@ forvalues e = 1/`n_exposures' {
 			local _n_cells = `_n_cells' + _N
 			
 			* Scale and format rate
-			gen double `_Rate_scaled' = _Rate * `ratescale'
+			gen double `_Rate_scaled' = _Rate * `ratescale' if _Y != 0
 			gen double `_Lower_scaled' = _Lower * `ratescale'
 			gen double `_Upper_scaled' = _Upper * `ratescale'
 			* R3, zeroexact: strate gives no interval for zero events; the
@@ -698,7 +707,8 @@ local _ci_level_txt = strtrim(ustrregexra(string(`_ci_level', "%21.15g"), "-(?=[
 local _ci_alpha = (100 - `_ci_level') / 200
 local _ci_z = invnormal(1 - `_ci_alpha')
 
-if `_n_cells' > 0 & `_n_nopt' == `_n_cells' {
+if !`_n_cells' error 2000
+if `_n_nopt' == `_n_cells' {
 	noi di as err "no category has person-time for any outcome; no rate is computable"
 	exit 459
 }
@@ -706,6 +716,12 @@ if `_n_cells' > 0 & `_n_nopt' == `_n_cells' {
 * Compute rate ratios if requested (F4)
 if "`rateratio'" != "" & `n_exposures' >= 2 {
 	forvalues e = 2/`n_exposures' {
+		* An empty exposure contributes no comparisons. For a nonempty
+		* exposure, matching each row alone would accept a strict subset.
+		if `ncat_e`e'' > 0 & `ncat_e`e'' != `ncat_e1' {
+			noi di as err "rateratio requires exposure `e' categories to match exposure 1"
+			exit 198
+		}
 		forvalues o = 1/`outcomes' {
 			forvalues i = 1/`ncat_e`e'' {
 				local _target_cat : copy local cat_e`e'_`i'
@@ -1053,7 +1069,9 @@ forvalues _meta_o = 1/`outcomes' {
 }
 local _outcome_ids_return = substr(strtrim(`"`macval(_outcome_ids_return)'"'), 3, .)
 return local outcome_ids `"`macval(_outcome_ids_return)'"'
-return local methods "Incidence rates and confidence intervals were formatted at the `_ci_level_txt'% level; rate-ratio intervals use an independent-rate log-normal approximation at the same level."
+local _methods "Incidence rates and confidence intervals were formatted at the `_ci_level_txt'% level."
+if "`rateratio'" != "" local _methods "`_methods' Rate-ratio intervals use an independent-rate log-normal approximation at the same level."
+return local methods "`_methods'"
 
 local sht = cond(`"`macval(sheet)'"' != "", `"`macval(sheet)'"', "Results")
 _tabtools_validate_sheet `"`macval(sht)'"' "sheet()"

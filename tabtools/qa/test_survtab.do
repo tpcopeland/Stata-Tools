@@ -558,7 +558,17 @@ webuse drugtr, clear
 stset studytime, failure(died)
 
 * T7: survtab events option via `ev` short form
-capture noisily survtab, times(20 40) by(drug) ev
+capture noisily {
+    foreach g in 0 1 {
+        quietly count if drug == `g'
+        local n`g' = r(N)
+        quietly count if drug == `g' & died == 1
+        local e`g' = r(N)
+    }
+    survtab, times(20 40) by(drug) ev
+    assert r(events_1) == `e0' & r(atrisk_1) == `n0'
+    assert r(events_2) == `e1' & r(atrisk_2) == `n1'
+}
 if _rc == 0 {
     display as result "  PASS T7: survtab ev short form"
     local ++pass_count
@@ -976,6 +986,53 @@ else {
     display as error "  FAIL: survtab rejects invalid highlight() (rc=`=_rc')"
     local ++fail_count
     local failed_tests "`failed_tests' 6"
+}
+
+
+**## survtab preserves literal string group values alongside labels
+capture noisily {
+    clear
+    set obs 10
+    generate double t = _n
+    generate byte event = mod(_n, 3) == 1
+    generate str40 group = cond(_n <= 4, char(36) + "__sv_missing", "Other")
+    quietly stset t, failure(event)
+    survtab, by(group) times(2) events
+    assert r(atrisk_1) == 4 & r(atrisk_2) == 6
+    mata: assert(st_global("r(group_1_label)") == char(36) + "__sv_missing")
+    mata: assert(st_global("r(group_1_value)") == char(36) + "__sv_missing")
+}
+if _rc == 0 {
+    display as result "  PASS: survtab preserves literal string group values alongside labels"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: survtab preserves literal string group values alongside labels (rc=`=_rc')"
+    local ++fail_count
+}
+
+
+**## survtab distinguishes adjacent double group values
+capture noisily {
+    clear
+    set obs 10
+    generate double t = _n
+    generate byte event = mod(_n, 3) == 1
+    generate double group = 1 + (_n > 4) * 2^-52
+    quietly stset t, failure(event)
+    survtab, by(group) times(2) events
+    assert r(atrisk_1) == 4 & r(atrisk_2) == 6
+    assert real("`r(group_1_value)'") == 1
+    assert real("`r(group_2_value)'") == 1 + 2^-52
+    assert "`r(group_1_label)'" != "`r(group_2_label)'"
+}
+if _rc == 0 {
+    display as result "  PASS: survtab distinguishes adjacent double group values"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: survtab distinguishes adjacent double group values (rc=`=_rc')"
+    local ++fail_count
 }
 
 

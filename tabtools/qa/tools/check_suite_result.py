@@ -19,10 +19,15 @@ def check_result(name, paths, allow_skip=False):
     # Stata wraps at the output width even inside names and integer tokens.
     # Strip only its continuation marker, preserving the actual characters.
     text = re.sub(r"\n> ?", "", text)
-    receipts = re.findall(r"^RESULT:[ \t]+" + re.escape(name) + r"[ \t]+([^\n]*)", text, re.M)
+    # Count every receipt before checking its name. Otherwise a green
+    # expected receipt can hide a second failed one under a different name.
+    receipts = re.findall(r"^RESULT:([^\n]*)", text, re.M)
     if len(receipts) != 1:
         return False, f"expected one RESULT receipt, found {len(receipts)}"
-    receipt = receipts[0]
+    match = re.fullmatch(r"[ \t]+" + re.escape(name) + r"[ \t]+(.*)", receipts[0])
+    if match is None:
+        return False, f"expected RESULT receipt for {name}"
+    receipt = match.group(1)
     fields = re.fullmatch(
         r"tests=(\d+)\s+pass=(\d+)\s+fail=(\d+)(?:\s+skip=(\d+))?\s*", receipt
     )

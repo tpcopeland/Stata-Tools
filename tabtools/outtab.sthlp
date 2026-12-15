@@ -195,23 +195,21 @@ file; without {opt markdown()} it appends to the session file after
 nothing is written (not an error).
 
 {phang}
-{opt latex(filename)} also writes the table as a LaTeX {cmd:table} float with
-{cmd:booktabs} rules, replacing an existing file; the file must end in {cmd:.tex}
-and the document needs {cmd:\usepackage{c -(}booktabs{c )-}} and nothing else.
-{opt title()} becomes the {cmd:\caption}, {opt footnote()} the notes below the
-table, and each {opt panels()} heading is a bold row. The file is written by
-{helpb puttab}, so its layout rules are those of {opt latex()} there.
-{opt texapp:end} adds the table to the end of the existing file instead, so
+{opt latex(filename)} also writes the table as a LaTeX {cmd:table} float with {cmd:booktabs}
+rules, replacing an existing file; the file must end in {cmd:.tex} and the document
+needs {cmd:\usepackage{c -(}booktabs{c )-}} and nothing else. {opt title()} becomes the {cmd:\caption},
+{opt footnote()} the notes below the table, and each {opt panels()} heading is a bold
+row. The file is written by {helpb puttab}, so its layout rules are those of {opt latex()}
+there. {opt texapp:end} adds the table to the end of the existing file instead, so
 several tables can share one file; each appended table's label is
-{cmd:tab:}{it:stem}{cmd:-}{it:n}. {opt texappend} without {opt latex()} appends to the
-session file after {cmd:tabtools set latex}, and is an error (198) when none is set.
-{opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own;
-by default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
+{cmd:tab:}{it:stem}{cmd:-}{it:n}. {opt texappend} without {opt latex()} appends to the session file after
+{cmd:tabtools set latex}, and is an error (198) when none is set. {opt texdocument} writes
+{opt latex()} as a complete LaTeX document ({cmd:\documentclass{c -(}article{c )-}},
+{cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that
+compiles on its own; by default the file holds only the table float, meant to
+be {cmd:\input} into a document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}}
+receives the new table just before that line, whether or not {opt texdocument} is
+given; {opt texappend} {opt texdocument} on an existing file that is not a complete
 document is an error. {opt texopts(string)} sets the layout of the LaTeX table; see
 {help tabtools##texopts:LaTeX layout} in {help tabtools}.
 

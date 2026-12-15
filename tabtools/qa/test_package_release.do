@@ -204,8 +204,9 @@ capture noisily {
     * 130 since 1.2.1 (S2) moved the dead _tabtools_xlsx_read to qa/tools/;
     * 134 since 1.2.2 added _outtab_optlevel, _outtab_ccmark, _comptab_fn_check
     * and _stratetab_fn_check.
+    * 135 since 1.2.3 added _tabtools_levels.
     assert `"`_program_contract_line'"' == ///
-        "PASS programs=134 class_missing=0 wrapper_missing=0"
+        "PASS programs=135 class_missing=0 wrapper_missing=0"
 }
 if _rc == 0 {
     display as result "  PASS: all shipped programs declare a class and restore varabbrev"
@@ -1658,7 +1659,8 @@ else {
     capture noisily {
         shell rm -rf "`demo_stage_root'"
         shell mkdir -p "`demo_stage_pkg'"
-        shell rsync -a --exclude 'qa/output/' --exclude '*.log' --exclude '*.smcl' ///
+        * Never seed the regenerated inventory with the tracked workbooks.
+        shell rsync -a --exclude 'demo/demo_*.xlsx' --exclude 'qa/output/' --exclude '*.log' --exclude '*.smcl' ///
             "`pkg_dir'/" "`demo_stage_pkg'/"
         shell ln -s "`repo_dir'/_data" "`demo_stage_root'/_data"
         shell ln -s "`repo_dir'/tc_schemes" "`demo_stage_root'/tc_schemes"
@@ -1679,8 +1681,26 @@ else {
     capture noisily {
         assert `demo_stage_rc' == 0
         cd "`demo_dir'"
-        do "demo_tabtools.do"
+        local seeded : dir "." files "demo_*.xlsx"
+        assert `"`seeded'"' == ""
+        * The demo emits its own RESULT. Give it a separate batch log
+        * and verify its receipt before the suite issues its own.
+        tempname profilefh
+        file open `profilefh' using "profile.do", write text replace
+        file write `profilefh' "set processors 1" _n
+        file close `profilefh'
+        tempfile demo_status
+        shell "`c(sysdir_stata)'stata-mp" -b do demo_tabtools.do
+        shell python3 "`qa_dir'/tools/check_suite_result.py" demo_tabtools ///
+            "demo_tabtools.log" --status "`demo_status'"
+        tempname statusfh
+        file open `statusfh' using "`demo_status'", read text
+        file read `statusfh' demo_result
+        file close `statusfh'
+        assert "`demo_result'" == "PASS"
         cd "`old_pwd'"
+        quietly import excel using "`demo_dir'/demo_tabcell.xlsx", describe
+        assert r(N_worksheet) >= 1 & !missing(r(N_worksheet))
     }
     local demo_rc = _rc
     capture cd "`old_pwd'"
@@ -1741,9 +1761,9 @@ else {
         foreach f of local xlsx_files {
             local artifact "`demo_dir'/`f'"
             confirm file "`artifact'"
-            shell test -s "`artifact'"
             import excel using "`artifact'", describe
             local nsheets = r(N_worksheet)
+            assert !missing(`nsheets') & `nsheets' > 0
             local actual_sheets = `actual_sheets' + `nsheets'
             forvalues s = 1/`nsheets' {
                 local sheet_`s' `"`r(worksheet_`s')'"'
@@ -1869,10 +1889,17 @@ else {
             do "tabtools/demo/demo_tabtools_eplot.do"
             cd "`old_pwd'"
             * Both forest plots must regenerate as non-empty PNGs.
-            confirm file "`demo_dir'/forest_regtab.png"
-            confirm file "`demo_dir'/forest_comptab.png"
-            shell test -s "`demo_dir'/forest_regtab.png"
-            shell test -s "`demo_dir'/forest_comptab.png"
+            foreach plot in forest_regtab forest_comptab {
+                local png "`demo_dir'/`plot'.png"
+                confirm file "`png'"
+                tempname image
+                file open `image' using "`png'", read binary
+                file seek `image' eof
+                file seek `image' query
+                local bytes = r(loc)
+                file close `image'
+                assert !missing(`bytes') & `bytes' > 0
+            }
             * Confirm the tracked assets exist to compare against.
             confirm file "`tracked_demo_dir'/forest_regtab.png"
             confirm file "`tracked_demo_dir'/forest_comptab.png"

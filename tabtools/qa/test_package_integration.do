@@ -2150,7 +2150,7 @@ capture noisily {
     assert !missing(r(N_rows))
     assert r(N_rows) > 0
     assert !missing(r(events_2))
-    assert r(events_1) + r(events_2) > 0
+    assert !missing(r(events_1), r(events_2)) & r(events_1) + r(events_2) > 0
     assert r(atrisk_1) + r(atrisk_2) == 160
     assert !missing(r(logrank_p))
     assert r(logrank_p) >= 0 & r(logrank_p) <= 1

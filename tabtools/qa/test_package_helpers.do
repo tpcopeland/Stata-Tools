@@ -4976,6 +4976,14 @@ capture erase "`output_dir'/_stale_target.xlsx"
 
 * =========================================================================
 
+**# The Excel checker must distinguish empty and populated sheets
+capture noisily python: _ = __import__("runpy").run_path("tools/test_xlsx_contract.py", run_name="__main__")
+if _rc {
+    display as error "  FAIL: Excel checker accepted a broken sheet or rejected a valid one"
+    local ++fail_count
+}
+else local ++pass_count
+
 **# Summary
 local test_count = `pass_count' + `fail_count'
 display ""

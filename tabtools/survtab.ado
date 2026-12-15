@@ -1,4 +1,4 @@
-*! survtab Version 1.2.2  2026/11/30
+*! survtab Version 1.2.3  2026/12/14
 *! Survival summary table with Kaplan-Meier estimates, medians, and RMST
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -56,13 +56,13 @@ capture noisily {
     * Auto-load shared helper programs
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -338,7 +338,7 @@ capture noisily {
             local _by_is_string 1
             qui encode `by', gen(`groupvar')
         }
-        qui levelsof `groupvar' if _st, local(group_levels)
+        _tabtools_levels `groupvar' if _st, local(group_levels)
         local n_groups : word count `group_levels'
         if `n_groups' < 2 {
             noisily display as error "by() variable must have at least 2 levels"
@@ -1049,7 +1049,7 @@ capture noisily {
         return local by_var "`by'"
         return scalar n_groups = `n_groups'
         forvalues g = 1/`n_groups' {
-            return local group_`g'_value `"`glevel_`g''"'
+            return local group_`g'_value `"`macval(glevel_`g')'"'
             return local group_`g'_label `"`macval(glabel_`g')'"'
         }
     }

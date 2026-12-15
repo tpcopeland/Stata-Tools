@@ -151,7 +151,7 @@ Excel, CSV, and frame exports{p_end}
 {cmd:booktabs} rules; the file must end in {cmd:.tex} and the document needs
 {cmd:\usepackage{c -(}booktabs{c )-}} and nothing else. May be combined with Excel, CSV,
 Markdown, and frame exports. The first composed row is the header; {opt title()} becomes
-the {cmd:\caption} (with {cmd:\label{c -(}tab:}{it:stem}{cmd:{c )-}}) and {opt note()} the notes below
+the {cmd:\caption} (with the label key {cmd:tab:}{it:stem}) and {opt note()} the notes below
 the table. With {opt frames()}, each panel label is a bold heading row and the rows under
 it are indented. An existing file is replaced; see {opt texappend}.{p_end}
 
@@ -162,13 +162,12 @@ in the file{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}
@@ -271,14 +270,15 @@ Example:
 {p 4 4 2}
 {opt columnmerge()} concatenates pairs of columns separated by {it:+} with a header
 label. Columns can be letters, such as {cmd:B+C}, or internal names, such as
-{cmd:_xcol2+_xcol3}. As in {opt colwidth()}, letters count columns of the composed
-table, not of the source sheet: {cmd:A} is its first column. With
-{cmd:blocks(sheet(S) cols(B-D))}, {cmd:columnmerge(B+C)} therefore merges sheet
-columns C and D, and a letter beyond the composed table's width, or a column an
-earlier rule already merged away, is an error (r(198)). Where the first column of a
-pair is blank, the merged cell holds the second column's text alone. Merge rules are separated by {it:\}; a {it:\} inside the quoted
-header is part of the header. The header is written exactly as typed, including
-backticks, dollar signs, and quotes. Malformed merge rules exit with an error instead of
+{cmd:_xcol2+_xcol3}. As in {opt colwidth()}, letters count columns of the composed table,
+not of the source sheet: {cmd:A} is its first column. With
+{cmd:blocks(sheet(S) cols(B-D))}, {cmd:columnmerge(B+C)} therefore merges sheet columns C
+and D, and a letter beyond the composed table's width, or a column an earlier
+rule already merged away, is an error (r(198)). Where the first column of a
+pair is blank, the merged cell holds the second column's text alone. Merge
+rules are separated by {it:\}; a {it:\} inside the quoted header is part of the
+header. The header is written exactly as typed, including backticks, dollar
+signs, and quotes. Malformed merge rules exit with an error instead of
 silently passing through.
 
 {p 8 8 2}Example:{p_end}

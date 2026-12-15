@@ -273,8 +273,15 @@ capture noisily {
         blocks(sheet(Source) rows(1/2) cols(A-B)) sheet("Second") ///
         markdown("`repeat_md2'")
     assert _rc == 0
-    confirm file "`repeat_md1'"
-    confirm file "`repeat_md2'"
+    foreach target in repeat_md1 repeat_md2 {
+        tempname fh
+        file open `fh' using "``target''", read text
+        file read `fh' header
+        file read `fh' separator
+        file read `fh' body
+        file close `fh'
+        assert "`header'" == "| label | value |" & "`body'" == "| Header |  |"
+    }
 }
 local repeat_md_rc = _rc
 if `repeat_md_rc' == 0 {

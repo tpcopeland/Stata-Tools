@@ -405,6 +405,29 @@ if `_r' == 0 local ++pass_count
 else local ++fail_count
 display cond(`_r' == 0, "  PASS", "  FAIL") ": F5c xlsx writer keeps %tcHH-MM text (rc=`_r')"
 
+**## F5d: the same numeric time and a rounded negative zero in text writers
+foreach writer in markdown latex {
+    local ++test_count
+    capture noisily {
+        clear
+        quietly set obs 2
+        generate double stamp = clock("01jan2020 12:00:00", "DMYhms")
+        format stamp %tcHH-MM
+        generate double delta = -0.0001
+        format delta %9.2f
+        local ext = cond("`writer'" == "markdown", "md", "tex")
+        local file "`output_dir'/cyc30_f5d.`ext'"
+        _tabtools_`writer'_write using "`file'", headerstart(1) datastart(2)
+        _cyc_slurp "`file'"
+        assert strpos(`"`r(text)'"', "12-00") > 0
+        assert strpos(`"`r(text)'"', "0.00") > 0 & !strpos(`"`r(text)'"', "-0.00")
+    }
+    local _r = _rc
+    if `_r' == 0 local ++pass_count
+    else local ++fail_count
+    display cond(`_r' == 0, "  PASS", "  FAIL") ": F5d `writer' time separators and numeric zero (rc=`_r')"
+}
+
 **## F5 control: numeric negative zero cleaned; hyphenated dates and strings unchanged
 local ++test_count
 capture noisily {

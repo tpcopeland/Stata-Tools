@@ -1,4 +1,4 @@
-*! _tabtools_xlsx_compact_styles Version 1.2.2  2026/11/30
+*! _tabtools_xlsx_compact_styles Version 1.2.3  2026/12/14
 *! Collapse duplicate style records in a closed xlsx workbook
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

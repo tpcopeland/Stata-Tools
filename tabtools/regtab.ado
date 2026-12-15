@@ -1,4 +1,4 @@
-*! regtab Version 1.2.2  2026/11/30
+*! regtab Version 1.2.3  2026/12/14
 *! Author: Timothy P Copeland, Karolinska Institutet
 
 /*
@@ -59,7 +59,9 @@ program define regtab, rclass
 	version 17.0
 	local _orig_varabbrev = c(varabbrev)
 	set varabbrev off
-	tempname _xlsx_book
+	tempname _xlsx_book _rt_state _rt_keys
+	tempname _rt_mdl _rt_mtok _rt_mi _rt_ms
+	tempname _tp_S _tp_L _tp_ix _tp_O _tp_A _tp_e _tp_c
 
 capture noisily {
 
@@ -68,7 +70,7 @@ capture noisily {
 	* Auto-load shared helper programs
 	capture _tabtools_helpers_ready
 	if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
 	* (a session can hold an older _tabtools_common.ado's programs: run,
 	* so discard keeps them; this release's Mata must be there too)
 	if _rc {
@@ -76,7 +78,7 @@ capture noisily {
 		if _rc == 0 {
 			run "`r(fn)'"
 			capture _tabtools_helpers_ready
-			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
 			if _rc {
 				display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 				exit 111
@@ -360,12 +362,14 @@ if "`coef'" == "" {
 		!strpos(" `s(levels)' ", " cmdline ") {
 		_regtab_ambscale
 		local _rs_ratio = `_rs_known' & `_rs_null' == 1
+		local _count_irr = inlist("`_ecmd'", "zip", "zinb", "gnbreg")
 		if "`_ax_state'" == "exp" {
-			if `_rs_ratio' local coef `"`_rs_coef'"'
+			if `_count_irr' local coef "IRR"
+			else if `_rs_ratio' local coef `"`_rs_coef'"'
 			else local coef "exp(b)"
 			local _amb_ratio 1
 		}
-		else if "`_ax_state'" == "b" & `_rs_ratio' local coef "Coef."
+		else if "`_ax_state'" == "b" & (`_rs_ratio' | `_count_irr') local coef "Coef."
 	}
 }
 
@@ -1104,9 +1108,9 @@ quietly{
     }
 
 * stats(): per-model statistics, ICC and e(name) items from the collection: _regtab_mstats.ado
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_mstats
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_mstats `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 
     * =========================================================================
     * DETECT MODEL TYPE FOR RANDOM EFFECTS TRANSFORMATION
@@ -1128,9 +1132,9 @@ mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab
     }
 
 * Random-effects, factor-level, and equation labels, read before rendering: _regtab_remeta.ado
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_remeta
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_remeta `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 
 collect label levels result _r_b `"`macval(coef)'"', modify
 collect label levels result _r_ci "`_ci_level'% CI", modify
@@ -1428,9 +1432,9 @@ else {
 }
 
 * Multilevel and multi-equation layouts: flatten coleq#colname rows: _regtab_flatten.ado
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_flatten
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_flatten `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 
 * nointercept drops intercept, cutpoint, and dropped-ancillary cells by their
 * structural role. A row goes only when every model with a cell in it has such
@@ -1501,9 +1505,9 @@ if "`re_transform'" != "none" & "`nore'" == "" {
 }
 
 * relabel: reader-facing random-effects row labels: _regtab_relabel.ado
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_relabel
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_relabel `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 
 * Apply MOR/MHR labels using row-level group metadata.
 if "`re_transform'" == "mor" & "`nore'" == "" {
@@ -1634,9 +1638,9 @@ forvalues _ok = 1/`_omit_n' {
 }
 
 * Constraint classes collect could not record, per model: _regtab_classes.ado
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_classes
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_classes `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 
 if `"`macval(models)'"' != "" {
     * Split on backslashes in Mata, so a label keeps its double quotes and
@@ -1644,20 +1648,19 @@ if `"`macval(models)'"' != "" {
     * models(`"Adj "full" \ B"') printed Adj full). Each label is trimmed of
     * blanks; a label wholly enclosed in "..." or `"..."' loses that wrapper
     * only, as before. Empty labels (\ \) are skipped, as before.
-    mata: _regtab_mtok = tokeninit("", char(92), "")
-    mata: tokenset(_regtab_mtok, st_local("models"))
-    mata: _regtab_mdl = strtrim(tokengetall(_regtab_mtok))
-    mata: _regtab_mdl = select(_regtab_mdl, (_regtab_mdl :!= char(92)) :& (_regtab_mdl :!= ""))
-    mata: for (_regtab_mi = 1; _regtab_mi <= cols(_regtab_mdl); _regtab_mi++) { ///
-        _regtab_ms = _regtab_mdl[_regtab_mi]; ///
-        if (strlen(_regtab_ms) >= 4 & substr(_regtab_ms, 1, 2) == char(96) + char(34) & substr(_regtab_ms, -2, 2) == char(34) + char(39)) _regtab_mdl[_regtab_mi] = substr(_regtab_ms, 3, strlen(_regtab_ms) - 4); ///
-        else if (strlen(_regtab_ms) >= 2 & substr(_regtab_ms, 1, 1) == char(34) & substr(_regtab_ms, -1, 1) == char(34) & !strpos(substr(_regtab_ms, 2, strlen(_regtab_ms) - 2), char(34))) _regtab_mdl[_regtab_mi] = substr(_regtab_ms, 2, strlen(_regtab_ms) - 2); ///
+    mata: `_rt_mtok' = tokeninit("", char(92), "")
+    mata: tokenset(`_rt_mtok', st_local("models"))
+    mata: `_rt_mdl' = strtrim(tokengetall(`_rt_mtok'))
+    mata: `_rt_mdl' = select(`_rt_mdl', (`_rt_mdl' :!= char(92)) :& (`_rt_mdl' :!= ""))
+    mata: for (`_rt_mi' = 1; `_rt_mi' <= cols(`_rt_mdl'); `_rt_mi'++) { ///
+        `_rt_ms' = `_rt_mdl'[`_rt_mi']; ///
+        if (strlen(`_rt_ms') >= 4 & substr(`_rt_ms', 1, 2) == char(96) + char(34) & substr(`_rt_ms', -2, 2) == char(34) + char(39)) `_rt_mdl'[`_rt_mi'] = substr(`_rt_ms', 3, strlen(`_rt_ms') - 4); ///
+        else if (strlen(`_rt_ms') >= 2 & substr(`_rt_ms', 1, 1) == char(34) & substr(`_rt_ms', -1, 1) == char(34) & !strpos(substr(`_rt_ms', 2, strlen(`_rt_ms') - 2), char(34))) `_rt_mdl'[`_rt_mi'] = substr(`_rt_ms', 2, strlen(`_rt_ms') - 2); ///
     }
-    mata: st_local("_ml_n", strofreal(cols(_regtab_mdl)))
+    mata: st_local("_ml_n", strofreal(cols(`_rt_mdl')))
     * Count the labels first: more labels than models has no column to go
     * to (it ran off the table as "variable c# not found"), and is refused.
     if `_ml_n' > `n_models' {
-        capture mata: mata drop _regtab_mdl _regtab_mtok _regtab_mi _regtab_ms
         noisily display as error "models() has `_ml_n' labels for `n_models' model" ///
             cond(`n_models' == 1, "", "s") "; give at most one label per model"
         restore
@@ -1666,7 +1669,7 @@ if `"`macval(models)'"' != "" {
     local col_idx = 1
     forvalues _mi = 1/`_ml_n' {
         * st_sstore() cuts to the variable's width; widen it first
-        mata: st_local("_mlen", strofreal(strlen(_regtab_mdl[`_mi'])))
+        mata: st_local("_mlen", strofreal(strlen(`_rt_mdl'[`_mi'])))
         local _mtyp : type c`col_idx'
         if "`_mtyp'" != "strL" {
             if `_mlen' > real(substr("`_mtyp'", 4, .)) {
@@ -1674,10 +1677,9 @@ if `"`macval(models)'"' != "" {
                 else recast strL c`col_idx'
             }
         }
-        mata: st_sstore(1, "c`col_idx'", _regtab_mdl[`_mi'])
+        mata: st_sstore(1, "c`col_idx'", `_rt_mdl'[`_mi'])
         local col_idx = `col_idx' + 3
     }
-    capture mata: mata drop _regtab_mdl _regtab_mtok _regtab_mi _regtab_ms
     * Fewer labels than models: the models after the last label take the
     * automatic "Model #" header rather than an empty one.
     forvalues _mi = `=`_ml_n' + 1'/`n_models' {
@@ -2173,9 +2175,9 @@ if "`stars'" != "" {
 	local _n_masked = 0
 	local _n_absent = 0
 	if `mincount' != -1 {
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_mincount
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_mincount `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 	}
 
 	* cellnote(): the model's cell on the one body row whose label is exactly
@@ -2241,13 +2243,13 @@ mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab
 	            local _ep_ul = .
 	            local _ep_p = .
 	            * stata-dev-ignore: capture-rc — preset to missing above; a model without this column keeps the missing value
-	            capture local _ep_est = _eplot_est`_ep_m'[`_ep_obs']
+	            capture local _ep_est = regexr(string(_eplot_est`_ep_m'[`_ep_obs'], "%21x"), "^[+]", "")
 	            * stata-dev-ignore: capture-rc — preset to missing above; a model without this column keeps the missing value
-	            capture local _ep_ll = _eplot_ll`_ep_m'[`_ep_obs']
+	            capture local _ep_ll = regexr(string(_eplot_ll`_ep_m'[`_ep_obs'], "%21x"), "^[+]", "")
 	            * stata-dev-ignore: capture-rc — preset to missing above; a model without this column keeps the missing value
-	            capture local _ep_ul = _eplot_ul`_ep_m'[`_ep_obs']
+	            capture local _ep_ul = regexr(string(_eplot_ul`_ep_m'[`_ep_obs'], "%21x"), "^[+]", "")
 	            * stata-dev-ignore: capture-rc — preset to missing above; a model without this column keeps the missing value
-	            capture local _ep_p = _eplot_p`_ep_m'[`_ep_obs']
+	            capture local _ep_p = regexr(string(_eplot_p`_ep_m'[`_ep_obs'], "%21x"), "^[+]", "")
 	            local _ep_model_col = (`_ep_m' - 1) * 3 + 1
 	            mata: st_local("_ep_model_label", st_sdata(1, "c`_ep_model_col'"))
 	            if `"`macval(_ep_model_label)'"' == "" local _ep_model_label "Model `_ep_m'"
@@ -2298,9 +2300,7 @@ if `n_models' > 0 {
     forvalues _obs = 3/`=_N' {
         local _row_has_data = 0
         forvalues _ci = 1(3)`last' {
-            local _coefval = _coefnum`_ci'[`_obs']
-            local _cicell = strtrim(c`=`_ci'+1'[`_obs'])
-            if `_coefval' < . {
+            if _coefnum`_ci'[`_obs'] < . {
                 if inlist(_constraint`=(`_ci'+2)/3'[`_obs'], "", "cns") {
                     local _row_has_data = 1
                 }
@@ -2324,11 +2324,9 @@ if `_mat_nrows' > 0 {
         local _mc = 0
         forvalues _ci = 1(3)`last' {
             local _mc = `_mc' + 1
-            local _coefval = _coefnum`_ci'[`_obs']
-            local _cicell = strtrim(c`=`_ci'+1'[`_obs'])
-            if `_coefval' < . {
+            if _coefnum`_ci'[`_obs'] < . {
                 if inlist(_constraint`=(`_ci'+2)/3'[`_obs'], "", "cns") {
-                    matrix `_rtable'[`_mr', `_mc'] = `_coefval'
+                    matrix `_rtable'[`_mr', `_mc'] = _coefnum`_ci'[`_obs']
                 }
             }
         }
@@ -2389,9 +2387,9 @@ forvalues _m = 1/`n_models' {
 * frame(, flat keys): each row's type and term, and the state of each
 * model's cell, while the constraint classes are here: _regtab_keys.ado
 if `_displayframe_keys' {
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_keys rows
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_keys rows `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 }
 capture drop _constraint*
 capture drop _coefnum*
@@ -2436,13 +2434,13 @@ capture drop _ci_seen
 
 * stats(): model statistics rows below the table body: _regtab_statrows.ado
 local stats_row_ids ""
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_statrows
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_statrows `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 if `_displayframe_keys' {
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_keys stats
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_keys stats `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 }
 
 * =========================================================================
@@ -2461,35 +2459,34 @@ if `_tp' {
         local _tp_cvars "`_tp_cvars' c`_j'"
     }
     local _tp_hdr `"`macval(coef)' (`macval(cilabel)')"'
-    mata: _tp_S = st_sdata(., ("A", tokens(st_local("_tp_cvars"))))
-    mata: _tp_L = st_sdata(., "_tp_lab")
-    mata: _tp_ix = 2 :+ ((0::`_tp_nm1') :* 3)
-    mata: _tp_O = J(2 + `n_models', 0, "")
+    mata: `_tp_S' = st_sdata(., ("A", tokens(st_local("_tp_cvars"))))
+    mata: `_tp_L' = st_sdata(., "_tp_lab")
+    mata: `_tp_ix' = 2 :+ ((0::`_tp_nm1') :* 3)
+    mata: `_tp_O' = J(2 + `n_models', 0, "")
     * _tp_keys: each column's raw coefficient name ("." for a statistic),
     * which addcol(..., after()) places columns by
     local _tp_keys ""
     foreach _sr of local stats_rows {
-        mata: _tp_O = _tp_O, (strtrim(_tp_S[`_sr', 1]) \ "" \ strtrim(_tp_S[`_sr', _tp_ix']'))
+        mata: `_tp_O' = `_tp_O', (strtrim(`_tp_S'[`_sr', 1]) \ "" \ strtrim(`_tp_S'[`_sr', `_tp_ix'']'))
         local _tp_keys "`_tp_keys' ."
     }
     forvalues _rr = 3/`_tp_end' {
-        mata: st_local("_tp_has", strofreal(any(strtrim(_tp_S[`_rr', _tp_ix']) :!= "")))
+        mata: st_local("_tp_has", strofreal(any(strtrim(`_tp_S'[`_rr', `_tp_ix'']) :!= "")))
         if !`_tp_has' continue
-        mata: _tp_e = strtrim(_tp_S[`_rr', _tp_ix']')
-        mata: _tp_c = strtrim(_tp_S[`_rr', (_tp_ix :+ 1)']')
-        mata: _tp_O = _tp_O, (_tp_L[`_rr'] \ st_local("_tp_hdr") \ (_tp_e :+ (" " :* (_tp_c :!= "")) :+ _tp_c))
+        mata: `_tp_e' = strtrim(`_tp_S'[`_rr', `_tp_ix'']')
+        mata: `_tp_c' = strtrim(`_tp_S'[`_rr', (`_tp_ix' :+ 1)']')
+        mata: `_tp_O' = `_tp_O', (`_tp_L'[`_rr'] \ st_local("_tp_hdr") \ (`_tp_e' :+ (" " :* (`_tp_c' :!= "")) :+ `_tp_c'))
         local _tp_key = strtrim(_raw_A[`_rr'])
         if `"`_tp_key'"' == "" local _tp_key "."
         local _tp_keys `"`_tp_keys' `_tp_key'"'
         if `_show_pvalues' {
-            mata: _tp_O = _tp_O, (_tp_L[`_rr'] \ st_local("plabel") \ strtrim(_tp_S[`_rr', (_tp_ix :+ 2)']'))
+            mata: `_tp_O' = `_tp_O', (`_tp_L'[`_rr'] \ st_local("plabel") \ strtrim(`_tp_S'[`_rr', (`_tp_ix' :+ 2)']'))
             local _tp_keys `"`_tp_keys' `_tp_key'"'
         }
     }
-    mata: _tp_A = ("" \ "" \ strtrim(_tp_S[1, _tp_ix']'))
-    mata: st_local("_tp_k", strofreal(cols(_tp_O)))
+    mata: `_tp_A' = ("" \ "" \ strtrim(`_tp_S'[1, `_tp_ix'']'))
+    mata: st_local("_tp_k", strofreal(cols(`_tp_O')))
     if `_tp_k' == 0 {
-        capture mata: mata drop _tp_S _tp_L _tp_ix _tp_O _tp_A
         noisily display as error "transpose: no coefficient or statistic to show"
         restore
         exit 2000
@@ -2502,9 +2499,8 @@ if `_tp' {
         quietly generate str244 c`_j' = ""
         local _tp_newc "`_tp_newc' c`_j'"
     }
-    mata: st_sstore(., "A", _tp_A)
-    mata: st_sstore(., tokens(st_local("_tp_newc")), _tp_O)
-    capture mata: mata drop _tp_S _tp_L _tp_ix _tp_O _tp_A _tp_e _tp_c
+    mata: st_sstore(., "A", `_tp_A')
+    mata: st_sstore(., tokens(st_local("_tp_newc")), `_tp_O')
     local n = `_tp_k'
     local _n_blocks = `_tp_k'
     local stats_rows ""
@@ -2516,9 +2512,9 @@ if `_tp' {
 capture drop _tp_lab
 
 * addrow(): custom rows, appended or placed inside the body: _regtab_addrow.ado
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_addrow
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_addrow `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 * the raw names are kept through addrow(), which places rows by them
 capture drop _raw_A _raw_eq
 
@@ -2538,9 +2534,9 @@ if `"`macval(addcol)'"' != "" & `_tp' {
 }
 
 if `_displayframe_keys' {
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_keys save
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_keys save `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 }
 gen id = _n
 count
@@ -2673,9 +2669,9 @@ local num_cols = c(k)
 local _xlsx_ok 0
 
 * The methods sentence, r(methods): _regtab_methods.ado
-mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-noisily _regtab_methods
-mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+mata: `_rt_state' = _regtab_save_locals()
+noisily _regtab_methods `_rt_state'
+mata: _regtab_load_locals(`_rt_state', 1)
 
 * Return statistics before any file-writing failure can abort the command
 if `_mat_nrows' > 0 {
@@ -2690,7 +2686,6 @@ return scalar N_cols = `num_cols'
 	if `mincount' != -1 return scalar N_absent = `_n_absent'
 	return local stars "`stars'"
 	return local methods `"`macval(_methods)'"'
-	if `"`_eplotframe_name'"' != "" return local eplotframe "`_eplotframe_name'"
 
 * Per-model computed model-fit statistics, returned at full precision. These
 * mirror the stats() rows written to the table but expose the unrounded values
@@ -2971,9 +2966,9 @@ if `"`markdown'"' != "" {
 			* column's block is its term, so it keeps "term, statistic".
 			_tabtools_flatframe `n' `_cols_per_model' `=cond(`_tp', "", "short")'
 			if `_displayframe_keys' {
-			mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
-			noisily _regtab_keys put
-			mata: _regtab_nsO = st_dir("local", "macro", "*"); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsO); _regtab_nsI++) st_local(_regtab_nsO[_regtab_nsI], ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+			mata: `_rt_state' = _regtab_save_locals()
+			noisily _regtab_keys put `_rt_state'
+			mata: _regtab_load_locals(`_rt_state', 1)
 			}
 		}
 		_tabtools_frame_put `"`frame'"'
@@ -3007,7 +3002,6 @@ if `"`markdown'"' != "" {
 			if `"`_eplotframe_name'"' != "" {
 			    frame `frame': char _dta[tabtools_eplotframe] "`_eplotframe_target'"
 			}
-			return local frame "`frame'"
 		}
 	if `"$TABTOOLS_QA_REG_STAGE_FAIL"' == "1" {
 		restore
@@ -3324,14 +3318,17 @@ if `"`_displayframe_build'"' != "" {
 	        if `"`_displayframe_build'"' != "" capture frame drop `_displayframe_build'
 	        if `"`_eplotframe_build'"' != "" capture frame drop `_eplotframe_build'
 	    }
-	    * the keys matrix first: a successful run leaves _rc as 2.4.0 did
-	    capture mata: mata drop _regtab_K
-    capture mata: mata drop _regtab_mdl _regtab_mtok _regtab_mi _regtab_ms
-	    foreach _nsx in N V O I {
-	        capture mata: mata drop _regtab_ns`_nsx'
-	    }
+        capture mata: mata drop `_rt_keys'
+        foreach _obj in _rt_state _rt_mdl _rt_mtok _rt_mi _rt_ms ///
+            _tp_S _tp_L _tp_ix _tp_O _tp_A _tp_e _tp_c {
+            capture mata: mata drop ``_obj''
+        }
 	    set varabbrev `_orig_varabbrev'
     if `_rc' exit `_rc'
+    * Optional Mata objects may never have been created. As in desctab,
+    * clear the last cleanup capture's status only after propagating errors.
+    capture version 17.0
+    local _success_rc = _rc
 end
 
 * =============================================================================
@@ -3341,7 +3338,7 @@ end
 * collects r(table) alone) does not say how the command displayed it: the
 * active e(cmdline) is the original fit's, whose display options a replay can
 * change (logit, or). The collected _r_b are compared with the active e(b):
-* every collected coefficient that e(b) also holds equal to its exponent
+* a complete match with all free non-ancillary coefficients exponentiated
 * (reldif < 1e-12) means the collection holds ratios ("exp"), every one equal
 * to its coefficient means coefficients ("b"); anything else ("") leaves the
 * scale unproven. Returns _ax_state in the caller.
@@ -3357,31 +3354,14 @@ program define _regtab_ambscale, nclass
 			tempfile _cjf
 			local _cjs `"`_cjf'.stjson"'
 			quietly collect save `"`_cjs'"', replace
-			mata: _rt_ax_L = cat(st_local("_cjs"))
-			mata: _rt_ax_h = selectindex(ustrregexm(_rt_ax_L, `"[#"]result\[_r_b\][#"]"'))
-			mata: _rt_ax_kk = _rt_ax_L[_rt_ax_h]
-			mata: _rt_ax_d = rows(_rt_ax_h) ? strtoreal(ustrregexra(_rt_ax_L[_rt_ax_h :+ 1], `"^\s*"d":\s*([^,]*),?\s*$"', "$1")) : J(0, 1, .)
-			mata: _rt_ax_ce = ustrregexra(_rt_ax_kk, `"^.*[#"]coleq\[([^\]]*)\][#"].*$"', "$1") :* ustrregexm(_rt_ax_kk, `"[#"]coleq\["')
-			mata: _rt_ax_cn = ustrregexra(_rt_ax_kk, `"^.*?[#"]colname\[(.+?)\][#"].*$"', "$1")
-			mata: _rt_ax_s = st_matrixcolstripe("e(b)")
-			mata: _rt_ax_b = st_matrix("e(b)")'
-			mata: _rt_ax_bn = ustrregexra(ustrregexra(_rt_ax_s[., 2], "(^|#)([0-9]+)[a-z]+\.", "$1$2."), "(^|#)co?\.", "$1")
-			mata: _rt_ax_q = all((_rt_ax_s[., 1] :== "") :| (_rt_ax_s[., 1] :== "_"))
-			mata: _rt_ax_bk = _rt_ax_q ? _rt_ax_bn : (_rt_ax_s[., 1] :+ ":" :+ _rt_ax_bn)
-			mata: _rt_ax_ck = _rt_ax_q ? _rt_ax_cn : (_rt_ax_ce :+ ":" :+ _rt_ax_cn)
-			mata: _rt_ax_m = 0; _rt_ax_nb = 0; _rt_ax_ne = 0
-			mata: for (_rt_ax_j = 1; _rt_ax_j <= rows(_rt_ax_bk); _rt_ax_j++) { _rt_ax_i = selectindex(_rt_ax_ck :== _rt_ax_bk[_rt_ax_j]); if (rows(_rt_ax_i) != 1) continue; if (missing(_rt_ax_d[_rt_ax_i]) | missing(_rt_ax_b[_rt_ax_j])) continue; _rt_ax_m++; if (reldif(_rt_ax_d[_rt_ax_i], _rt_ax_b[_rt_ax_j]) < 1e-12) _rt_ax_nb++; else if (reldif(_rt_ax_d[_rt_ax_i], exp(_rt_ax_b[_rt_ax_j])) < 1e-12) _rt_ax_ne++; }
-			mata: st_local("_st", _rt_ax_m == 0 ? "" : (_rt_ax_ne == _rt_ax_m ? "exp" : (_rt_ax_nb == _rt_ax_m ? "b" : "")))
-			capture mata: mata drop _rt_ax_*
+			mata: _tt_compare_b(st_local("_cjs"), "")
 			capture erase `"`_cjs'"'
 		}
 		c_local _ax_state "`_st'"
 	}
 	local _rc = _rc
 	* also on the error path: no Mata globals or collection file left behind
-	capture mata: mata drop _rt_ax_*
 	if `"`_cjs'"' != "" capture erase `"`_cjs'"'
-	capture mata: mata drop _rt_ax_*
 	set varabbrev `_orig_varabbrev'
 	if `_rc' exit `_rc'
 end
@@ -3409,6 +3389,8 @@ program define _tabtools_match_rows, nclass
     if `rc' exit `rc'
 end
 
+capture mata: mata drop _regtab_save_locals()
+capture mata: mata drop _regtab_load_locals()
 capture mata: mata drop _tabtools_match_rows_mata()
 capture mata: mata drop _tabtools_match_normalize()
 
@@ -3417,6 +3399,29 @@ capture mata: mata drop _tabtools_match_normalize()
 local _tt_ms0 = c(matastrict)
 mata:
 mata set matastrict on
+
+// Save and restore a block's caller locals without fixed-name Mata objects.
+string matrix _regtab_save_locals()
+{
+    string colvector names, values
+    real scalar i
+    names = st_dir("local", "macro", "*")
+    names = select(names, !strmatch(names, "_rtns_*"))
+    values = J(rows(names), 1, "")
+    for (i = 1; i <= rows(names); i++) values[i] = st_local(names[i])
+    return((names, values))
+}
+
+void _regtab_load_locals(string matrix saved, real scalar clearfirst)
+{
+    string colvector names
+    real scalar i
+    if (clearfirst) {
+        names = st_dir("local", "macro", "*")
+        for (i = 1; i <= rows(names); i++) st_local(names[i], "")
+    }
+    for (i = 1; i <= rows(saved); i++) st_local(saved[i,1], saved[i,2])
+}
 
 // Normalize only factor operators, leaving identifiers and numeric levels
 // intact. For example, 2b.arm#c.age becomes 2.arm#age, never arm#age.
@@ -3494,7 +3499,7 @@ mata: mata set matastrict `_tt_ms0'
 * The collection keeps no b./o. markers (collect's own "omit-type" class is
 * "empty" for every constrained cell of some fits). When the active
 * estimation results are exactly the collected model - the same command line,
-* and every e(b) coefficient the collection also holds equal to its collected
+* and a one-to-one pairing of e(b) with matching collected
 * _r_b (or its exponent) to reldif < 1e-12, the identity tabtools fitcount
 * checks - its e(b) column stripe is the fit's own record. Returns in the
 * caller:
@@ -3517,24 +3522,9 @@ program define _regtab_activeb, nclass
 			tempfile _cjf
 			local _cjs `"`_cjf'.stjson"'
 			quietly collect save `"`_cjs'"', replace
-			mata: _rt_ab_L = cat(st_local("_cjs"))
-			mata: _rt_ab_h = selectindex(ustrregexm(_rt_ab_L, `"[#"]cmdset\[`_k'\][#"]"') :& ustrregexm(_rt_ab_L, `"[#"]result\[_r_b\][#"]"'))
-			mata: _rt_ab_kk = _rt_ab_L[_rt_ab_h]
-			mata: _rt_ab_d = rows(_rt_ab_h) ? strtoreal(ustrregexra(_rt_ab_L[_rt_ab_h :+ 1], `"^\s*"d":\s*([^,]*),?\s*$"', "$1")) : J(0, 1, .)
-			mata: _rt_ab_ce = ustrregexra(_rt_ab_kk, `"^.*[#"]coleq\[([^\]]*)\][#"].*$"', "$1") :* ustrregexm(_rt_ab_kk, `"[#"]coleq\["')
-			mata: _rt_ab_cn = ustrregexra(_rt_ab_kk, `"^.*?[#"]colname\[(.+?)\][#"].*$"', "$1")
-			mata: _rt_ab_s = st_matrixcolstripe("e(b)")
-			mata: _rt_ab_b = st_matrix("e(b)")'
-			mata: _rt_ab_bn = ustrregexra(ustrregexra(_rt_ab_s[., 2], "(^|#)([0-9]+)[a-z]+\.", "$1$2."), "(^|#)co?\.", "$1")
-			mata: _rt_ab_q = all((_rt_ab_s[., 1] :== "") :| (_rt_ab_s[., 1] :== "_"))
-			mata: _rt_ab_bk = _rt_ab_q ? _rt_ab_bn : (_rt_ab_s[., 1] :+ ":" :+ _rt_ab_bn)
-			mata: _rt_ab_ck = _rt_ab_q ? _rt_ab_cn : (_rt_ab_ce :+ ":" :+ _rt_ab_cn)
-			mata: _rt_ab_m = 0; _rt_ab_x = 0
-			mata: for (_rt_ab_j = 1; _rt_ab_j <= rows(_rt_ab_bk); _rt_ab_j++) { _rt_ab_i = selectindex(_rt_ab_ck :== _rt_ab_bk[_rt_ab_j]); if (rows(_rt_ab_i) != 1) continue; if (missing(_rt_ab_d[_rt_ab_i])) continue; _rt_ab_m++; if (!(reldif(_rt_ab_d[_rt_ab_i], _rt_ab_b[_rt_ab_j]) < 1e-12 | reldif(_rt_ab_d[_rt_ab_i], exp(_rt_ab_b[_rt_ab_j])) < 1e-12)) _rt_ab_x++; }
-			mata: st_local("_m", strofreal(_rt_ab_m)); st_local("_x", strofreal(_rt_ab_x))
-			capture mata: mata drop _rt_ab_*
+			mata: _tt_compare_b(st_local("_cjs"), st_local("_k"))
 			capture erase `"`_cjs'"'
-			if `_m' > 0 & `_x' == 0 {
+			if `_b_matched' > 0 & !`_b_differ' & !`_b_unmapped' {
 				local _ok = 1
 				_regtab_bnotes
 				local _notes `"`_bn_notes'"'
@@ -3544,7 +3534,7 @@ program define _regtab_activeb, nclass
 		c_local _ab_notes `"`_notes'"'
 	}
 	local _rc = _rc
-	capture mata: mata drop _rt_ab_*
+	if `"`_cjs'"' != "" capture erase `"`_cjs'"'
 	set varabbrev `_orig_varabbrev'
 	if `_rc' exit `_rc'
 end
@@ -3669,7 +3659,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -3681,8 +3671,10 @@ program define _regtab_addrow, nclass
 	version 17.0
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
+	tempname _rt_arM _rt_arS _rt_arI
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
 * =========================================================================
 * ADD CUSTOM ROWS (addrow option)
@@ -3856,13 +3848,12 @@ if `"`macval(addrow)'"' != "" {
             local _constraint_rows_`_m' = strtrim("`_ar_map'")
         }
         if `"`_eplotframe_name'"' != "" {
-            mata: _regtab_arM = st_data(., ("_ar_old", "_ar_new"))
+            mata: `_rt_arM' = st_data(., ("_ar_old", "_ar_new"))
             frame `_eplotframe_name' {
-                mata: _regtab_arS = st_data(., "source_row")
-                mata: for (_regtab_arI = 1; _regtab_arI <= rows(_regtab_arS); _regtab_arI++) _regtab_arS[_regtab_arI] = select(_regtab_arM[., 2], _regtab_arM[., 1] :== _regtab_arS[_regtab_arI] + 2) - 2
-                mata: st_store(., "source_row", _regtab_arS)
+                mata: `_rt_arS' = st_data(., "source_row")
+                mata: for (`_rt_arI' = 1; `_rt_arI' <= rows(`_rt_arS'); `_rt_arI'++) `_rt_arS'[`_rt_arI'] = select(`_rt_arM'[., 2], `_rt_arM'[., 1] :== `_rt_arS'[`_rt_arI'] + 2) - 2
+                mata: st_store(., "source_row", `_rt_arS')
             }
-            capture mata: mata drop _regtab_arM _regtab_arS _regtab_arI
         }
         drop _ar_old _ar_new
     }
@@ -3871,9 +3862,12 @@ if `"`macval(addrow)'"' != "" {
     local _ar_in_rows = strtrim("`_ar_in_rows'")
 }
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
+	capture mata: mata drop `_rt_arM'
+	capture mata: mata drop `_rt_arS'
+	capture mata: mata drop `_rt_arI'
 	set varabbrev `_rtns_vab'
 	if `_rtns_rc' exit `_rtns_rc'
 end
@@ -3959,7 +3953,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -4003,7 +3997,8 @@ program define _regtab_classes, nclass
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
 * column m is the m-th cmdset in column order (_regtab_cmdsets)
 _regtab_cmdsets
@@ -4237,7 +4232,7 @@ forvalues _m = 1/`n_models' {
 	}
 }
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'
@@ -4354,6 +4349,7 @@ program define _regtab_collabels, nclass
 	version 17.0
 	local _orig_varabbrev = c(varabbrev)
 	set varabbrev off
+	tempname _rt_cl_i _rt_cl_p
 	gettoken _cl_rest 0 : 0
 	gettoken _cl_meq 0 : 0
 	capture noisily {
@@ -4397,15 +4393,15 @@ program define _regtab_collabels, nclass
 			}
 			tempvar _cl_hit
 			quietly generate byte `_cl_hit' = `_cl_if'
-			mata: _rt_cl_i = selectindex(st_data(., "`_cl_hit'")); _rt_cl_p = st_sdata(_rt_cl_i, "_cl_pre"); st_sstore(_rt_cl_i, "_tp_lab", _rt_cl_p :+ ((_rt_cl_p :!= "") :* ": ") :+ st_local("_cl_l"))
-			capture mata: mata drop _rt_cl_i _rt_cl_p
+			mata: `_rt_cl_i' = selectindex(st_data(., "`_cl_hit'")); `_rt_cl_p' = st_sdata(`_rt_cl_i', "_cl_pre"); st_sstore(`_rt_cl_i', "_tp_lab", `_rt_cl_p' :+ ((`_rt_cl_p' :!= "") :* ": ") :+ st_local("_cl_l"))
 			drop `_cl_hit'
 		}
 	}
 	local _rc = _rc
+	capture mata: mata drop `_rt_cl_i'
+	capture mata: mata drop `_rt_cl_p'
 	capture drop _cl_nkv
 	capture drop _cl_pre
-	capture mata: mata drop _rt_cl_i _rt_cl_p
 	set varabbrev `_orig_varabbrev'
 	if `_rc' exit `_rc'
 end
@@ -4429,6 +4425,7 @@ program define _regtab_eqkeys, nclass
 	version 17.0
 	local _orig_varabbrev = c(varabbrev)
 	set varabbrev off
+	tempname _rg_s
 	capture noisily {
 		* Same level order and labels as the renderer's dimension helper:
 		* collect's level order, purely numeric levels sorted numerically,
@@ -4448,8 +4445,7 @@ program define _regtab_eqkeys, nclass
 		if `_allnum' & "`_ord'" != "" {
 			* sorted on the numeric value, the level strings themselves kept
 			* (never rebuilt from a number): the order is a permutation
-			mata: _rg_s = tokens(st_local("_ord"))'; st_local("_ord", invtokens((_rg_s[order((strtoreal(_rg_s), (1::rows(_rg_s))), (1, 2))])'))
-			capture mata: mata drop _rg_s
+			mata: `_rg_s' = tokens(st_local("_ord"))'; st_local("_ord", invtokens((`_rg_s'[order((strtoreal(`_rg_s'), (1::rows(`_rg_s'))), (1, 2))])'))
 		}
 		local _levels = strtrim("`_ord' `_tot'")
 		local _lk = 0
@@ -4495,6 +4491,7 @@ program define _regtab_eqkeys, nclass
 		}
 	}
 	local _rc = _rc
+	capture mata: mata drop `_rg_s'
 	set varabbrev `_orig_varabbrev'
 	if `_rc' exit `_rc'
 end
@@ -4673,7 +4670,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -4686,7 +4683,8 @@ program define _regtab_flatten, nclass
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
 * Flatten coleq#colname hierarchical layout for multi-level models
 * In coleq#colname layout, the exported structure is:
@@ -4923,7 +4921,7 @@ else if `_is_multieq' {
     drop _is_header _parent_header _A_trim _eq_label _orig_row_order
 }
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'
@@ -5251,7 +5249,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end.
 * regtab calls it as "noisily _regtab_keys <step>" from inside its quietly
@@ -5264,7 +5262,7 @@ end
 *   stats  marks the stats() rows: _kty "stat", _ktm "stat:<item>"
 *   save   (before the title row is added) gives every row without a state
 *          one from its printed cell, copies rows 3 on into the Mata matrix
-*          _regtab_K, and drops the variables
+*          named by _rt_keys, and drops the variables
 *   put    on the flat frame's data (one row per body line, in the same
 *          order), adds _order, _term, _rowtype, and _state1 ... _state<n>
 *          for the n printed columns, each marked char <var>[tabtools_key] 1
@@ -5288,7 +5286,8 @@ program define _regtab_keys, nclass
 	set varabbrev off
 	gettoken _rtns_step 0 : 0
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
 if "`_rtns_step'" == "rows" {
 	quietly generate str8 _kty = ""
@@ -5361,11 +5360,11 @@ else if "`_rtns_step'" == "save" {
 	forvalues _ky_mm = 1/`n_models' {
 		local _ky_v "`_ky_v' _kst`_ky_mm'"
 	}
-	mata: _regtab_K = st_sdata((3::st_nobs()), tokens(st_local("_ky_v")))
+	mata: `_rt_keys' = st_sdata((3::st_nobs()), tokens(st_local("_ky_v")))
 	drop `_ky_v'
 }
 else if "`_rtns_step'" == "put" {
-	mata: st_local("_ky_n", strofreal(rows(_regtab_K)))
+	mata: st_local("_ky_n", strofreal(rows(`_rt_keys')))
 	if `_ky_n' != _N {
 		noisily display as error "frame(, flat keys): the keys do not align with the frame's rows"
 		exit 459
@@ -5385,10 +5384,10 @@ else if "`_rtns_step'" == "put" {
 	forvalues _ky_i = 1/`_ky_k' {
 		local _ky_vn : word `_ky_i' of `_ky_names'
 		local _ky_c : word `_ky_i' of `_ky_cols'
-		mata: st_local("_ky_w", strofreal(max((max(strlen(_regtab_K[., `_ky_c'])), 1))))
+		mata: st_local("_ky_w", strofreal(max((max(strlen(`_rt_keys'[., `_ky_c'])), 1))))
 		if `_ky_w' > 2045 quietly generate strL `_ky_vn' = ""
 		else quietly generate str`_ky_w' `_ky_vn' = ""
-		mata: st_sstore(., st_local("_ky_vn"), _regtab_K[., `_ky_c'])
+		mata: st_sstore(., st_local("_ky_vn"), `_rt_keys'[., `_ky_c'])
 		local _ky_l : word `_ky_i' of `_ky_lab'
 		label variable `_ky_vn' `"`_ky_l'"'
 	}
@@ -5398,7 +5397,7 @@ else if "`_rtns_step'" == "put" {
 	char _dta[tabtools_keys] "_order `_ky_names'"
 }
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'
@@ -5413,7 +5412,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -5426,7 +5425,8 @@ program define _regtab_methods, nclass
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
 * Build methods description (I2)
 local _methods_coef ""
@@ -5535,7 +5535,7 @@ if "`stars'" != "" {
 }
 local _methods `"`macval(_methods)' Analysis performed in Stata `c(stata_version)' (StataCorp, College Station, TX)."'
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'
@@ -5550,7 +5550,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -5582,7 +5582,8 @@ program define _regtab_mincount, nclass
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
 * the factor block of every row: one id per consecutive run of levels
 quietly generate str244 _mc_par = ""
@@ -5679,7 +5680,7 @@ forvalues _m = 1/`n_models' {
 }
 drop _mc_par _mc_blk
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'
@@ -5816,7 +5817,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -5829,7 +5830,8 @@ program define _regtab_mstats, nclass
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
     * =========================================================================
     * STORE MODEL STATISTICS BEFORE COLLECT EXPORT
@@ -6441,7 +6443,7 @@ quietly {
         }
     }
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'
@@ -6620,7 +6622,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -6633,7 +6635,8 @@ program define _regtab_relabel, nclass
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
 * Relabel random effects if requested
 if "`relabel'" != "" {
@@ -6821,7 +6824,7 @@ if "`relabel'" != "" {
     replace A = ustrregexra(A, "(?<![A-Za-z0-9_])_cons(?![A-Za-z0-9_])", "Intercept")
 }
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'
@@ -6836,7 +6839,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -6849,7 +6852,8 @@ program define _regtab_remeta, nclass
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
     * =========================================================================
     * STORE RANDOM EFFECTS LABELS BEFORE COLLECT EXPORT (for relabel option)
@@ -7162,7 +7166,7 @@ quietly {
         }
     }
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'
@@ -7540,7 +7544,7 @@ end
 
 * A block of regtab's main program, kept in its own file so that regtab.ado
 * stays well inside Stata's ado-file size limit. It is not a command of its
-* own. regtab copies all its local macros to Mata (_regtab_nsN, _regtab_nsV)
+* own. regtab copies all its local macros to Mata in a tempnamed matrix
 * just before the call; the block loads them first, runs regtab's code as it
 * was written inline, and hands every local back the same way at the end, so
 * it reads and writes regtab's locals exactly as before. regtab calls it as
@@ -7553,7 +7557,8 @@ program define _regtab_statrows, nclass
 	local _rtns_vab = c(varabbrev)
 	set varabbrev off
 	capture noisily {
-	mata: for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) st_local(_regtab_nsN[_regtab_nsI], _regtab_nsV[_regtab_nsI])
+	gettoken _rt_state 0 : 0
+	mata: _regtab_load_locals(`_rt_state', 0)
 quietly {
 *
 * =========================================================================
@@ -8032,7 +8037,7 @@ if `add_stats' == 1 {
     local stats_rows = strtrim("`stats_rows'")
 }
 }
-	mata: _regtab_nsN = st_dir("local", "macro", "*"); _regtab_nsN = select(_regtab_nsN, !strmatch(_regtab_nsN, "_rtns_*")); _regtab_nsV = J(rows(_regtab_nsN), 1, ""); for (_regtab_nsI = 1; _regtab_nsI <= rows(_regtab_nsN); _regtab_nsI++) _regtab_nsV[_regtab_nsI] = st_local(_regtab_nsN[_regtab_nsI])
+	mata: `_rt_state' = _regtab_save_locals()
 	}
 	local _rtns_rc = _rc
 	set varabbrev `_rtns_vab'

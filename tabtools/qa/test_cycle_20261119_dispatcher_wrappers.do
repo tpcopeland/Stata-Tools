@@ -97,15 +97,18 @@ else {
 tabtools set clear
 
 **## D1.2 session writes through a ~/ target land in $HOME/...
-* The output directory is reached as ~/<rel> when it lies under HOME (it does
-* when the package tree is under the home directory); the stored-path test
-* above runs anyway.
+* A scratch checkout may lie outside HOME. Use a fresh directory under
+* HOME for this test alone, so both path spelling and real writes are tested.
+tempfile _dw_token
+local rel = ".tabtools_" + regexr("`_dw_token'", "^.*/", "")
+local _od `"`home'/`rel'"'
+local _dw_created 0
 local ++test_count
 capture noisily {
     tabtools set clear
-    local _od `"`output_dir'"'
-    assert substr(`"`_od'"', 1, strlen(`"`home'"') + 1) == `"`home'/"'
-    local rel = substr(`"`_od'"', strlen(`"`home'"') + 2, .)
+    assert `"`home'"' != "" & "`rel'" != ".tabtools_"
+    mkdir `"`_od'"'
+    local _dw_created 1
     local wb `"`_od'/_dw_tilde.xlsx"'
     local md `"`_od'/_dw_tilde.md"'
     capture erase `"`wb'"'
@@ -149,6 +152,11 @@ else {
     local ++fail_count
 }
 tabtools set clear
+if `_dw_created' {
+    capture erase `"`wb'"'
+    capture erase `"`md'"'
+    rmdir `"`_od'"'
+}
 
 **# D2 tabtools use keeps session settings
 **## D2.1 a generated profile does not wipe session keys
@@ -313,7 +321,7 @@ capture noisily {
     local t = c(tmpdir)
     local before : dir "`t'" files "*.stjson"
     tabtools fitcount, events(y)
-    assert r(events) > 0
+    assert !missing(r(events)) & r(events) > 0
     local after : dir "`t'" files "*.stjson"
     local new : list after - before
     display `"new .stjson files: [`new']"'
@@ -328,6 +336,276 @@ else {
     display as error "  FAIL: D4 fitcount .stjson left in c(tmpdir) (rc=`=_rc')"
     local ++fail_count
 }
+
+**# Profile and fitcount state regressions
+local ++test_count
+capture noisily {
+    clear
+    tabtools set clear
+    tempfile profile
+    tabtools set font Arial, permanent profile("`profile'")
+    mata: _tt_use_workbook = "caller"
+    mata: _tt_use_unrelated = 31
+    tabtools use using "`profile'"
+    assert "$TABTOOLS_FONT" == "Arial"
+    mata: assert(_tt_use_workbook == "caller" & _tt_use_unrelated == 31)
+}
+if _rc {
+    display as error "  FAIL: loading a profile changed caller Mata objects"
+    local ++fail_count
+}
+else local ++pass_count
+capture mata: mata drop _tt_use_workbook
+capture mata: mata drop _tt_use_unrelated
+
+local ++test_count
+capture noisily {
+    clear
+    tabtools set clear
+    tabtools set font Arial
+    tabtools set smallcells 5 primary
+    tempfile badprofile
+    tempname fh
+    file open `fh' using "`badprofile'", write text replace
+    file write `fh' "tabtools set clear" _n "tabtools set font Courier" _n ///
+        "tabtools set smallcells 8" _n "tabtools set digits 99" _n
+    file close `fh'
+    capture noisily tabtools use using "`badprofile'"
+    assert _rc == 198
+    tabtools query
+    assert "`r(smallcells)'" == "5" & "`r(smallcells_mode)'" == "primary"
+    tabtools get
+    assert "`r(font)'" == "Arial"
+}
+if _rc {
+    display as error "  FAIL: failed profile left partial defaults"
+    local ++fail_count
+}
+else local ++pass_count
+tabtools set clear
+
+local ++test_count
+capture noisily {
+    clear
+    tabtools set clear
+    tabtools set markdown previous.md
+    local saved `"`r(markdown)'"'
+    local suffix DWsessionSuffix
+    global `suffix' substituted
+    local target = "report" + char(36) + "`suffix'.md"
+    capture noisily tabtools set markdown "`macval(target)'"
+    assert _rc == 198
+    tabtools query
+    assert `"`r(markdown)'"' == `"`saved'"'
+}
+if _rc {
+    display as error "  FAIL: session path expanded a literal macro reference"
+    local ++fail_count
+}
+else local ++pass_count
+capture macro drop `suffix'
+tabtools set clear
+
+local ++test_count
+capture noisily {
+    sysuse auto, clear
+    collect clear
+    quietly collect: regress price mpg i.foreign
+    mata: _tt_fc_L = 42
+    mata: _tt_fc_unrelated = "caller"
+    tabtools fitcount, events(foreign) terms
+    assert r(events) == 22 & r(n_terms) == 2
+    mata: assert(_tt_fc_L == 42 & _tt_fc_unrelated == "caller")
+    capture tabtools fitcount, events(not_present)
+    assert _rc == 111
+    mata: assert(_tt_fc_L == 42 & _tt_fc_unrelated == "caller")
+}
+if _rc {
+    display as error "  FAIL: fitcount changed caller Mata objects"
+    local ++fail_count
+}
+else local ++pass_count
+capture mata: mata drop _tt_fc_L
+capture mata: mata drop _tt_fc_unrelated
+collect clear
+
+local ++test_count
+capture noisily {
+    sysuse auto, clear
+    collect clear
+    generate byte group = foreign
+    quietly collect: regress price i.group
+    * Same command, sample, and coefficients, but a different factor stripe.
+    quietly replace group = 2 if foreign
+    quietly regress price i.group
+    capture noisily tabtools fitcount, events(foreign) terms
+    assert _rc == 459
+    quietly collect levelsof result
+    assert !strpos(" `s(levels)' ", " tt_events ")
+    quietly replace group = foreign
+    quietly regress price i.group
+    tabtools fitcount, events(foreign) terms
+    assert r(events) == 22 & strpos("`r(terms)'", "1.group=22|1") > 0
+}
+if _rc {
+    display as error "  FAIL: fitcount matched only the shared coefficient names"
+    local ++fail_count
+}
+else local ++pass_count
+collect clear
+
+**# A refit can lose a level while keeping every remaining coefficient
+local ++test_count
+capture noisily {
+    clear
+    set obs 30
+    generate byte group = mod(_n,3)
+    generate byte y = (group > 0) + mod(_n,2)
+    collect clear
+    quietly collect: regress y i.group
+    quietly replace group = 1 if group == 2
+    quietly regress y i.group
+    capture noisily tabtools fitcount, events(y) terms
+    assert _rc == 459
+    quietly collect levelsof result
+    assert !strpos(" `s(levels)' ", " tt_events ")
+}
+if _rc {
+    display as error "  FAIL: fitcount accepted a refit that lost a level"
+    local ++fail_count
+}
+else local ++pass_count
+collect clear
+
+**# Handwritten profiles also replace previous formatting
+local ++test_count
+capture noisily {
+    clear
+    tabtools set clear
+    tabtools set smallcells 5
+    tabtools set digits 6
+    tempfile style
+    tempname fh
+    file open `fh' using "`style'", write text replace
+    file write `fh' "tabtools set font Arial" _n
+    file close `fh'
+    tabtools use using "`style'"
+    tabtools get
+    assert "`r(font)'" == "Arial" & "`r(digits)'" == ""
+    tabtools query
+    assert "`r(smallcells)'" == "5"
+}
+if _rc {
+    display as error "  FAIL: previous formatting leaked into a partial profile"
+    local ++fail_count
+}
+else local ++pass_count
+
+**# A coefficient is not interchangeable with its exponential
+local ++test_count
+capture noisily {
+    clear
+    set obs 12
+    generate byte event = mod(_n,3) == 0
+    generate byte x = mod(_n,2)
+    generate double y = 1 + 2*x + (_n > 6) - 0.5
+    collect clear
+    quietly collect: regress y x
+    quietly replace y = 1 + ln(2)*x + (_n > 6) - 0.5
+    quietly regress y x
+    capture noisily tabtools fitcount, events(event)
+    assert _rc == 459
+    quietly collect levelsof result
+    assert !strpos(" `s(levels)' ", " tt_events ")
+    collect clear
+    sysuse auto, clear
+    quietly collect: logistic foreign mpg price
+    tabtools fitcount, events(foreign)
+    assert r(events) == 22 & r(N) == 74
+}
+if _rc {
+    display as error "  FAIL: fitcount confused log and displayed coefficients"
+    local ++fail_count
+}
+else local ++pass_count
+collect clear
+
+**# One-term fits must also agree on the reported standard error
+local ++test_count
+capture noisily {
+    clear
+    set obs 12
+    generate byte event = mod(_n,3) == 0
+    generate double y = 2 + (_n > 6) - 0.5
+    collect clear
+    quietly collect: regress y
+    quietly replace y = ln(2) + (_n > 6) - 0.5
+    quietly regress y
+    capture noisily tabtools fitcount, events(event)
+    assert _rc == 459
+    quietly replace y = 2 + 2 * ((_n > 6) - 0.5)
+    quietly regress y
+    capture noisily tabtools fitcount, events(event)
+    assert _rc == 459
+    quietly collect levelsof result
+    assert !strpos(" `s(levels)' ", " tt_events ")
+}
+if _rc {
+    display as error "  FAIL: fitcount accepted a different standard error"
+    local ++fail_count
+}
+else local ++pass_count
+collect clear
+
+**# A replay can exponentiate the main equation and leave lnalpha alone
+local ++test_count
+capture noisily {
+    sysuse auto, clear
+    quietly nbreg rep78 mpg i.foreign
+    collect clear
+    quietly collect: nbreg, irr
+    quietly regtab
+    assert "`r(coef_label)'" == "IRR"
+    collect clear
+    quietly collect: nbreg
+    quietly regtab
+    assert "`r(coef_label)'" == "Coef."
+}
+if _rc {
+    display as error "  FAIL: replay used the ancillary equation for the main scale"
+    local ++fail_count
+}
+else local ++pass_count
+collect clear
+
+**# regtab may borrow neither the scale nor the constraints of a partial match
+local ++test_count
+capture noisily {
+    clear
+    set obs 30
+    generate byte group = mod(_n,3)
+    generate byte y = (group > 0) + mod(_n,2)
+    discard
+    quietly tabtools get
+    findfile regtab.ado
+    run "`r(fn)'"
+    collect clear
+    quietly collect: regress y i.group
+    _regtab_activeb 1 `"`e(cmdline)'"'
+    assert `_ab_ok' == 1
+    quietly replace group = 1 if group == 2
+    quietly regress y i.group
+    _regtab_activeb 1 `"`e(cmdline)'"'
+    local matched = `_ab_ok'
+    _regtab_ambscale
+    assert `matched' == 0 & "`_ax_state'" == ""
+}
+if _rc {
+    display as error "  FAIL: regtab identified a fit from a subset of its terms"
+    local ++fail_count
+}
+else local ++pass_count
+collect clear
 
 tabtools set clear
 foreach f in _dw_q1.txt _dw_q2.txt _dw_p1.txt _dw_t1.txt _dw_t3.txt _dw_g.txt _dw_p4.txt ///

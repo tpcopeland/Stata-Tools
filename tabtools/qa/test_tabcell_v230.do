@@ -413,6 +413,107 @@ else {
 }
 set varabbrev off
 
+**# T12: a named row or statistic must identify exactly one matrix entry
+capture noisily {
+    matrix M = (1, 0, 2 \ 9, 8, 10)
+    matrix rownames M = left:x right:x
+    matrix colnames M = b ll ul
+    tabcell est, matrix(M right:x)
+    assert r(estimate) == 9 & r(lb) == 8 & r(ub) == 10
+    tabcell est, matrix(M 1)
+    assert r(estimate) == 1 & r(lb) == 0 & r(ub) == 2
+    local cell "stale"
+    capture noisily tabcell est, matrix(M x) local(cell)
+    assert _rc == 111
+    assert "`cell'" == ""
+    matrix rownames M = left:x left:x
+    capture noisily tabcell est, matrix(M left:x)
+    assert _rc == 111
+}
+local _rc12 = _rc
+if `_rc12' == 0 local ++pass_count
+else local ++fail_count
+display cond(`_rc12' == 0, "  PASS", "  FAIL") ": T12 matrix row identity (rc=`_rc12')"
+
+capture noisily {
+    matrix M = (1, 0, 2, 9, 8, 10)
+    matrix colnames M = left:b left:ll left:ul right:b right:ll right:ul
+    tabcell est, matrix(M 1) cols(4 5 6)
+    assert r(estimate) == 9 & r(lb) == 8 & r(ub) == 10
+    capture noisily tabcell est, matrix(M 1)
+    assert _rc == 111
+}
+local _rc13 = _rc
+if `_rc13' == 0 local ++pass_count
+else local ++fail_count
+display cond(`_rc13' == 0, "  PASS", "  FAIL") ": T13 duplicated matrix statistic names (rc=`_rc13')"
+
+**# T14: no partial result when an estimate cell prints missing()
+capture noisily {
+    foreach args in "b(123) ll(.a) ul(789)" "b(.) ll(2) ul(4)" "b(2) se(0)" {
+        tabcell est, `args' missing("unavailable")
+        assert r(missing) == 1 & "`r(cell)'" == "unavailable"
+        assert missing(r(estimate)) & missing(r(lb)) & missing(r(ub))
+    }
+    tabcell est, b(123) ll(12) ul(789) missing("unavailable")
+    assert r(missing) == 0 & r(estimate) == 123 & r(lb) == 12 & r(ub) == 789
+}
+local _rc14 = _rc
+if `_rc14' == 0 local ++pass_count
+else local ++fail_count
+display cond(`_rc14' == 0, "  PASS", "  FAIL") ": T14 missing estimate has no partial limits (rc=`_rc14')"
+
+**# T15: do not read observation 1 inside a scalar expression
+clear
+set obs 3
+generate byte ålder = 10 * _n
+generate byte tid = _n
+matrix M = (1, 2 \ 3, 4)
+foreach expr in "ålder+1" "ålder[tid]" "el(M,tid,1)" "M[1,tid]" "ålder[_n]" "_n" {
+    capture noisily {
+        capture noisily tabcell n, n(`expr')
+        assert _rc == 198
+    }
+    local _rc15 = _rc
+    if `_rc15' == 0 local ++pass_count
+    else local ++fail_count
+    display cond(`_rc15' == 0, "  PASS", "  FAIL") ": T15 implied observation in `expr' (rc=`_rc15')"
+}
+capture noisily {
+    tabcell n, n(ålder[tid[2]])
+    assert "`r(cell)'" == "20"
+    tabcell n, n(el(M,tid[2],1))
+    assert "`r(cell)'" == "3"
+    tabcell n, n(M[1,tid[2]])
+    assert "`r(cell)'" == "2"
+    tabcell n, n(ålder+1) generate(cell)
+    assert cell == strtrim(string(10 * _n + 1))
+}
+local _rc15 = _rc
+if `_rc15' == 0 local ++pass_count
+else local ++fail_count
+display cond(`_rc15' == 0, "  PASS", "  FAIL") ": T15 explicit nested indices and generate() (rc=`_rc15')"
+
+**# T16: unqualified coefficients repeated across equations are ambiguous
+capture noisily {
+    sysuse auto, clear
+    quietly sureg (price mpg weight) (length mpg turn)
+    tabcell est length:mpg
+    assert !missing(r(estimate)) & r(estimate) == _b[length:mpg]
+    tabcell est length:c.mpg
+    assert !missing(r(estimate)) & r(estimate) == _b[length:mpg]
+    tabcell est c.turn
+    assert !missing(r(estimate)) & r(estimate) == _b[length:turn]
+    foreach term in mpg c.mpg :mpg _:mpg {
+        capture noisily tabcell est `term'
+        assert _rc == 111
+    }
+}
+local _rc16 = _rc
+if `_rc16' == 0 local ++pass_count
+else local ++fail_count
+display cond(`_rc16' == 0, "  PASS", "  FAIL") ": T16 equation-specific estimate (rc=`_rc16')"
+
 local _tc = `pass_count' + `fail_count'
 display "RESULT: test_tabcell_v230 tests=`_tc' pass=`pass_count' fail=`fail_count'"
 log close _tc230

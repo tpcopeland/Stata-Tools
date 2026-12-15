@@ -120,13 +120,16 @@ capture program drop _osl_check_fails
 program define _osl_check_fails
     version 17.0
     gettoken tex 0 : 0
-    tempfile res
-    capture erase "`res'"
-    shell python3 "$OSL_CHECKER" "`tex'" `0' --result "`res'"
+    gettoken reason 0 : 0
+    tempfile res transcript
+    * Keep expected rejection output separate from the suite verdict.
+    * A crash or an unrelated rejection must fail the self-test.
+    shell python3 "$OSL_CHECKER" "`tex'" `0' --result "`res'" > "`transcript'"
     confirm file "`res'"
-    mata: printf("{txt}  check_latex (must fail): %s\n", cat(st_local("res"))[1])
-    mata: st_local("_osl_ok", strofreal(substr(cat(st_local("res"))[1], 1, 5) == "FAIL:"))
+    mata: st_local("_osl_ok", strofreal(strpos(cat(st_local("res"))[1], "FAIL: " + st_local("reason")) == 1))
+    if !`_osl_ok' type "`transcript'"
     assert `_osl_ok' == 1
+    display as text "  Expected rejection confirmed (`reason')"
 end
 
 * A command that must be refused with rc 198, print a message containing
@@ -772,36 +775,36 @@ capture noisily {
 
     local f "`output_dir'/osl_checker_bad1.tex"
     mata: _osl_put(st_local("f"), _osl_min("x & 50% \\"))
-    _osl_check_fails "`f'"
+    _osl_check_fails "`f'" "table 1: unescaped special"
     local f "`output_dir'/osl_checker_bad2.tex"
     mata: _osl_put(st_local("f"), _osl_min("x & 1 & 2 \\"))
-    _osl_check_fails "`f'"
+    _osl_check_fails "`f'" "table 1: row 2 has 3 cells"
     local f "`output_dir'/osl_checker_bad3.tex"
     mata: _osl_put(st_local("f"), _osl_min("x & 1 \\" \ "\cmidrule(lr){2-2}"))
-    _osl_check_fails "`f'"
+    _osl_check_fails "`f'" "table 1: \cmidrule in the body"
     local f "`output_dir'/osl_checker_bad4.tex"
     mata: _osl_put(st_local("f"), _osl_min("x & a" + char(36) + "b \\"))
-    _osl_check_fails "`f'"
+    _osl_check_fails "`f'" "table 1: unescaped special"
     local f "`output_dir'/osl_checker_bad5.tex"
     mata: _osl_put(st_local("f"), _osl_min("x & 1 \\" \ "\addlinespace"))
-    _osl_check_fails "`f'"
+    _osl_check_fails "`f'" "table 1: \addlinespace at the end"
     * structurally clean but not compilable under pdflatex (Cyrillic)
     * a raw ~ or " never comes from the writer
     local f "`output_dir'/osl_checker_bad7.tex"
     mata: _osl_put(st_local("f"), _osl_min("x & a~b \\"))
-    _osl_check_fails "`f'"
+    _osl_check_fails "`f'" "table 1: unescaped special"
     local f "`output_dir'/osl_checker_bad8.tex"
     mata: _osl_put(st_local("f"), _osl_min("x & say " + char(34) + "hi" + char(34) + " \\"))
-    _osl_check_fails "`f'"
+    _osl_check_fails "`f'" "table 1: unescaped special"
     local f "`output_dir'/osl_checker_bad6.tex"
     mata: _osl_put(st_local("f"), _osl_min("x & " + uchar(1046) + " \\"))
     _osl_check "`f'"
-    _osl_check_fails "`f'" --compile
+    _osl_check_fails "`f'" "pdflatex failed" --compile
     * the good file with a wrong expectation
     local f "`output_dir'/osl_checker_good.tex"
-    _osl_check_fails "`f'" --cols 3
-    _osl_check_fails "`f'" --spans 1:1-2
-    _osl_check_fails "`f'" --pdftext "not in the table"
+    _osl_check_fails "`f'" "expected 3 columns" --cols 3
+    _osl_check_fails "`f'" "spans [] != expected" --spans 1:1-2
+    _osl_check_fails "`f'" "compiled PDF text lacks" --pdftext "not in the table"
 }
 if _rc == 0 {
     display as result "  PASS: L0 check_latex.py rejects unescaped specials, bad counts, stray rules, uncompilable text"

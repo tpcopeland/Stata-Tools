@@ -434,9 +434,10 @@ capture noisily {
         quietly summarize rownum if strtrim(B) == "`label'", meanonly
         assert r(N) == 1
         local rr = r(min)
+        assert C[`rr'] == strtrim(string(`ate', "%21.6f"))
         assert abs(real(C[`rr']) - `ate') < 5.1e-7
         restore
-        shell python3 "`pkg_dir'/qa/tools/check_xlsx.py" "`base'.xlsx" --sheet Effects --cell B`rr' "`label'" --cell-approx C`rr' `ate' 0.00000051 --result-file "`check'" --quiet
+        shell python3 "`pkg_dir'/qa/tools/check_xlsx.py" "`base'.xlsx" --sheet Effects --cell B`rr' "`label'" --cell-approx-text C`rr' `ate' 0.00000051 --result-file "`check'" --quiet
         file open `fh' using "`check'", read text
         file read `fh' result
         file close `fh'

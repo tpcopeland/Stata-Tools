@@ -4880,7 +4880,7 @@ capture noisily {
     regtab, xlsx("`_xlsx'") sheet("NoShade") noint
 
     confirm file "`_xlsx'"
-    shell python3 "`checker'" "`_xlsx'" --sheet "NoShade" ///
+    shell python3 "`tools_dir'/check_xlsx_no_fill.py" "`_xlsx'" --sheet "NoShade" ///
         --cell-no-fill B2 B3 --result-file "`_res'" --quiet
     _rv_assert "`_res'"
     capture erase "`_res'"

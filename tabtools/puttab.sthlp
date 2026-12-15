@@ -227,18 +227,20 @@ Excel and CSV exports. Leading spaces of string cells in the first column are wr
 {opt latex(filename)} export the rendered table as a LaTeX {cmd:table} float with {cmd:booktabs}
 rules, for {cmd:\input} into a manuscript; the file must end in {cmd:.tex} and needs
 {cmd:\usepackage{c -(}booktabs{c )-}} in the preamble and nothing else. May be combined with
-Excel, CSV, and Markdown exports, but must name a different file from each. {opt title()} becomes
-the {cmd:\caption} (with {cmd:\label{c -(}tab:}{it:stem}{cmd:{c )-}}) and {opt footnote()} the notes
-below the table, one paragraph per {cmd:" \ "}-separated part. The real header rows are kept:
-the span row of {opt spanheader()} or {opt blockheader} is a first header row with one
-{cmd:\multicolumn} per span and a {cmd:\cmidrule} under it, over the header row. A {opt panel()}
-heading row and a {opt panelheader()} row are bold, as are the rows named in {opt boldrows()}.
-Leading spaces of string cells in the first column become {cmd:\hspace*}. A row blank in every
-column is kept as an empty row, as in the other sinks. Under {opt noheader} the table has no
-header block and every row, a leading {opt panel()} heading included, is a body row with the
-same bold treatment as the other headings. Markdown, which needs a header line, promotes a
-leading panel row into it, so for that case {cmd:r(latex_rows)} is {cmd:r(markdown_rows)} + 1;
-otherwise the two are equal for the same call. An existing file is replaced; see {opt texappend}.{p_end}
+Excel, CSV, and Markdown exports, but must name a different file from
+each. {opt title()} becomes the {cmd:\caption} (with the label key {cmd:tab:}{it:stem}) and {opt footnote()}
+the notes below the table, one paragraph per {cmd:" \ "}-separated part. The real
+header rows are kept: the span row of {opt spanheader()} or {opt blockheader} is a first
+header row with one {cmd:\multicolumn} per span and a {cmd:\cmidrule} under it, over the
+header row. A {opt panel()} heading row and a {opt panelheader()} row are bold, as are the
+rows named in {opt boldrows()}. Leading spaces of string cells in the first column
+become {cmd:\hspace*}. A row blank in every column is kept as an empty row, as in
+the other sinks. Under {opt noheader} the table has no header block and every row, a
+leading {opt panel()} heading included, is a body row with the same bold treatment
+as the other headings. Markdown, which needs a header line, promotes a leading
+panel row into it, so for that case {cmd:r(latex_rows)} is {cmd:r(markdown_rows)} +
+1; otherwise the two are equal for the same call. An existing file is
+replaced; see {opt texappend}.{p_end}
 
 {phang}
 {opt texapp:end} append the LaTeX table to an existing file instead of replacing it; requires
@@ -247,13 +249,12 @@ in the file{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}
@@ -386,17 +387,17 @@ data rows. Requires {opt panelheader()}.{p_end}
 sink. Requires {opt panel()}.{p_end}
 
 {phang}
-{opt span:header(spec)} adds a row of spanning labels above the header
-row. {it:spec} is {cmd:"}{it:label}{cmd:"} {it:first}[{cmd:/}{it:last}] [{cmd:\}
-{cmd:"}{it:label}{cmd:"} {it:first}[{cmd:/}{it:last}] ...],
-where columns are numbered as exported with the row-label column as 1; for example
-{cmd:spanheader("Narcolepsy" 2/3 \ "Risk ratio (95% CI)" 4/5)}. In the workbook each label
-is merged across its columns, centred, bold, and ruled below, and the table's top rule
-moves above the span row. The CSV carries the span row with each label in its first
-column. Markdown tables have a single header row, so there each spanned column's header
-reads {it:label}{cmd:, }{it:header}; LaTeX keeps the span row, with a {cmd:\multicolumn} per span. Columns outside the table (r(125)), overlapping spans,
-a range that ends before it starts, an unquoted or empty label, and {opt noheader} are
-errors.{p_end}
+{opt span:header(spec)} adds a row of spanning labels above the header row. {it:spec} is
+{cmd:"}{it:label}{cmd:"} {it:first}[{cmd:/}{it:last}] [{cmd:\} {cmd:"}{it:label}{cmd:"} {it:first}[{cmd:/}{it:last}]
+...], where columns are numbered as exported with the row-label column as
+1; for example {cmd:spanheader("Narcolepsy" 2/3 \ "Risk ratio (95% CI)" 4/5)}. In
+the workbook each label is merged across its columns, centred, bold, and ruled
+below, and the table's top rule moves above the span row. The CSV carries the
+span row with each label in its first column. Markdown tables have a single
+header row, so there each spanned column's header reads {it:label}{cmd:, }{it:header}; LaTeX
+keeps the span row, with a {cmd:\multicolumn} per span. Columns outside the table
+(r(125)), overlapping spans, a range that ends before it starts, an unquoted
+or empty label, and {opt noheader} are errors.{p_end}
 
 {phang}
 {opt blockheader} writes the block (model) names of a flat frame from
@@ -442,40 +443,36 @@ or RGB triplet{p_end}
 {pstd}
 {it:Disclosure control}{p_end}
 
-{pstd}{cmd:puttab} styles a table it did not compute, so it cannot tell which
-columns are counts of persons or what adds up to what. {opt counts()} names
-the count columns and {opt rowtotal()} and {opt totalrow()} name the sums
-the table prints; only these are protected. Masking uses the same engine
-as {helpb desctab}, {helpb table1_tc} and {helpb crosstab}: a count from 1
-to #-1 prints as {cmd:<}#, and a count masked so that the printed cells and
-totals cannot give a masked count back prints as {cmd:≥}#. Zero is printed.
-Masking governs the printed table only: every sink ({cmd:using}, {opt csv()},
-{opt markdown()}, {opt latex()}) is masked identically, and the data in memory
-are not changed. The footnote that explains the masking is the do-file's
-own ({opt footnote()}).{p_end}
+{pstd}{cmd:puttab} styles a table it did not compute, so it cannot tell which columns are
+counts of persons or what adds up to what. {opt counts()} names the count columns
+and {opt rowtotal()} and {opt totalrow()} name the sums the table prints; only these are
+protected. Masking uses the same engine as {helpb desctab}, {helpb table1_tc} and {helpb crosstab}: a
+count from 1 to #-1 prints as {cmd:<}#, and a count masked so that the printed cells
+and totals cannot give a masked count back prints as {cmd:≥}#. Zero is
+printed. Masking governs the printed table only: every sink ({cmd:using}, {opt csv()},
+{opt markdown()}, {opt latex()}) is masked identically, and the data in memory are not
+changed. The footnote that explains the masking is the do-file's own
+({opt footnote()}).{p_end}
 
 {phang}
-{opt count:s(varlist)} the exported numeric columns that hold counts of
-distinct persons. Only these are tested against the threshold. Each value
-must be a nonnegative integer or missing; a missing count prints as any
-missing value does (blank). Every column named in {opt withhold()},
-{opt fraction()} and {opt rowtotal()} that is a count must be named here.
-Requires a threshold: {opt smallcells()}, the session default, or
-{opt nosmallcells} to print the counts unmasked on purpose; {opt counts()}
+{opt count:s(varlist)} the exported numeric columns that hold counts of distinct
+persons. Only these are tested against the threshold. Each value must be a
+nonnegative integer or missing; a missing count prints as any missing value
+does (blank). Every column named in {opt withhold()}, {opt fraction()} and {opt rowtotal()} that
+is a count must be named here. Requires a threshold: {opt smallcells()}, the session
+default, or {opt nosmallcells} to print the counts unmasked on purpose; {opt counts()}
 with none of the three is an error. Not allowed with {opt matrix()}.{p_end}
 
 {phang}
-{opt smallc:ells(# [, primary])} masks every {opt counts()} value from 1 to
-#-1 as {cmd:<}#; # is 3 or more, and an empty {cmd:smallcells()} is an
-error. By default the masking is complete:
-complementary counts are masked as {cmd:≥}# wherever a declared total
-({opt rowtotal()}, {opt totalrow()}, a {opt fraction()} denominator) would
-otherwise give a masked count back, so that every masked count keeps at
-least two feasible values. {cmd:primary} masks only the small counts and
-adds no complementary cells. After {cmd:tabtools set smallcells} {it:#}
-[{cmd:primary}], a call with {opt counts()} and without {opt smallcells()}
-uses that threshold and mode and says so in the log; a call without
-{opt counts()} masks nothing and says that the session default was not
+{opt smallc:ells(# [, primary])} masks every {opt counts()} value from 1 to #-1 as {cmd:<}#; # is
+3 or more, and an empty {cmd:smallcells()} is an error. By default the masking is
+complete: complementary counts are masked as {cmd:≥}# wherever a declared total
+({opt rowtotal()}, {opt totalrow()}, a {opt fraction()} denominator) would otherwise give a
+masked count back, so that every masked count keeps at least two feasible
+values. {cmd:primary} masks only the small counts and adds no complementary
+cells. After {cmd:tabtools set smallcells} {it:#} [{cmd:primary}], a call with {opt counts()} and
+without {opt smallcells()} uses that threshold and mode and says so in the log; a
+call without {opt counts()} masks nothing and says that the session default was not
 applied. {opt smallcells()} requires {opt counts()}.{p_end}
 
 {phang}
@@ -483,14 +480,13 @@ applied. {opt smallcells()} requires {opt counts()}.{p_end}
 default; {opt fraction()} still prints its fractions.{p_end}
 
 {phang}
-{cmdab:with:hold}{cmd:(}{it:countvar}{cmd::} {it:varlist} [{cmd:\} {it:countvar}{cmd::} {it:varlist} ...]{cmd:)}
-blanks the {it:varlist} cells of every row in which {it:countvar} is masked
-({cmd:<}# or {cmd:≥}#), for example a percentage, a rate, or a ratio and its
-interval that would give the count back. A key that is a {opt fraction()}
-numerator or denominator covers the whole fraction: "masked" means that
-{it:num}, {it:denom}-{it:num} or {it:denom} is masked. Exactly the listed cells
-are blanked; on a {opt totalrow()} row, the key is the total row's own count.
-{it:countvar} must be in {opt counts()}, and each listed column must be
+{cmdab:with:hold}{cmd:(}{it:countvar}{cmd::} {it:varlist} [{cmd:\} {it:countvar}{cmd::} {it:varlist} ...]{cmd:)} blanks
+the {it:varlist} cells of every row in which {it:countvar} is masked ({cmd:<}# or {cmd:≥}#), for
+example a percentage, a rate, or a ratio and its interval that would give the
+count back. A key that is a {opt fraction()} numerator or denominator covers the
+whole fraction: "masked" means that {it:num}, {it:denom}-{it:num} or {it:denom} is masked. Exactly
+the listed cells are blanked; on a {opt totalrow()} row, the key is the total row's
+own count. {it:countvar} must be in {opt counts()}, and each listed column must be
 exported; to blank a fraction, list its numerator column.{p_end}
 
 {phang}
@@ -505,60 +501,56 @@ total: a small {it:denom}-{it:num} prints the numerator as {cmd:≥}# (as in
 error.{p_end}
 
 {phang}
-{cmdab:rowt:otal}{cmd:(}{it:totvar} [{cmd::} {it:varlist}] [{cmd:\} {it:totvar}{cmd::} {it:varlist} ...]{cmd:)}
-declares that, in every row, the {it:varlist} counts add up to the printed
-count {it:totvar}; without {it:varlist}, every other {opt counts()} column
-does. A masked count can then be protected by masking another count of its
-row. Declare several sums separated by {cmd:\}, each with its addends, as in
-{cmd:rowtotal(etot: e1 e0 \ ntot: n1 n0)}; the sums may not share a column.
-{it:totvar} and the addends must be in {opt counts()} and may not be in a
-{opt fraction()}. A row in which the addends do not add up, or in which some
-but not all of them and {it:totvar} are missing, is an error.{p_end}
+{cmdab:rowt:otal}{cmd:(}{it:totvar} [{cmd::} {it:varlist}] [{cmd:\} {it:totvar}{cmd::} {it:varlist} ...]{cmd:)} declares
+that, in every row, the {it:varlist} counts add up to the printed count
+{it:totvar}; without {it:varlist}, every other {opt counts()} column does. A masked count can
+then be protected by masking another count of its row. Declare several sums
+separated by {cmd:\}, each with its addends, as in
+{cmd:rowtotal(etot: e1 e0 \ ntot: n1 n0)}; the sums may not share a column. {it:totvar}
+and the addends must be in {opt counts()} and may not be in a {opt fraction()}. A row in
+which the addends do not add up, or in which some but not all of them and
+{it:totvar} are missing, is an error.{p_end}
 
 {phang}
-{opt total:row(exp)} marks the rows for which {it:exp} is true as total rows:
-within each {opt panel()} (or the whole table without {opt panel()}) the
-other rows add up to the total row in every {opt counts()} column, so a
-masked count can be protected by masking another count of its column. A
-panel may have one total row or none; {it:exp} may use variables the table
-does not export. A total row alone in its panel (an overall row after the
-panels) is a count of its own: when it equals the sum of the other panels'
-totals (or rows) and one of them is masked, it would give that count back,
-and {cmd:puttab} refuses it (r(459)), since it protects each panel on its
-own. With {opt rowtotal()}, the two together protect the table
-in both directions. A panel whose rows do not add up to its total row is an
-error.{p_end}
+{opt total:row(exp)} marks the rows for which {it:exp} is true as total rows: within each
+{opt panel()} (or the whole table without {opt panel()}) the other rows add up to the
+total row in every {opt counts()} column, so a masked count can be protected by
+masking another count of its column. A panel may have one total row or
+none; {it:exp} may use variables the table does not export. A total row alone in
+its panel (an overall row after the panels) is a count of its own: when it
+equals the sum of the other panels' totals (or rows) and one of them is
+masked, it would give that count back, and {cmd:puttab} refuses it (r(459)), since
+it protects each panel on its own. With {opt rowtotal()}, the two together protect
+the table in both directions. A panel whose rows do not add up to its total
+row is an error.{p_end}
 
-{pstd}Only declared totals are protected. A {opt counts()} column (a single
-count, a {opt fraction()} numerator or denominator, or a {opt rowtotal()}
-total) that equals the sum of two or more other {opt counts()} columns, or of
-counts and a {opt fraction()}'s {it:denom}-{it:num}, in every row, and is
-printed beside a masked addend, is an undeclared total: {cmd:puttab} refuses
-it (r(459)) and names the {opt rowtotal()} specification to add (or, when the
-total or an addend is already in a {opt fraction()} or another sum, says to
-leave a column out of the table). So is a copy: a {opt counts()} column outside {opt fraction()}
-that equals another {opt counts()} column, or a {opt fraction()}'s
-{it:denom}-{it:num}, in every row and is printed where that count (for
-{it:denom}-{it:num}, any part of its fraction) is masked; a copy is masked as
-a count of its own, not with the original, so leave it out of the table. A total or copied column outside
-{opt counts()} and a total row not marked by {opt totalrow()} cannot be
-detected and give a masked count back;
-without {opt rowtotal()} and {opt totalrow()}, the log says so. A count
-block that cannot be protected even by masking its totals is an error
-(r(498)), as in the other commands. With {cmd:primary}, none of this
-applies: only the small printed counts are masked.{p_end}
+{pstd}Only declared totals are protected. A {opt counts()} column (a single count, a
+{opt fraction()} numerator or denominator, or a {opt rowtotal()} total) that equals the
+sum of two or more other {opt counts()} columns, or of counts and a {opt fraction()}'s
+{it:denom}-{it:num}, in every row, and is printed beside a masked addend, is an
+undeclared total: {cmd:puttab} refuses it (r(459)) and names the {opt rowtotal()}
+specification to add (or, when the total or an addend is already in a
+{opt fraction()} or another sum, says to leave a column out of the table). So is a
+copy: a {opt counts()} column outside {opt fraction()} that equals another {opt counts()}
+column, or a {opt fraction()}'s {it:denom}-{it:num}, in every row and is printed where that
+count (for {it:denom}-{it:num}, any part of its fraction) is masked; a copy is masked as
+a count of its own, not with the original, so leave it out of the table. A
+total or copied column outside {opt counts()} and a total row not marked by
+{opt totalrow()} cannot be detected and give a masked count back; without {opt rowtotal()}
+and {opt totalrow()}, the log says so. A count block that cannot be protected even
+by masking its totals is an error (r(498)), as in the other commands. With
+{cmd:primary}, none of this applies: only the small printed counts are masked.{p_end}
 
-{pstd}The exact check behind complementary masking grows steeply with the size
-of a panel that has a total row. Measured with about half the counts small:
-{opt rowtotal()} with three addends and {opt totalrow()} takes about 0.03
-seconds for 10 rows, 9 seconds for 20 and 70 seconds for 30; a single count
-or a {opt fraction()} with {opt totalrow()} takes under 3 seconds for 60 rows
-and 2 to 3 minutes for 200. A panel with a total row is therefore limited
-to 60 data rows times addends for each {opt rowtotal()} sum (20 rows of
-three addends) and to 60 data rows otherwise; a larger one is an error
-(r(459)) that asks for {opt panel()}, each panel with its own total row.
-Tables without a total row have no such limit (300 rows with
-{opt rowtotal()} take well under a second).{p_end}
+{pstd}The exact check behind complementary masking grows steeply with the size of a
+panel that has a total row. Measured with about half the counts
+small: {opt rowtotal()} with three addends and {opt totalrow()} takes about 0.03 seconds
+for 10 rows, 9 seconds for 20 and 70 seconds for 30; a single count or a
+{opt fraction()} with {opt totalrow()} takes under 3 seconds for 60 rows and 2 to 3
+minutes for 200. A panel with a total row is therefore limited to 60 data rows
+times addends for each {opt rowtotal()} sum (20 rows of three addends) and to 60
+data rows otherwise; a larger one is an error (r(459)) that asks for {opt panel()},
+each panel with its own total row. Tables without a total row have no such
+limit (300 rows with {opt rowtotal()} take well under a second).{p_end}
 
 {pstd}
 {it:Session destinations}{p_end}

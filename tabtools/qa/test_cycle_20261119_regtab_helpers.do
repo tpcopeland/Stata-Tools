@@ -325,7 +325,7 @@ capture noisily {
     generate y = 1000*x + rnormal()
     collect clear
     quietly collect: regress y x
-    assert e(F) >= 1e6
+    assert !missing(e(F)) & e(F) >= 1e6
     local fstat = string(e(F), "%20.2f")
     capture frame drop _cyh7b
     quietly regtab, stats(F) frame(_cyh7b, replace)

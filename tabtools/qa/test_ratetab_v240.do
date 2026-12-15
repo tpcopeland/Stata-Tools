@@ -648,6 +648,33 @@ else {
 }
 set varabbrev off
 
+**# Distinct numeric codes keep their identity after collapse
+local ++test_count
+capture noisily {
+    clear
+    set obs 10
+    generate double g = 1 + (_n > 4) * 2^-52
+    generate byte e = (mod(_n, 3) == 1)
+    generate double t = 10
+    tempfile saved
+    ratetab g, events(e) exposure(t) frame(_rt_close, replace) saving("`saved'.dta", replace)
+    frame _rt_close: assert real(c1[5]) == 1 & real(c1[6]) == 1 + 2^-52
+    use "`saved'.dta", clear
+    assert _N == 2 & g[1] == 1 & g[2] == 1 + 2^-52
+    assert real(level_label) == g
+    assert events == 2 & persontime == cond(_n == 1, 40, 60)
+}
+if _rc == 0 {
+    display as result "  PASS: ratetab distinguishes adjacent double codes"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: ratetab distinguishes adjacent double codes (rc=`=_rc')"
+    local ++fail_count
+}
+capture erase "`saved'.dta"
+capture frame drop _rt_close
+
 display "RESULT: test_ratetab_v240 tests=`test_count' pass=`pass_count' fail=`fail_count'"
 log close _rt240
 if `fail_count' > 0 exit 1

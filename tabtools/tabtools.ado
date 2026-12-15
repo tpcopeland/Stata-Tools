@@ -1,4 +1,4 @@
-*! tabtools Version 1.2.2  2026/11/30
+*! tabtools Version 1.2.3  2026/12/14
 *! Suite of table export commands for publication-ready Excel and Markdown output
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -45,13 +45,13 @@ program define tabtools, rclass
         capture noisily {
             capture _tabtools_helpers_ready
             if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
             if _rc {
                 capture findfile _tabtools_common.ado
                 if _rc == 0 {
                     run "`r(fn)'"
                     capture _tabtools_helpers_ready
-                    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                     if _rc {
                         display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                         exit 111
@@ -660,22 +660,35 @@ program define _tabtools_use_profile, nclass
         * _fresh or _mode companion. Copied in Mata so a texopts value
         * holding $ or a backtick is not expanded.
         local _sess "workbook markdown latex texopts headershade smallcells"
+        local _format "FONT FONTSIZE BORDER HEADERCOLOR ZEBRACOLOR DIGITS BOLDP"
+        foreach _k of local _format {
+            mata: st_local("old_`_k'", st_global("TABTOOLS_`_k'"))
+        }
         foreach _k of local _sess {
             foreach _s in "" _fresh _mode {
-                mata: _tt_use_`_k'`_s' = st_global("TABTOOLS_set_`_k'`_s'")
+                mata: st_local("old_`_k'`_s'", st_global("TABTOOLS_set_`_k'`_s'"))
             }
+        }
+        * A handwritten profile need not start with the generated clear.
+        foreach _k of local _format {
+            global TABTOOLS_`_k'
         }
         capture noisily quietly do `"`profile'"'
         local _do_rc = _rc
+        * Roll back even the defaults already set by a failed profile.
+        if `_do_rc' {
+            foreach _k of local _format {
+                mata: st_global("TABTOOLS_`_k'", st_local("old_`_k'"))
+            }
+        }
         foreach _k of local _sess {
-            mata: st_local("_lost", strofreal(st_global("TABTOOLS_set_`_k'") == "" & _tt_use_`_k' != ""))
-            if `_lost' {
+            mata: st_local("_lost", strofreal(st_global("TABTOOLS_set_`_k'") == "" & st_local("old_`_k'") != ""))
+            if `_do_rc' | `_lost' {
                 foreach _s in "" _fresh _mode {
-                    mata: st_global("TABTOOLS_set_`_k'`_s'", _tt_use_`_k'`_s')
+                    mata: st_global("TABTOOLS_set_`_k'`_s'", st_local("old_`_k'`_s'"))
                 }
             }
         }
-        capture mata: mata drop _tt_use_*
         if `_do_rc' exit `_do_rc'
     }
     local _rc = _rc
@@ -966,10 +979,10 @@ program define _tabtools_fitcount, rclass
 			exit 459
 		}
 
-		* Same coefficients: every e(b) column whose name the collection also
-		* holds for cmdset `_k' must carry the collected _r_b (as is, or
-		* exponentiated for an eform display) to reldif < 1e-12. A refit of the
-		* same command line on changed data passes the checks above but not this.
+		* Same coefficients: every e(b) column must have one matching entry
+		* in cmdset `_k' carrying the collected _r_b (as is, or
+		* exponentiated for an eform display) to reldif < 1e-12. The collection has no
+		* observation identifiers for distinguishing statistically identical fits.
 		capture confirm matrix e(b)
 		if _rc {
 			noisily display as error "tabtools fitcount: the active estimation results have no e(b)"
@@ -985,30 +998,16 @@ program define _tabtools_fitcount, rclass
 			capture erase `"`_cjs'"'
 			exit `_b_rc'
 		}
-		capture noisily {
-			mata: _tt_fc_L = cat(st_local("_cjs"))
-			mata: _tt_fc_h = selectindex(ustrregexm(_tt_fc_L, `"[#"]cmdset\[`_k'\][#"]"') :& ustrregexm(_tt_fc_L, `"[#"]result\[_r_b\][#"]"'))
-			mata: _tt_fc_k = _tt_fc_L[_tt_fc_h]
-			mata: _tt_fc_d = rows(_tt_fc_h) ? strtoreal(ustrregexra(_tt_fc_L[_tt_fc_h :+ 1], `"^\s*"d":\s*([^,]*),?\s*$"', "$1")) : J(0, 1, .)
-			mata: _tt_fc_ce = ustrregexra(_tt_fc_k, `"^.*[#"]coleq\[([^\]]*)\][#"].*$"', "$1") :* ustrregexm(_tt_fc_k, `"[#"]coleq\["')
-			mata: _tt_fc_cn = ustrregexra(_tt_fc_k, `"^.*?[#"]colname\[(.+?)\][#"].*$"', "$1")
-			mata: _tt_fc_s = st_matrixcolstripe("e(b)")
-			mata: _tt_fc_b = st_matrix("e(b)")'
-			* names as the collection keys them: 1b.x -> 1.x, c.z -> z
-			mata: _tt_fc_bn = ustrregexra(ustrregexra(_tt_fc_s[., 2], "(^|#)([0-9]+)[a-z]+\.", "$1$2."), "(^|#)co?\.", "$1")
-			mata: _tt_fc_q = all((_tt_fc_s[., 1] :== "") :| (_tt_fc_s[., 1] :== "_"))
-			mata: _tt_fc_bk = _tt_fc_q ? _tt_fc_bn : (_tt_fc_s[., 1] :+ ":" :+ _tt_fc_bn)
-			mata: _tt_fc_ck = _tt_fc_q ? _tt_fc_cn : (_tt_fc_ce :+ ":" :+ _tt_fc_cn)
-			mata: _tt_fc_m = 0; _tt_fc_x = 0
-			mata: for (_tt_fc_j = 1; _tt_fc_j <= rows(_tt_fc_bk); _tt_fc_j++) { _tt_fc_i = selectindex(_tt_fc_ck :== _tt_fc_bk[_tt_fc_j]); if (rows(_tt_fc_i) != 1) continue; if (missing(_tt_fc_d[_tt_fc_i])) continue; _tt_fc_m++; if (!(reldif(_tt_fc_d[_tt_fc_i], _tt_fc_b[_tt_fc_j]) < 1e-12 | reldif(_tt_fc_d[_tt_fc_i], exp(_tt_fc_b[_tt_fc_j])) < 1e-12)) _tt_fc_x++; }
-			mata: st_local("_b_matched", strofreal(_tt_fc_m)); st_local("_b_differ", strofreal(_tt_fc_x))
-		}
+		capture noisily mata: _tt_compare_b(st_local("_cjs"), st_local("_k"))
 		local _b_rc = _rc
 		capture erase `"`_cjs'"'
-		capture mata: mata drop _tt_fc_*
 		if `_b_rc' {
 			noisily display as error "tabtools fitcount: could not read the coefficients of collected model `_k'"
 			exit `_b_rc'
+		}
+		if `_b_unmapped' {
+			noisily display as error "tabtools fitcount: coefficients of the active fit do not map uniquely to collected model `_k'"
+			exit 459
 		}
 		if `_b_matched' == 0 {
 			noisily display as error "tabtools fitcount: no coefficient of the active fit was found in collected model `_k'; its identity cannot be checked"
@@ -1213,11 +1212,7 @@ program define _tabtools_fitcount, rclass
 					local _fvl "`_fvl' `_v'"
 				}
 				if !`_sok' continue
-				mata: _tt_fc_U = uniqrows(st_data(., tokens(st_local("_fvl")), st_local("touse")))
-				mata: _tt_fc_P = tokens(subinstr(st_local("_sig"), "#", " ")); _tt_fc_o = ""; _tt_fc_M = rowmissing(_tt_fc_U)
-				mata: for (_tt_fc_i = 1; _tt_fc_i <= rows(_tt_fc_U); _tt_fc_i++) { if (_tt_fc_M[_tt_fc_i] > 0) continue; _tt_fc_q = 0; _tt_fc_k = ""; for (_tt_fc_j = 1; _tt_fc_j <= cols(_tt_fc_P); _tt_fc_j++) { _tt_fc_t = _tt_fc_P[_tt_fc_j]; if (substr(_tt_fc_t, 1, 2) == "*.") { _tt_fc_q++; _tt_fc_t = ustrregexra(strofreal(_tt_fc_U[_tt_fc_i, _tt_fc_q], "%21.0g"), "-(?=[0.,]+\z)", "") + substr(_tt_fc_t, 2, strlen(_tt_fc_t)); }; _tt_fc_k = _tt_fc_k + (_tt_fc_j > 1 ? "#" : "") + _tt_fc_t; }; _tt_fc_o = _tt_fc_o + " " + _tt_fc_k; }
-				mata: st_local("_sigk", strtrim(_tt_fc_o))
-				capture mata: mata drop _tt_fc_*
+				mata: _tt_fitcount_levels(st_local("_fvl"), st_local("_sig"), st_local("touse"))
 				local _lev_str `"`_lev_str';`_sig'=`_sigk'"'
 			}
 			if `"`_lev_str'"' != "" local _lev_str `"`_lev_str';"'
@@ -1272,7 +1267,6 @@ program define _tabtools_fitcount, rclass
 	}
 	local rc = _rc
 	if `_restore_needed' capture restore
-	capture mata: mata drop _tt_fc_*
 	* stata-dev-ignore: capture-rc, capture_rc — cleanup zone; the fit's rc is already saved in rc, and the caller's current collection is restored best-effort
 	if `_coll_switched' capture quietly collect set `_coll0'
 	set varabbrev `_orig_varabbrev'
@@ -1363,8 +1357,10 @@ program define _tabtools_set, rclass
                     display as error `"tabtools set `_key' takes one path; quote a path that contains spaces"'
                     exit 198
                 }
-                local _val `_v1'
-                if substr(`"`_val'"', 1, 1) == `"""' local _val = substr(`"`_val'"', 2, strlen(`"`_val'"') - 2)
+                * gettoken strips one quoting layer. Check the literal
+                * path before a dollar sign or backtick can be expanded.
+                gettoken _val : _val
+                _tabtools_validate_path `"`macval(_val)'"' "tabtools set `_key'"
             }
             if `"`_val'"' == "" {
                 display as error "tabtools set `_key' requires a value, or clear to remove it"
@@ -1387,7 +1383,6 @@ program define _tabtools_set, rclass
                     display as error "tabtools set workbook: the file must have a .xlsx extension"
                     exit 198
                 }
-                _tabtools_validate_path `"`_val'"' "tabtools set workbook"
                 * Stored absolute and normalised, so a later cd does not move
                 * the target. The same target again is a no-op; a different
                 * one re-arms "first write replaces" unless this session has
@@ -1419,7 +1414,6 @@ program define _tabtools_set, rclass
                     display as error "tabtools set markdown: the file must have a .md, .markdown, .qmd, or .rmd extension"
                     exit 198
                 }
-                _tabtools_validate_path `"`_val'"' "tabtools set markdown"
                 * Stored absolute and normalised, so a later cd does not move
                 * the target. The same target again is a no-op; a different
                 * one re-arms "first write replaces" unless this session has
@@ -1449,7 +1443,6 @@ program define _tabtools_set, rclass
                     display as error "tabtools set latex: the file must have a .tex extension"
                     exit 198
                 }
-                _tabtools_validate_path `"`_val'"' "tabtools set latex"
                 * Stored absolute and normalised, so a later cd does not move
                 * the target. The same target again is a no-op; a different
                 * one re-arms "first write replaces" unless this session has
@@ -1601,4 +1594,36 @@ program define _tabtools_set, rclass
     local rc = _rc
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
+end
+
+version 17.0
+capture mata: mata drop _tt_fitcount_levels()
+mata:
+void _tt_fitcount_levels(string scalar vars, string scalar sig, string scalar touse)
+{
+    real matrix levels
+    string rowvector parts
+    string scalar out, key, term
+    real scalar i, j, q
+
+    levels = uniqrows(st_data(., tokens(vars), touse))
+    parts = tokens(subinstr(sig, "#", " "))
+    out = ""
+    for (i = 1; i <= rows(levels); i++) {
+        if (rowmissing(levels[i, .])) continue
+        q = 0
+        key = ""
+        for (j = 1; j <= cols(parts); j++) {
+            term = parts[j]
+            if (substr(term, 1, 2) == "*.") {
+                q++
+                term = ustrregexra(strofreal(levels[i, q], "%21.0g"),
+                    "-(?=[0.,]+\z)", "") + substr(term, 2, .)
+            }
+            key = key + (j > 1 ? "#" : "") + term
+        }
+        out = out + " " + key
+    }
+    st_local("_sigk", strtrim(out))
+}
 end

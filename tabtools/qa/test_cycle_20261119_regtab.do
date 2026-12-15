@@ -119,6 +119,7 @@ capture noisily {
         eplotframe(_cyrt_f1e, replace)
     tempname rt
     matrix `rt' = r(table)
+    assert !missing(`rt'[1, 1], `or_x')
     assert reldif(`rt'[1, 1], `or_x') < 1e-6
     frame _cyrt_f1 {
         assert strtrim(A[4]) == "Exposure per sd(1.0)"
@@ -130,6 +131,7 @@ capture noisily {
         quietly count if label == "Exposure per sd(1.0)"
         assert r(N) == 1
         quietly summarize estimate if label == "Exposure per sd(1.0)", meanonly
+        assert !missing(r(mean), `or_x')
         assert reldif(r(mean), `or_x') < 1e-6
     }
     _cyrt_csv "`output_dir'/_cyrt_f1.csv"
@@ -254,7 +256,7 @@ capture noisily {
         quietly generate long _r = _n
         quietly summarize _r if strtrim(A) == "corr(x,_cons)", meanonly
         assert r(N) == 1
-        assert r(min) > 5
+        assert !missing(r(min)) & r(min) > 5
     }
     regtab, nore frame(_cyrt_f14b, replace)
     frame _cyrt_f14b {

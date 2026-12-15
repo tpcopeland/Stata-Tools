@@ -439,6 +439,26 @@ else {
     local ++fail_count
 }
 
+**# A labelled missing panel still has no heading or indent.
+local ++test_count
+capture noisily {
+    _pt230_data
+    replace blk = .a in 1
+    replace blk = . in 2
+    label define blk .a "Unavailable", add
+    local csv "`output_dir'/pt230_missing.csv"
+    puttab lab a, panel(blk) csv("`csv'")
+    assert r(n_panels) == 1 & r(n_datarows) == 4
+    _v_line "`csv'" "Age <55,1" 1
+    _v_line "`csv'" "Age 55+,4" 1
+    _v_line "`csv'" "B. MRI," 1
+    _v_line "`csv'" "   Repleted,7" 1
+}
+local rc = _rc
+if `rc' == 0 local ++pass_count
+else local ++fail_count
+display cond(`rc' == 0, "  PASS", "  FAIL") ": labelled missing panel values (rc=`rc')"
+
 capture frame drop pt230_t1
 capture erase "$V230_RES"
 macro drop V230_TOOL V230_RES PT230_FIX

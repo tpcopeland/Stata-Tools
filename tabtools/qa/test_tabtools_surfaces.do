@@ -437,6 +437,21 @@ _ttsf_result `=_rc' "LC-regtab output after fit B and restore A is unchanged"
 local pass_count = `pass_count' + r(pass)
 if !r(pass) local failed "`failed' LC-regtab"
 
+**## LC-tabtools fitcount reproduces the collected fit after restore
+local ++test_count
+capture noisily {
+    sysuse auto, clear
+    collect clear
+    qa_lifecycle, fita(collect: regress price mpg i.foreign) ///
+        fitb(regress price weight if foreign) ///
+        post(tabtools fitcount, events(foreign) terms)
+    tabtools fitcount, events(foreign) terms
+    assert r(events) == 22 & r(N) == 74 & r(n_terms) == 2
+}
+_ttsf_result `=_rc' "LC-tabtools fitcount recovers the original sample and levels"
+local pass_count = `pass_count' + r(pass)
+if !r(pass) local failed "`failed' LC-tabtools"
+
 **## TW-regtab (F06) case twins y/Y are different analyses to regtab and comptab
 local ++test_count
 capture noisily {

@@ -1,4 +1,4 @@
-*! _tabtools_xlsx_apply_styles Version 1.2.2  2026/11/30
+*! _tabtools_xlsx_apply_styles Version 1.2.3  2026/12/14
 *! Apply compact Excel style rules to an open Mata xl() workbook
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

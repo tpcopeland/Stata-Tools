@@ -1,4 +1,4 @@
-*! effecttab Version 1.2.2  2026/11/30
+*! effecttab Version 1.2.3  2026/12/14
 *! Format treatment effects and margins results for Excel export
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -54,7 +54,7 @@ program define effecttab, rclass
 	version 17.0
 	local _orig_varabbrev = c(varabbrev)
 	set varabbrev off
-	tempname _xlsx_book
+	tempname _xlsx_book _mdl _tok
 
 	capture noisily {
 
@@ -63,7 +63,7 @@ program define effecttab, rclass
 	* Auto-load shared helper programs if not already in memory
 	capture _tabtools_helpers_ready
 	if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
 	* (a session can hold an older _tabtools_common.ado's programs: run,
 	* so discard keeps them; this release's Mata must be there too)
 	if _rc {
@@ -71,7 +71,7 @@ program define effecttab, rclass
 		if _rc == 0 {
 			run "`r(fn)'"
 			capture _tabtools_helpers_ready
-			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
 			if _rc {
 				display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 				exit 111
@@ -504,12 +504,6 @@ quietly {
 		local coef_fmt `"`_cfmt'"'
 		local coef_round = 0
 	}
-	* from(): bounds pass through text before they are re-read, at full
-	* precision under cformat() so a format with more decimals than digits()
-	* is not fed pre-rounded numbers.
-	local _from_fmt "%32.`digits'f"
-	if `"`_cfmt'"' != "" local _from_fmt "%21.0g"
-
 	* Resolve formatting
 	_tabtools_resolve_format, font(`"`font'"') fontsize(`fontsize') fsexplicit borderstyle(`borderstyle') headershade(`headershade') zebra(`zebra')
 	_tabtools_resolve_colors, headercolor(`"`headercolor'"') zebracolor(`"`zebracolor'"')
@@ -913,33 +907,9 @@ quietly {
 		* The collect path's and regtab's header text
 		qui replace c2 = "`_ci_level'% CI" in 2
 		qui replace c3 = "p-value" in 2
-		* Data rows
-		local _rnames : rownames `from'
-			forvalues _fr = 1/`_nrows' {
-				local _obs = `_fr' + 2
-			* Read the row's own stripe: a row name may contain spaces, which
-			* word-splitting the rownames list would spread across rows.
-			mata: st_local("_rn", st_matrixrowstripe(st_local("from"))[`_fr', 2])
-			local _rn = subinstr("`_rn'", "_", " ", .)
-			qui replace A = `"`_rn'"' in `_obs'
-				local _est = `from'[`_fr', 1]
-				local _cilo = `from'[`_fr', 2]
-				local _cihi = `from'[`_fr', 3]
-				local _pv = `from'[`_fr', 4]
-				if !missing(`_est') qui replace c1 = strtrim(ustrregexra(string(`_est', "`_from_fmt'"), "-(?=[0.,]+\z)", "")) in `_obs'
-			if !missing(`_cilo') & !missing(`_cihi') {
-				local _cilo_s : display `_from_fmt' `_cilo'
-				local _cihi_s : display `_from_fmt' `_cihi'
-				local _cilo_s = strtrim("`_cilo_s'")
-				local _cihi_s = strtrim("`_cihi_s'")
-				local _cilo_s = ustrregexra("`_cilo_s'", "-(?=[0.,]+\z)", "")
-				local _cihi_s = ustrregexra("`_cihi_s'", "-(?=[0.,]+\z)", "")
-				qui replace c2 = "(`_cilo_s'`_ci_tok'`_cihi_s')" in `_obs'
-			}
-			if !missing(`_pv') {
-				qui replace c3 = ustrregexra(string(`_pv', "%21.0g"), "-(?=[0.,]+\z)", "") in `_obs'
-			}
-		}
+		* Read each stripe as data. Quotes and macro characters are literal.
+		mata: st_sstore((3::st_nobs()), "A", ///
+			subinstr(st_matrixrowstripe(st_local("from"))[., 2], "_", " "))
 		local n 3
 		local last 1
 	}
@@ -1178,13 +1148,9 @@ quietly {
 			gen double _eplot_ll1 = .
 			gen double _eplot_ul1 = .
 			gen double _eplot_p1 = .
-			forvalues _fr = 1/`_nrows' {
-				local _obs = `_fr' + 2
-				replace _eplot_est1 = `from'[`_fr', 1] in `_obs'
-				replace _eplot_ll1 = `from'[`_fr', 2] in `_obs'
-				replace _eplot_ul1 = `from'[`_fr', 3] in `_obs'
-				replace _eplot_p1 = `from'[`_fr', 4] in `_obs'
-			}
+            * Keep the original doubles until the final formatting step.
+            mata: st_store((3::st_nobs()), ("_eplot_est1", "_eplot_ll1", "_eplot_ul1", "_eplot_p1"), ///
+                st_matrix(st_local("from"))[., 1..4])
 		}
 
 	* Apply model labels if provided
@@ -1198,21 +1164,19 @@ quietly {
 		}
 		* tokeninit(): backslash is the only separator; blanks and quotes
 		* bind nothing. Empty names (\ \) are skipped, as before.
-		mata: _effecttab_tok = tokeninit("", char(92), "")
-		mata: tokenset(_effecttab_tok, st_local("models"))
-		mata: _effecttab_mdl = strtrim(tokengetall(_effecttab_tok))
-		mata: _effecttab_mdl = select(_effecttab_mdl, (_effecttab_mdl :!= char(92)) :& (_effecttab_mdl :!= ""))
-		mata: st_local("_mdl_n", strofreal(cols(_effecttab_mdl)))
+		mata: `_tok' = tokeninit("", char(92), "")
+		mata: tokenset(`_tok', st_local("models"))
+		mata: `_mdl' = strtrim(tokengetall(`_tok'))
+		mata: `_mdl' = select(`_mdl', (`_mdl' :!= char(92)) :& (`_mdl' :!= ""))
+		mata: st_local("_mdl_n", strofreal(cols(`_mdl')))
 		if `_mdl_n' > `_mdl_ncol' {
-			capture mata: mata drop _effecttab_mdl _effecttab_tok
 			noisily display as error ///
 				"models() names `_mdl_n' models but the table holds `_mdl_ncol'"
 			exit 198
 		}
 		forvalues _mi = 1/`_mdl_n' {
-			mata: st_sstore(1, "c`=(`_mi' - 1) * 3 + 1'", _effecttab_mdl[`_mi'])
+			mata: st_sstore(1, "c`=(`_mi' - 1) * 3 + 1'", `_mdl'[`_mi'])
 		}
-		capture mata: mata drop _effecttab_mdl _effecttab_tok
 		* Fewer names than models: the models after the last name take the
 		* "Model #" header (regtab's rule) rather than an empty one.
 		forvalues _mi = `=`_mdl_n' + 1'/`_mdl_ncol' {
@@ -1320,6 +1284,7 @@ quietly {
 					if `_pnum' < . local _row_has_data = 1
 				}
 		}
+        if `_from_matrix' local _row_has_data = !missing(_eplot_est1[`_obs']) | !missing(_eplot_p1[`_obs'])
 		if `_row_has_data' {
 			local _mat_nrows = `_mat_nrows' + 1
 			local _keep_obs `"`_keep_obs' `_obs'"'
@@ -1428,7 +1393,8 @@ quietly {
 
 	* Format numeric columns
 		forvalues i = 1(3)`last' {
-			destring c`i', gen(c`i'z) force
+			if `_from_matrix' gen double c`i'z = _eplot_est1
+			else destring c`i', gen(c`i'z) force
 			* C6 (codex audit 2026-09-26): the plotted estimate is taken before
 			* the display rounding below; it was the digits()-rounded value, so
 			* eplotframe() estimates changed with a formatting option while ll,
@@ -1500,9 +1466,8 @@ quietly {
 	capture drop _omit_type*
 
 	* Normalize and reformat CI cells without changing numeric return values.
-	* Every interval arrives with the private delimiter between its bounds
-	* (the renderer's and the from() matrix's alike); it is split there, on
-	* numbers only, and joined with sep(), which enters the table only as
+	* Collected intervals arrive with a private delimiter between bounds.
+	* Matrix inputs retain both numeric bounds. Both routes use sep() as
 	* the value of a variable stored from Mata (help tabtools##sep).
 	local _ci_sep_len = strlen("`_ci_tok'")
 	tempvar _ci_sepv
@@ -1529,8 +1494,14 @@ quietly {
 			gen str122 `_ci_hi_s' = strtrim(substr(`_ci_body', `_ci_pos' + `_ci_sep_len', .)) if `_ci_pos' > 0
 			replace `_ci_lo_s' = subinstr(`_ci_lo_s', ",", "", .)
 			replace `_ci_hi_s' = subinstr(`_ci_hi_s', ",", "", .)
-				destring `_ci_lo_s', gen(`_ci_lo') force
-				destring `_ci_hi_s', gen(`_ci_hi') force
+                if `_from_matrix' {
+                    gen double `_ci_lo' = _eplot_ll1
+                    gen double `_ci_hi' = _eplot_ul1
+                }
+                else {
+                    destring `_ci_lo_s', gen(`_ci_lo') force
+                    destring `_ci_hi_s', gen(`_ci_hi') force
+                }
 				local _model_ix = (`i' + 1) / 3
 				capture confirm variable _eplot_ll`_model_ix'
 				if _rc gen double _eplot_ll`_model_ix' = .
@@ -1563,7 +1534,8 @@ quietly {
 		* Store original string value to detect genuinely missing p-values
 		gen str20 c`i'_orig = c`i'
 			* Convert to numeric - force will set non-numeric to missing
-			destring c`i', gen(c`i'z) force
+			if `_from_matrix' gen double c`i'z = _eplot_p1
+			else destring c`i', gen(c`i'z) force
 			local _model_ix = `i' / 3
 			capture confirm variable _eplot_p`_model_ix'
 			if _rc gen double _eplot_p`_model_ix' = .
@@ -1796,7 +1768,6 @@ quietly {
 		return local effect_label `"`macval(effect)'"'
 		return local type "`type'"
 		return local methods "`_methods'"
-		if `"`_eplotframe_name'"' != "" return local eplotframe "`_eplotframe_name'"
 
 		if `_has_xlsx' {
 			capture noisily _tabtools_xlsx_write using "`xlsx'", sheet(`"`macval(sheet)'"') book(`_xlsx_book')
@@ -2010,7 +1981,6 @@ quietly {
 			if `"`_eplotframe_name'"' != "" {
 				frame `frame': char _dta[tabtools_eplotframe] "`_eplotframe_target'"
 			}
-			return local frame "`frame'"
 		}
 		if `"$TABTOOLS_QA_EFFECT_STAGE_FAIL"' == "1" {
 			restore
@@ -2266,12 +2236,18 @@ quietly {
 
 		} // end capture noisily
 		local _rc = _rc
+		capture mata: mata drop `_mdl'
+		capture mata: mata drop `_tok'
 		if `_rc' {
 			if `"`_displayframe_build'"' != "" capture frame drop `_displayframe_build'
 			if `"`_eplotframe_build'"' != "" capture frame drop `_eplotframe_build'
 		}
 	set varabbrev `_orig_varabbrev'
 	if `_rc' exit `_rc'
+    * Optional Mata objects may never have been created. As in desctab,
+    * clear the last cleanup capture's status only after propagating errors.
+    capture version 17.0
+    local _success_rc = _rc
 end
 *
 
@@ -2279,6 +2255,7 @@ end
 * the longest leading part of <text> that is at most <maxbytes> bytes and ends
 * on a character boundary (substr() counts bytes and can split a multibyte
 * UTF-8 character). <text> carries no blanks or macro characters here.
+capture program drop _effecttab_ucut
 program define _effecttab_ucut, nclass
 	version 17.0
 	local _orig_varabbrev = c(varabbrev)

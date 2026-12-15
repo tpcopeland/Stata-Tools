@@ -1,4 +1,4 @@
-*! comptab Version 1.2.2  2026/11/30
+*! comptab Version 1.2.3  2026/12/14
 *! Compose vertical model tables or rate-interlocked Table 2 layouts
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -95,13 +95,13 @@ program define comptab, rclass
         * below before _comptab_rates or _comptab_vertical runs its own loader)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -371,7 +371,7 @@ program define _comptab_rates, rclass
         * Auto-load shared helper programs
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         * (a session can hold an older _tabtools_common.ado's programs: run,
         * so discard keeps them; this release's Mata must be there too)
         if _rc {
@@ -379,7 +379,7 @@ program define _comptab_rates, rclass
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -1778,10 +1778,6 @@ program define _comptab_rates, rclass
 	                                    if source_row[`_ep_i'] == `_src_row_ep' & model[`_ep_i'] == `_source_model_ep' {
 	                                        local ++_found_ep
 	                                    mata: st_local("_ep_label", st_sdata(`_ep_i', "label"))
-	                                    local _ep_est = estimate[`_ep_i']
-                                    local _ep_ll = ll[`_ep_i']
-                                    local _ep_ul = ul[`_ep_i']
-                                    local _ep_p = pvalue[`_ep_i']
 	                                    local _ep_model = `_o'
 	                                    local _ep_model_label : copy local _rate_display_label_`_o'
                                     local _ep_rowtype = rowtype[`_ep_i']
@@ -1790,8 +1786,8 @@ program define _comptab_rates, rclass
                                         local _ep_post_label : copy local _pending_fold_label
                                         local _pending_fold_label ""
                                     }
-	                                    frame post `_eplot_build_name' ("") (`_ep_est') (`_ep_ll') (`_ep_ul') ///
-	                                        (`_ep_p') (`_ep_model') ("") (`"`_ep_rowtype'"') ///
+	                                    frame post `_eplot_build_name' ("") (estimate[`_ep_i']) (ll[`_ep_i']) (ul[`_ep_i']) ///
+	                                        (pvalue[`_ep_i']) (`_ep_model') ("") (`"`_ep_rowtype'"') ///
 	                                        ("") (`_src_row_ep') (`"`_mfsource_ep'"')
 	                                    frame `_eplot_build_name' {
 	                                        mata: st_sstore(st_nobs(), "label", st_local("_ep_post_label"))
@@ -2233,7 +2229,6 @@ program define _comptab_rates, rclass
 	        }
 	        if `"$TABTOOLS_QA_HRC_STAGE_FAIL"' == "1" error 459
 
-        if `"`_eplotframe_name'"' != "" & !`_eplotframe_temporary' return local eplotframe "`_eplotframe_name'"
         if "`csv'" != "" return local csv "`csv'"
         if `"`_ret_markdown'"' != "" {
             return local markdown `"`_ret_markdown'"'
@@ -2572,7 +2567,7 @@ program define _comptab_vertical, rclass
     * Auto-load shared helper programs if not already in memory
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
     * (a session can hold an older _tabtools_common.ado's programs: run,
     * so discard keeps them; this release's Mata must be there too)
     if _rc {
@@ -2580,7 +2575,7 @@ program define _comptab_vertical, rclass
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
             if _rc {
                 noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -3520,16 +3515,12 @@ program define _comptab_vertical, rclass
                         forvalues _ep_i = 1/`_ep_N' {
                             if `_source_row_key'[`_ep_i'] == `r' & model[`_ep_i'] == `_source_m' {
                                 mata: st_local("_ep_label", st_sdata(`_ep_i', "label"))
-                                local _ep_est = estimate[`_ep_i']
-                                local _ep_ll = ll[`_ep_i']
-                                local _ep_ul = ul[`_ep_i']
-                                local _ep_p = pvalue[`_ep_i']
                                 mata: st_local("_ep_model_label", st_sdata(`_ep_i', "model_label"))
                                 mata: st_local("_ep_rowtype", st_sdata(`_ep_i', "rowtype"))
                                 local _post_label : copy local _ep_label
                                 if `_fold' local _post_label : copy local _sec_label
-                                frame post `_eplotframe_name' ("") (`_ep_est') (`_ep_ll') (`_ep_ul') ///
-                                    (`_ep_p') (`_target_m') ("") ("") ///
+                                frame post `_eplotframe_name' ("") (estimate[`_ep_i']) (ll[`_ep_i']) (ul[`_ep_i']) ///
+                                    (pvalue[`_ep_i']) (`_target_m') ("") ("") ///
                                     ("") (`r') ("") (`_composite_row')
                                 frame `_eplotframe_name' {
                                     mata: st_sstore(st_nobs(), "label", st_local("_post_label"))
@@ -4022,7 +4013,6 @@ program define _comptab_vertical, rclass
             }
             frame `frame': _comptab_flatten, labelvar(A) cols(`_flat_cols') blockstarts(`_flat_starts')
         }
-	        return local frame "`frame'"
 	    }
 	    if `"$TABTOOLS_QA_COMP_STAGE_FAIL"' == "1" {
 	        restore
@@ -4043,7 +4033,6 @@ program define _comptab_vertical, rclass
     * EXCEL EXPORT
     * =====================================================================
     local _xlsx_ok 0
-    if `"`_eplotframe_name'"' != "" & !`_eplotframe_temporary' return local eplotframe "`_eplotframe_name'"
 
     if `_has_xlsx' {
         capture noisily _tabtools_xlsx_write using "`xlsx'", sheet(`"`macval(sheet)'"') book(`_xlsx_book')

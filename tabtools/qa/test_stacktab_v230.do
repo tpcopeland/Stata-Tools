@@ -213,6 +213,61 @@ else {
     local ++fail_count
 }
 
+**# The current frame can come after another source without being overwritten.
+local ++test_count
+capture noisily {
+    clear
+    set obs 1
+    generate str20 lab = "Caller"
+    generate double v = 927
+    generate byte yn = 1
+    local csv "`output_dir'/st230_current.csv"
+    stacktab, frames(st230_n1 \ default) sheet("Ordered") csv("`csv'")
+    assert r(n_datarows) == 3 & r(n_frames) == 2
+    assert _N == 1 & lab == "Caller" & v == 927
+    _v_line "`csv'" "Caller,927,1" 1
+    _v_line "`csv'" "r1,1.50,No" 1
+}
+local rc = _rc
+if `rc' == 0 local ++pass_count
+else local ++fail_count
+display cond(`rc' == 0, "  PASS", "  FAIL") ": current frame later in frames() (rc=`rc')"
+
+**# A label is data even when it resembles a different source option.
+foreach text in "Use blocks(A)" "Cost \$HOME" {
+    local ++test_count
+    capture noisily {
+        local csv "`output_dir'/st230_label.csv"
+        stacktab, frames(st230_n2 "`macval(text)'") sheet("Labels") csv("`csv'")
+        assert r(n_frames) == 1 & r(n_panels) == 1
+        preserve
+        import delimited using "`csv'", clear varnames(nonames) stringcols(_all)
+        assert v1[2] == "`macval(text)'"
+        restore
+    }
+    local rc = _rc
+    capture restore
+    if `rc' == 0 local ++pass_count
+    else local ++fail_count
+    display cond(`rc' == 0, "  PASS", "  FAIL") ": literal stack label `macval(text)' (rc=`rc')"
+}
+
+**# Malformed option lists must restore varabbrev even before dispatch.
+local ++test_count
+capture noisily {
+    set varabbrev on
+    foreach invalid in "using foo, frames(A" "using (foo, blocks(A)" "using foo, title((" {
+        capture noisily stacktab `invalid'
+        local rejected = _rc
+        assert `rejected' != 0 & c(varabbrev) == "on"
+    }
+}
+local rc = _rc
+set varabbrev off
+if `rc' == 0 local ++pass_count
+else local ++fail_count
+display cond(`rc' == 0, "  PASS", "  FAIL") ": malformed options restore varabbrev (rc=`rc')"
+
 foreach f in st230_a st230_b st230_n1 st230_n2 st230_r st230_wide {
     capture frame drop `f'
 }

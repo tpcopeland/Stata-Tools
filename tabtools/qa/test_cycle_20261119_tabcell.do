@@ -225,7 +225,9 @@ capture noisily {
     local bx = _b[x]
     local sx = _se[x]
     tabcell est, b(_b[x]) se(_se[x])
+    assert !missing(r(estimate), `bx')
     assert reldif(r(estimate), `bx') < 1e-12
+    assert !missing(r(lb), `bx' - invnormal(0.975) * `sx')
     assert reldif(r(lb), `bx' - invnormal(0.975) * `sx') < 1e-12
     tabcell est, b(round(_b[x], 1)) ll(1e-1) ul(c(level))
     assert `"`r(cell)'"' == "3.00 (0.10, 95.00)"
@@ -311,6 +313,7 @@ capture noisily {
     assert `"`r(cell)'"' == "1.00 (0.02, 1.98)"
     tabcell est, b(1) se(0.5) level(90)
     assert r(level) == 90
+    assert !missing(r(lb), 1 - invnormal(0.95) * 0.5)
     assert reldif(r(lb), 1 - invnormal(0.95) * 0.5) < 1e-12
     * sep("") is the default ", " by the package contract (help tabtools##sep)
     tabcell est, b(1) ll(0) ul(2) sep("")

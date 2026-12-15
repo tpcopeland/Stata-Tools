@@ -78,6 +78,7 @@ capture noisily {
     assert "`r(ci_method)'" == "cluster"
     assert "`e(cmd)'" == "regress"
     assert "`e(depvar)'" == "pt"
+    assert !missing(_b[g], `b0')
     assert reldif(_b[g], `b0') < 1e-12
     quietly count if e(sample)
     assert r(N) == `ns0'
@@ -222,6 +223,7 @@ capture noisily {
     assert _rc == 198
     capture confirm file "`csv'"
     assert _rc == 601
+    assert !missing(r(mean), `m0')
     assert reldif(r(mean), `m0') < 1e-12
     * occupied frame without replace
     frame create _cyc_f4occ
@@ -266,12 +268,14 @@ capture noisily {
     local m0 = r(mean)
     capture noisily ratetab g, events(ev) exposure(pt) ptunit(years) saving(/proc/cyc_sv.dta, replace) frame(_cyc_f5, replace)
     assert _rc == 603
+    assert !missing(r(mean), `m0')
     assert reldif(r(mean), `m0') < 1e-12
     assert "`r(frame)'" == ""
     capture confirm frame _cyc_f5
     assert _rc == 111
     capture noisily ratetab g, events(ev) exposure(pt) ptunit(years) saving("`output_dir'/no_such_dir_cyc/sv", replace) frame(_cyc_f5, replace)
     assert _rc == 603
+    assert !missing(r(mean), `m0')
     assert reldif(r(mean), `m0') < 1e-12
     capture confirm frame _cyc_f5
     assert _rc == 111
@@ -300,6 +304,7 @@ capture noisily {
     local rc_ro = _rc
     shell chmod u+w "`ro'"
     assert `rc_ro' != 0
+    assert !missing(r(mean), `m0')
     assert reldif(r(mean), `m0') < 1e-12
     capture confirm frame _cyc_f5
     assert _rc == 111

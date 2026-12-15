@@ -372,7 +372,10 @@ capture noisily {
     __tt_make_rate_file, saving("`rate_upper'") scale(1)
     clear
     stratetab, using("`rate_upper'") outcomes(1) xlsx("`upper_book'")
-    confirm file "`upper_book'"
+    import excel using "`upper_book'", sheet("Results") clear allstring
+    assert _N == 6
+    assert strtrim(B[5]) == "Low" & C[5] == "10"
+    assert strtrim(B[6]) == "High" & C[6] == "20"
 }
 local a9_rc = _rc
 capture erase "`rate_upper'.dta"

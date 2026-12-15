@@ -429,6 +429,82 @@ else {
     local ++fail
 }
 
+**## desctab and table1_tc distinguish a labeled integer from its double neighbor
+local ++total
+capture noisily {
+    clear
+    set obs 10
+    generate double cat = 1 + (_n > 4) * 2^-52
+    generate byte g = mod(_n, 2)
+    label define _dt_one 1 "One"
+    label values cat _dt_one
+    foreach cmd in desctab table1_tc {
+        `cmd', vars(cat cat) by(g) frame(_dt_close, replace)
+        frame _dt_close {
+            assert strtrim(factor[4]) == "One"
+            assert real(strtrim(factor[5])) == 1 + 2^-52
+            assert substr(g_0[4], 1, 1) == "2" & substr(g_0[5], 1, 1) == "3"
+        }
+    }
+}
+if _rc == 0 {
+    display as result "  PASS: desctab and table1_tc distinguish a labeled integer from its double neighbor"
+    local ++pass
+}
+else {
+    display as error "  FAIL: desctab and table1_tc distinguish a labeled integer from its double neighbor (rc=`=_rc')"
+    local ++fail
+}
+capture frame drop _dt_close
+
+**## Large integer groups keep both columns and denominators
+local ++total
+local original_dp = c(dp)
+capture noisily {
+    clear
+    set obs 10
+    generate double x = _n
+    generate double g = 1e20 + 16384 * (_n > 4)
+    set dp comma
+    desctab x, by(g) frame(_dt_big, replace)
+    frame _dt_big {
+        assert g_100000000000000000000[2] == "N=4"
+        assert g_100000000000000016384[2] == "N=6"
+    }
+}
+if _rc == 0 {
+    display as result "  PASS: desctab retains neighboring large integer groups"
+    local ++pass
+}
+else {
+    display as error "  FAIL: desctab retains neighboring large integer groups (rc=`=_rc')"
+    local ++fail
+}
+set dp `original_dp'
+capture frame drop _dt_big
+
+**## desctab rejects fractional by codes that print as integers
+local ++total
+capture noisily {
+    clear
+    set obs 10
+    generate double y = _n
+    generate double group = cond(_n < 5, 0, 1 + 2^-52)
+    capture noisily desctab y, by(group)
+    local rc = _rc
+    assert `rc' == 498
+    assert group == 1 + 2^-52 if _n >= 5
+}
+if _rc == 0 {
+    display as result "  PASS: desctab rejects fractional by codes that print as integers"
+    local ++pass
+}
+else {
+    display as error "  FAIL: desctab rejects fractional by codes that print as integers (rc=`=_rc')"
+    local ++fail
+}
+
+
 capture erase "`xlsx'"
 capture erase "`csv'"
 capture erase "`md'"

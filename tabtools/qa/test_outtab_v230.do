@@ -359,6 +359,57 @@ else {
     local ++fail_count
 }
 
+**# O8: literal diagnostic text through every model status
+_ot_births
+generate byte perf = narc | cs
+foreach mode in mintext failtext droptext nonconvtext {
+    capture noisily {
+        local y cs
+        local expected "Cost \$HOME"
+        if "`mode'" == "mintext" local opts "minevents(3001)"
+        if "`mode'" == "failtext" {
+            local opts "estimator(poisson, irr bogusopt)"
+            local expected "Cost \$HOME 198"
+        }
+        if "`mode'" == "droptext" {
+            local y perf
+            local opts "estimator(logit, or)"
+        }
+        if "`mode'" == "nonconvtext" local opts "estimator(logit, or iterate(1))"
+        local suffix = cond("`mode'" == "failtext", " #", "")
+        outtab `y', exposure(narc) `opts' `mode'("Cost \$HOME`suffix'") frame(_oto8, replace)
+        frame _oto8: assert c3[1] == "`macval(expected)'"
+    }
+    local rc = _rc
+    if `rc' == 0 local ++pass_count
+    else local ++fail_count
+    display cond(`rc' == 0, "  PASS", "  FAIL") ": O8 literal `mode' (rc=`rc')"
+}
+capture noisily {
+    label variable cs "\$HOME"
+    label variable prim "\$HOME"
+    outtab cs, exposure(narc) panels(prim) frame(_oto8, replace)
+    frame _oto8: assert rowlabel[1] == "\$HOME" & rowlabel[2] == "   \$HOME"
+}
+local rc = _rc
+if `rc' == 0 local ++pass_count
+else local ++fail_count
+display cond(`rc' == 0, "  PASS", "  FAIL") ": O9 literal panel and outcome labels (rc=`rc')"
+capture noisily {
+    local csv "`output_dir'/ot_o10.csv"
+    outtab cs, exposure(narc) title("Cost \$HOME") footnote("Note \$HOME") csv("`csv'")
+    preserve
+    import delimited using "`csv'", clear varnames(nonames) stringcols(_all)
+    assert v1[1] == "Cost \$HOME" & v1[_N] == "Note \$HOME"
+    restore
+}
+local rc = _rc
+capture restore
+if `rc' == 0 local ++pass_count
+else local ++fail_count
+display cond(`rc' == 0, "  PASS", "  FAIL") ": O10 literal title and footnote in CSV (rc=`rc')"
+capture frame drop _oto8
+
 local _tc = `pass_count' + `fail_count'
 display "RESULT: test_outtab_v230 tests=`_tc' pass=`pass_count' fail=`fail_count'"
 log close _ot230

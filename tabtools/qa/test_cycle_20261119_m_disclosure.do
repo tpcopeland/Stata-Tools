@@ -205,6 +205,7 @@ else {
 
 **## primary mode is unaffected (no complementary check by request)
 local ++test_count
+* stata-dev-ignore: rc-only-test — _md_is reads the CSV and requires exactly one row with the full expected text
 capture noisily {
     _md_rt "3" "1 1 1"
     capture erase "`w'/_md_f1d.csv"
@@ -352,6 +353,7 @@ else {
 
 **## controls: the declared identity alone, and equal denominators, print
 local ++test_count
+* stata-dev-ignore: rc-only-test — _md_is reads the CSV and requires exactly one row with the full expected text
 capture noisily {
     local ge = uchar(8805)
     clear

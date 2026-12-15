@@ -221,7 +221,7 @@ capture noisily {
     _f_data
     table1_tc, by(grp) vars(rare bin \ cat3 cat \ bine bine) clear
     _f_cell rare, col(grp_0)
-    _f_is `"`r(s)'"' "1 (0.1)"
+    assert `"`r(s)'"' == "1 (0.1)"
     _f_cell bine, col(grp_1)
     _f_is `"`r(s)'"' "1 (0.1)"
     _f_cell 1, col(grp_0)
@@ -259,7 +259,7 @@ capture noisily {
     gen byte y = inlist(_n, 1, 2501)
     table1_tc, by(grp) vars(y bin) percformat(%5.1f) clear
     _f_cell y, col(grp_0)
-    _f_is `"`r(s)'"' "1 (0.04)"
+    assert `"`r(s)'"' == "1 (0.04)"
     _f_cell y, col(grp_1)
     _f_is `"`r(s)'"' "1 (<0.01)"
     * a per-variable format follows the same rule
@@ -296,7 +296,7 @@ capture noisily {
     replace cat3 = . in 2
     table1_tc, by(grp) vars(cat3 cat) missing clear
     _f_cell Missing, col(grp_0)
-    _f_is `"`r(s)'"' "1 (0.1)"
+    assert `"`r(s)'"' == "1 (0.1)"
     * missingsummary rows (desctab.ado), plain and the wtcompare crude and
     * weighted columns
     clear
@@ -378,7 +378,7 @@ capture noisily {
     _f_data
     crosstab cat3 grp, frame(_fct)
     _f_fcell _fct 1 c2
-    _f_is `"`r(s)'"' "1 (0.1%)"
+    assert `"`r(s)'"' == "1 (0.1%)"
     _f_fcell _fct 1 c3
     _f_is `"`r(s)'"' "0 (0.0%)"
     _f_fcell _fct 2 c2
@@ -416,7 +416,7 @@ else {
 local ++test_count
 capture noisily {
     tabcell np, n(1) d(1000)
-    _f_is `"`r(cell)'"' "1 (0.1)"
+    assert `"`r(cell)'"' == "1 (0.1)"
     tabcell np, n(1) d(10000) pformat(%4.0f)
     _f_is `"`r(cell)'"' "1 (0.01)"
     tabcell np, n(1) d(10) nocount
@@ -465,7 +465,7 @@ capture noisily {
     quietly stset t, failure(d)
     survtab, times(10) frame(_fsv)
     _f_fcell _fsv "10 years" c2
-    _f_is `"`r(s)'"' "0.03%"
+    assert `"`r(s)'"' == "0.03%"
     frame drop _fsv
     * reverse: 1 of 3,000 fails by t = 1: F(1) = 0.033%
     clear

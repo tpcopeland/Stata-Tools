@@ -74,6 +74,10 @@ def make_child(case, directory):
         "missing": [],
         "empty": ["RESULT: test_child tests=0 pass=0 fail=0"],
         "duplicate": ["RESULT: test_child tests=1 pass=1 fail=0"] * 2,
+        "mixed": [
+            "RESULT: test_child tests=1 pass=1 fail=0",
+            "RESULT: different_child tests=1 pass=0 fail=1",
+        ],
         "wrongname": ["RESULT: different_child tests=1 pass=1 fail=0"],
         "skipfull": ["RESULT: test_child tests=2 pass=1 fail=0 skip=1"],
         "skipquick": ["RESULT: test_child tests=2 pass=1 fail=0 skip=1"],

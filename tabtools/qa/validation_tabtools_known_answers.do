@@ -59,8 +59,11 @@ capture noisily {
     collect: regress y x
     regtab, stats(aic bic ll n) frame(_tka1, replace)
     assert !missing(r(ll_1), r(aic_1), r(bic_1))
+    assert !missing(r(ll_1), `ll_hand')
     assert reldif(r(ll_1), `ll_hand') < 1e-10
+    assert !missing(r(aic_1), `aic_hand')
     assert reldif(r(aic_1), `aic_hand') < 1e-10
+    assert !missing(r(bic_1), `bic_hand')
     assert reldif(r(bic_1), `bic_hand') < 1e-10
     assert r(n_1) == 5
     capture frame drop _tka1
@@ -150,12 +153,16 @@ capture noisily {
         quietly count if label == "Dose"
         assert r(N) == 1
         quietly summarize estimate if label == "Dose", meanonly
+        assert !missing(r(mean), 0.8)
         assert reldif(r(mean), 0.8) < 1e-10
         quietly summarize ll if label == "Dose", meanonly
+        assert !missing(r(mean), `ll_hand')
         assert reldif(r(mean), `ll_hand') < 1e-10
         quietly summarize ul if label == "Dose", meanonly
+        assert !missing(r(mean), `ul_hand')
         assert reldif(r(mean), `ul_hand') < 1e-10
         quietly summarize pvalue if label == "Dose", meanonly
+        assert !missing(r(mean), `p_hand')
         assert reldif(r(mean), `p_hand') < 1e-10
     }
     capture frame drop _tka4
@@ -194,7 +201,9 @@ capture noisily {
     local p_got = el(`T', rownumb(`T', "x"), colnumb(`T', "p_value"))
     local smd_got = el(`T', rownumb(`T', "x"), colnumb(`T', "smd"))
     assert !missing(`p_got', `smd_got')
+    assert !missing(`p_got', `p_hand')
     assert reldif(`p_got', `p_hand') < 1e-10
+    assert !missing(`smd_got', `smd_hand')
     assert reldif(`smd_got', `smd_hand') < 1e-10
     capture frame drop _tka5
 }
@@ -231,11 +240,17 @@ capture noisily {
     matrix `S' = r(table)
     assert rowsof(`S') == 3
     assert colsof(`S') == 2
+    assert !missing(`S'[1,1], 0.8)
     assert reldif(`S'[1,1], 0.8) < 1e-12
+    assert !missing(`S'[2,1], 0.8*2/3)
     assert reldif(`S'[2,1], 0.8*2/3) < 1e-12
+    assert !missing(`S'[3,1], 0.8*2/3*1/2)
     assert reldif(`S'[3,1], 0.8*2/3*1/2) < 1e-12
+    assert !missing(`S'[1,2], 1)
     assert reldif(`S'[1,2], 1) < 1e-12
+    assert !missing(`S'[2,2], 2/3)
     assert reldif(`S'[2,2], 2/3) < 1e-12
+    assert !missing(`S'[3,2], 1/3)
     assert reldif(`S'[3,2], 1/3) < 1e-12
 }
 if _rc == 0 {

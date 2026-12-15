@@ -1,4 +1,4 @@
-*! outtab Version 1.2.2  2026/11/30
+*! outtab Version 1.2.3  2026/12/14
 *! Binary outcomes by a binary exposure: events/N (%) per group and one ratio per model
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -36,13 +36,13 @@ program define outtab, rclass
         * Auto-load shared helper programs (_tabtools_smallcells_opt)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.2")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -181,7 +181,9 @@ program define outtab, rclass
             local _has_`_t' = (`"`macval(`_t')'"' != "")
             if `_has_`_t'' {
                 gettoken _a _b : `_t', qed(_q)
-                if `_q' & strtrim(`"`macval(_b)'"') == "" local `_t' `"`macval(_a)'"'
+                if `_q' & strtrim(`"`macval(_b)'"') == "" {
+                    local `_t' : copy local _a
+                }
             }
         }
         if !`_has_mintext' local mintext "–"
@@ -351,7 +353,7 @@ program define outtab, rclass
             if "`panels'" != "" {
                 local _pv : word `_pi' of `panels'
                 local _plab : variable label `_pv'
-                if `"`_plab'"' == "" local _plab "`_pv'"
+                if `"`macval(_plab)'"' == "" local _plab "`_pv'"
                 local ++_row
                 frame `_stage': quietly set obs `_row'
                 frame `_stage': mata: st_sstore(`_row', "rowlabel", st_local("_plab"))
@@ -372,7 +374,7 @@ program define outtab, rclass
                 local e0 = r(N)
                 matrix `_res'[`_ri', 1] = (`n1', `e1', `n0', `e0')
                 local _ylab : variable label `_y'
-                if `"`_ylab'"' == "" local _ylab "`_y'"
+                if `"`macval(_ylab)'"' == "" local _ylab "`_y'"
                 * macval(): a plain `_ylab' re-expands "$name" in the label
                 if "`panels'" != "" {
                     local _ylab `"   `macval(_ylab)'"'
@@ -396,7 +398,7 @@ program define outtab, rclass
                     local _fe0 1
                     local _has_rt 1
                     if `e1' < `minevents' {
-                        local _cellk `"`mintext'"'
+                        local _cellk : copy local mintext
                         local _frc = -1
                     }
                     else {
@@ -425,10 +427,10 @@ program define outtab, rclass
                         * prediction and the like): its ratio describes a
                         * sample other than the one the model was given
                         if (`_frc' == 0) & e(N) < `_ncc' local _frc = -2
-                        if `_frc' == 430 local _cellk `"`nonconvtext'"'
-                        else if `_frc' == -2 local _cellk `"`droptext'"'
+                        if `_frc' == 430 local _cellk : copy local nonconvtext
+                        else if `_frc' == -2 local _cellk : copy local droptext
                         else if `_frc' {
-                            local _cellk = subinstr(`"`failtext'"', "#", "`_frc'", .)
+                            local _cellk = subinstr(`"`macval(failtext)'"', "#", "`_frc'", .)
                         }
                         else {
                             * r(table) is copied before any r-class call below
@@ -565,9 +567,6 @@ program define outtab, rclass
 
         **# Sinks through puttab
         local _put_opts ""
-        if `"`macval(title)'"' != "" local _put_opts `"`macval(_put_opts)' title(`"`macval(title)'"')"'
-        if `"`macval(footnote)'"' != "" local _put_opts `"`macval(_put_opts)' footnote(`"`macval(footnote)'"')"'
-        if `"`sheet'"' != "" local _put_opts `"`macval(_put_opts)' sheet(`"`sheet'"')"'
         if `"`csv'"' != "" local _put_opts `"`macval(_put_opts)' csv(`"`csv'"')"'
         if `"`markdown'"' != "" local _put_opts `"`macval(_put_opts)' markdown(`"`markdown'"')"'
         * mdappend without markdown() has never been an error: with a session
@@ -602,6 +601,13 @@ program define outtab, rclass
             * is refused there ("texappend requires latex()")
             local _using ""
             if `"`xlsx'"' != "" local _using `"using `"`xlsx'"'"'
+            * Add literal text after all single-line if statements, whose
+            * second expansion would consume macro references already stored.
+            foreach _opt in title footnote sheet {
+                if `"`macval(`_opt')'"' != "" {
+                    local _put_opts `"`macval(_put_opts)' `_opt'(`"`macval(`_opt')'"')"'
+                }
+            }
             * texopts() last, and in block form: the one-line "if ... local"
             * form expands its command a second time, which would turn a
             * user's \$name into the global's value.

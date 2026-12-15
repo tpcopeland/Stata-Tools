@@ -87,9 +87,13 @@ capture noisily {
     local cu : list posof "ub" in cn
     forvalues g = 1/3 {
         assert E[`g', `ce'] == `D`g''
+        assert !missing(E[`g', `cp'], `Y`g'')
         assert reldif(E[`g', `cp'], `Y`g'') < 1e-12
+        assert !missing(E[`g', `cr'], `D`g'' / `Y`g'')
         assert reldif(E[`g', `cr'], `D`g'' / `Y`g'') < 1e-12
+        assert !missing(E[`g', `cl'], invpoissontail(`D`g'', .025) / `Y`g'')
         assert reldif(E[`g', `cl'], invpoissontail(`D`g'', .025) / `Y`g'') < 1e-10
+        assert !missing(E[`g', `cu'], invpoisson(`D`g'', .025) / `Y`g'')
         assert reldif(E[`g', `cu'], invpoisson(`D`g'', .025) / `Y`g'') < 1e-10
     }
     * the printed events cell of group 1 is the weighted count (65)

@@ -1532,6 +1532,30 @@ set varabbrev off
 
 
 
+**## crosstab distinguishes adjacent double codes in labels and matrix names
+capture noisily {
+    clear
+    set obs 10
+    generate double row = 1 + (_n > 4) * 2^-52
+    generate double col = 1 + (mod(_n, 2) == 0) * 2^-52
+    crosstab row col, frame(_ct_close, replace)
+    local rows : rownames r(table)
+    local cols : colnames r(table)
+    assert el(r(table), 1, 1) == 2 & el(r(table), 2, 2) == 3
+    assert real(word("`rows'", 2)) == 1 + 2^-52
+    assert real(word("`cols'", 2)) == 1 + 2^-52
+    frame _ct_close: assert real(c1[4]) == 1 + 2^-52 & real(c3[2]) == 1 + 2^-52
+}
+if _rc == 0 {
+    display as result "  PASS: crosstab distinguishes adjacent double codes in labels and matrix names"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: crosstab distinguishes adjacent double codes in labels and matrix names (rc=`=_rc')"
+    local ++fail_count
+}
+capture frame drop _ct_close
+
 display as result "crosstab QA summary: `pass_count' passed, `fail_count' failed"
 local _tc = `pass_count' + `fail_count'
 display "RESULT: test_crosstab tests=`_tc' pass=`pass_count' fail=`fail_count'"

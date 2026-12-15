@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
+# Author: Timothy P Copeland, Karolinska Institutet
 """Per-command OPTION coverage for tabtools.
 
 Self-contained (no external deps, no devkit CLI): it parses each public
 command's `.ado` syntax block to recover the option surface, then scans
-qa/*.do for REAL invocations of each command and checks which of *that
-command's* options appear in the option-portion (after the first comma).
+test_*.do and validation_*.do for direct invocations of each command and
+checks for literal option names after the first top-level comma.
 
 An option counts as exercised only inside an actual invocation of its own
 command -- a bare token appearing in some other command's test does not count.
-This is the metric reported in qa/README.md (## Option coverage).
+The two forwarding wrappers have no option lists of their own.
 
 Usage:
     python3 qa/tools/option_coverage.py [--pkg-dir DIR] [--json]
@@ -27,6 +28,7 @@ import sys
 
 # Public commands ship a same-named .ado; helpers are _tabtools_*.
 HELPER_PREFIX = "_tabtools"
+FORWARDING_WRAPPERS = {"table1_tc", "hrcomptab"}
 # Every public option is testable; GUI launchers use their parser guard paths.
 EXCLUDED = set()
 
@@ -57,35 +59,41 @@ def _join_continuations(text):
 
 
 def _strip_comments(text):
-    """Remove /* */ block comments and *|// line comments (so `syntax` in the
-    header prose is not mistaken for the syntax statement)."""
-    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-    out = []
-    for ln in text.split("\n"):
-        s = ln.lstrip()
-        if s.startswith("*") or s.startswith("//"):
-            continue
-        out.append(ln)
-    return "\n".join(out)
+    """Mask quoted text before interpreting comment and continuation markers."""
+    # Do not count Stata examples inside strings in embedded scripts.
+    text = re.sub(
+        r"^[ \t]*(?:python|mata):[ \t]*\n.*?^[ \t]*end[ \t]*$",
+        "", text, flags=re.M | re.S,
+    )
+    # Consume a whole string or comment at once: a literal /* in a title
+    # must not hide valid calls up to the next block comment.
+    return re.sub(
+        r'^[ \t]*\*.*$|"[^"\n]*"|/\*[\s\S]*?\*/|(?<!/)//(?!/).*$',
+        " ", text, flags=re.M,
+    )
 
 
 def parse_options(ado_path, cmd):
     """Return {option_name: min_abbrev} parsed from the command's syntax block."""
-    text = _strip_comments(open(ado_path, encoding="utf-8", errors="replace").read())
-    lines = _join_continuations(text)
-    # first logical line whose statement is `syntax`
-    synt = None
-    for ll in lines:
-        if re.match(r"\s*syntax\b", ll):
-            synt = ll
-            break
-    if synt is None:
-        return {}
-    # keep only the bracketed option list(s): everything after the first comma
-    ci = synt.find(",")
-    if ci < 0:
-        return {}
-    optblob = synt[ci + 1:]
+    with open(ado_path, encoding="utf-8", errors="replace") as source:
+        lines = _join_continuations(_strip_comments(source.read()))
+    # A dispatch probe can precede the full parser. Include both public
+    # stacktab routes but exclude syntax belonging to internal validators.
+    programs = {cmd}
+    if cmd == "stacktab":
+        programs.add("_stacktab_frames")
+    options = {}
+    public = False
+    for line in lines:
+        definition = re.match(r"\s*program\s+define\s+(\w+)", line)
+        if definition:
+            public = definition.group(1) in programs
+        if public and re.match(r"\s*syntax\b", line) and "," in line:
+            options.update(_option_names(line.split(",", 1)[1]))
+    return options
+
+
+def _option_names(optblob):
     # strip option argument specifications: NAME(...) -> NAME, but remember which
     # had parens (informational only). Tokenize on whitespace, handling (...).
     opts = {}
@@ -130,23 +138,36 @@ def parse_options(ado_path, cmd):
 
 
 def invocation_blobs(cmd, qa_lines):
-    """All option-portion texts from real invocations of `cmd`."""
-    tok = re.compile(r"(?<![\w.`])" + re.escape(cmd) + r"(?![\w])")
-    bad_head = re.compile(
-        r"\b(program|local|global|scalar|matrix|confirm|which|di|display|"
-        r"assert|help|capture\s+program)\b\s*$"
+    """Literal top-level option names on direct calls, including Stata prefixes."""
+    call = re.compile(
+        r"^\s*(?:(?:cap(?:ture)?|qui(?:etly)?|noi(?:sily)?)\s+)*"
+        + re.escape(cmd) + r"(?=\s|,|$)"
     )
     blobs = []
-    for ll in qa_lines:
-        for m in tok.finditer(ll):
-            head = ll[: m.start()]
-            tail = ll[m.end():]
-            if bad_head.search(head):
-                continue
-            if re.match(r"\s*=", tail):  # cmd = ...
-                continue
-            ci = tail.find(",")
-            blobs.append(tail[ci + 1:] if ci >= 0 else "")
+    for line in qa_lines:
+        match = call.match(line)
+        if not match:
+            continue
+        # A comma in an if-expression is not the options delimiter. Names
+        # inside arguments (including titles and suboptions) are not options.
+        tail = re.sub(r'"[^"]*"|`[^\s\x27]*\x27|\$\w+|\$\{\w+\}', ' ', line[match.end():])
+        depth = 0
+        options = False
+        names = []
+        for token in re.findall(r"//|[(),]|[a-zA-Z_]\w*", tail):
+            if token == "//":
+                break
+            if token == "(":
+                depth += 1
+            elif token == ")":
+                depth -= 1
+            elif depth == 0:
+                if token == ",":
+                    options = True
+                elif options:
+                    names.append(token)
+        if names:
+            blobs.append(" ".join(names))
     return blobs
 
 
@@ -159,12 +180,7 @@ def option_forms(name, ab):
 
 
 def exercised(name, ab, blob):
-    for fm in option_forms(name, ab):
-        if re.search(r"(?<![\w])" + re.escape(fm) + r"\s*\(", blob):   # name(
-            return True
-        if re.search(r"(?<![\w])" + re.escape(fm) + r"(?![\w(])", blob):  # bare toggle
-            return True
-    return False
+    return not option_forms(name, ab).isdisjoint(blob.split())
 
 
 def main():
@@ -184,14 +200,20 @@ def main():
     )
     qa_lines = []
     for f in qa_files:
-        qa_lines.extend(_join_continuations(open(f, encoding="utf-8", errors="replace").read()))
+        with open(f, encoding="utf-8", errors="replace") as source:
+            qa_lines.extend(_join_continuations(_strip_comments(source.read())))
 
     report = {}
     tot = cov = tot_testable = cov_testable = 0
-    for cmd in public_commands(pkg_dir):
+    commands = public_commands(pkg_dir)
+    if not set(commands) - FORWARDING_WRAPPERS:
+        ap.error(f"no commands with option declarations in {pkg_dir}")
+    for cmd in commands:
         opts = parse_options(os.path.join(pkg_dir, cmd + ".ado"), cmd)
         if not opts:
-            continue
+            if cmd in FORWARDING_WRAPPERS:
+                continue
+            ap.error(f"cannot identify the option list for {cmd}")
         blob = " ".join(invocation_blobs(cmd, qa_lines)).lower()
         used, missing, excluded_missing = set(), [], []
         for name, ab in opts.items():

@@ -224,36 +224,35 @@ Excel, CSV, and frame exports{p_end}
 {phang}
 {opt latex(filename)} export the rendered table as a LaTeX {cmd:table} float; may be
 combined with Excel, CSV, Markdown, and frame exports. {it:filename} must end in
-{cmd:.tex} and differ from the other output files; an existing file is replaced.
-With {opt models()} each model name spans its estimate, CI, and p-value columns
-({cmd:\multicolumn} with {cmd:\cmidrule}) over the statistic labels; without it
-the table has the single statistic header row. {opt title()} becomes the
-{cmd:\caption} (with a {cmd:\label} built from the file name) and {opt footnote()}
-a note under the table. The file needs only
-{cmd:\usepackage{c -(}booktabs{c )-}} in the document preamble{p_end}
+{cmd:.tex} and differ from the other output files; an existing file is
+replaced. With {opt models()} each model name spans its estimate, CI, and p-value
+columns ({cmd:\multicolumn} with {cmd:\cmidrule}) over the statistic labels; without it
+the table has the single statistic header row. {opt title()} becomes the {cmd:\caption}
+(with a {cmd:\label} built from the file name) and {opt footnote()} a note under the
+table. The file needs only {cmd:\usepackage{c -(}booktabs{c )-}} in the document preamble{p_end}
 
 {phang}
-{opt texappend} append the LaTeX table to an existing file instead of replacing it;
-requires {opt latex()}. The appended table's label gets a {cmd:-}{it:n} suffix{p_end}
+{opt texappend} append the LaTeX table to an existing file instead of replacing
+it; requires {opt latex()}. The appended table's label gets a {cmd:-}{it:n} suffix{p_end}
 
 {phang}
 {opt texdocument} writes {opt latex()} as a complete LaTeX document
-({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}},
-{cmd:\begin{c -(}document{c )-}} ... {cmd:\end{c -(}document{c )-}}) that compiles on its own.
-By default the file holds only the table float, meant to be {cmd:\input} into a
-document. With {opt texappend}, a file that ends in {cmd:\end{c -(}document{c )-}} receives
-the new table just before that line, whether or not {opt texdocument} is given;
-{opt texappend} {opt texdocument} on an existing file that is not a complete
-document is an error.{p_end}
+({cmd:\documentclass{c -(}article{c )-}}, {cmd:\usepackage{c -(}booktabs{c )-}}, {cmd:\begin{c -(}document{c )-}}
+... {cmd:\end{c -(}document{c )-}}) that compiles on its own. By default the file holds only
+the table float, meant to be {cmd:\input} into a document. With {opt texappend}, a file
+that ends in {cmd:\end{c -(}document{c )-}} receives the new table just before that line,
+whether or not {opt texdocument} is given; {opt texappend} {opt texdocument} on an existing file
+that is not a complete document is an error.{p_end}
 
 {phang}
 {opt texopts(string)} sets the layout of the LaTeX table; see {help tabtools##texopts:LaTeX layout} in {help tabtools}.{p_end}
 
 {phang}
-{opt models(string)} labels for multiple models, separated by backslash. Example: {cmd:"IPTW \ AIPW"}.
-Each name is shown as typed, including double quotes (pass them in compound quotes).
-Naming more models than the table holds is an error, r(198); with fewer names than models,
-the models after the last name (every model, when no name is given) are labelled {cmd:Model} {it:#}
+{opt models(string)} labels for multiple models, separated by
+backslash. Example: {cmd:"IPTW \ AIPW"}. Each name is shown as typed, including
+double quotes (pass them in compound quotes). Naming more models than the
+table holds is an error, r(198); with fewer names than models, the models
+after the last name (every model, when no name is given) are labelled {cmd:Model} {it:#}
 by position, as in {helpb regtab}{p_end}
 
 {phang}
@@ -412,20 +411,19 @@ collection cannot mix {cmd:teffects} and {cmd:margins}. With {opt from()},
 {cmd:auto} uses margins-style defaults and does not relabel the active collection.{p_end}
 {p 4 8 2}- {opt from()}: read results from a named matrix instead of {cmd:collect}; the matrix must
 hold estimate, lower CI, upper CI, and p-value columns in that order. The one
-exception is the column stripe of {cmd:r(table)'} ({cmd:b se z pvalue ll ul ...}):
-such a matrix is read by its column names {cmd:b}, {cmd:ll}, {cmd:ul}, and
-{cmd:pvalue}, with a note. A matrix whose second or third column is named
-{cmd:se}, {cmd:z}, or {cmd:t} but that lacks those four names is refused with
-error 198, because reading it by position would print the standard error and
-the test statistic as the confidence limits. This
-path leaves any active {cmd:collect} labels and layout unchanged. Before anything
-is shown or written, every row is checked: a nonmissing p-value must lie in
-[0, 1] and a nonmissing lower limit must not exceed the upper limit; otherwise
-{cmd:effecttab} exits with error 198 naming the row. Missing values are allowed. The estimate
-is not required to lie inside its interval, because percentile and
-bias-corrected bootstrap intervals need not contain it; a row whose estimate lies
-outside its interval is named in a note, since that is also what a matrix with
-its columns in the wrong order looks like.{p_end}
+exception is the column stripe of {cmd:r(table)'} ({cmd:b se z pvalue ll ul ...}): such a
+matrix is read by its column names {cmd:b}, {cmd:ll}, {cmd:ul}, and {cmd:pvalue}, with a note. A
+matrix whose second or third column is named {cmd:se}, {cmd:z}, or {cmd:t} but that lacks those
+four names is refused with error 198, because reading it by position would
+print the standard error and the test statistic as the confidence limits. This
+path leaves any active {cmd:collect} labels and layout unchanged. Before anything is
+shown or written, every row is checked: a nonmissing p-value must lie in [0,
+1] and a nonmissing lower limit must not exceed the upper limit; otherwise
+{cmd:effecttab} exits with error 198 naming the row. Missing values are allowed. The
+estimate is not required to lie inside its interval, because percentile and
+bias-corrected bootstrap intervals need not contain it; a row whose estimate
+lies outside its interval is named in a note, since that is also what a matrix
+with its columns in the wrong order looks like.{p_end}
 {p 4 8 2}- {opt eplotframe()}: stores a graph-ready companion frame for {helpb eplot} containing
 {cmd:label}, {cmd:estimate}, {cmd:ll}, {cmd:ul}, {cmd:pvalue}, {cmd:model}, {cmd:model_label}, {cmd:rowtype}, and source-row
 metadata. When {opt frame()} is also set, the display frame records the companion in

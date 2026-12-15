@@ -63,7 +63,9 @@ except ImportError:
     sys.exit(2)
 
 try:  # packaged (python -m stata_dev_cli.xlsx.X) or deployed beside _widths.py
+    from ._widths import display_text as _display_text
     from ._widths import effective_column_width
+    from ._widths import stringify as _stringify
 except ImportError:
     # Deployed copy: load the sibling _widths.py by path, so the import works
     # whether this file runs as a script or is loaded by file path through
@@ -73,14 +75,18 @@ except ImportError:
     if _wpath.is_file():
         _wspec = _ilu.spec_from_file_location("_check_xlsx_widths", _wpath)
         if _wspec is None or _wspec.loader is None:
-            raise ImportError(f"cannot load {_wpath}")
+            raise ImportError(f"cannot load {_wpath}") from None
         _wmod = _ilu.module_from_spec(_wspec)
         _wspec.loader.exec_module(_wmod)
         effective_column_width = _wmod.effective_column_width
+        _display_text = _wmod.display_text
+        _stringify = _wmod.stringify
         del _wspec, _wmod
     else:
         import _widths as _wsibling
         effective_column_width = _wsibling.effective_column_width
+        _display_text = _wsibling.display_text
+        _stringify = _wsibling.stringify
         del _wsibling
     del _ilu, _wpath
 
@@ -232,6 +238,11 @@ def check_no_empty_rows(ws: Worksheet) -> CheckResult:
     """Check that there are no fully empty rows within the used range."""
     max_row = get_used_rows(ws)
     max_col = get_used_cols(ws)
+    if max_row == 0:
+        # "No empty rows" over zero rows is a vacuous pass on exactly the
+        # export that wrote nothing (check_col_not_empty's precedent).
+        return CheckResult(name="No empty rows", passed=False,
+                           message="sheet is empty (no used rows)")
     empty_rows = []
     for r in range(1, max_row + 1):
         row_empty = True
@@ -335,30 +346,51 @@ def check_col_not_empty(ws: Worksheet, col_letter: str) -> CheckResult:
     )
 
 
+#: A plain decimal as a person or Stata writes it. Python's float() also takes
+#: `1_0` (== 10), `nan`, `inf` and `infinity`, none of which is a number in a
+#: table cell.
+_TEXT_NUMBER_RE = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+
+
 def check_cell_approx(ws: Worksheet, ref: str, expected: float,
-                       tolerance: float) -> CheckResult:
-    """Check that a numeric cell value is within tolerance of expected."""
+                      tolerance: float, allow_text: bool = False) -> CheckResult:
+    """Check that a numeric cell value is within tolerance of expected.
+
+    A number stored as text (`"3.0"`) is the classic bad-export symptom, so it
+    fails unless ``allow_text`` (``--cell-approx-text``) opts in; even then
+    only a plain decimal parses.
+    """
+    name = f"Cell {ref} ~= {expected} (±{tolerance})" + (" [text ok]" if allow_text else "")
     actual = ws[ref].value
     if actual is None:
+        return CheckResult(name=name, passed=False, message="cell is empty")
+    if not tolerance >= 0:
+        # A negative (or NaN) tolerance fails every cell: a usage error, not
+        # a failed check (the runner turns ValueError into exit 2).
+        raise ValueError(f"tolerance must be >= 0, got {tolerance}")
+    as_text = isinstance(actual, str)
+    if as_text and not allow_text:
         return CheckResult(
-            name=f"Cell {ref} ~= {expected} (±{tolerance})",
-            passed=False,
-            message="cell is empty",
+            name=name, passed=False,
+            message=f"not numeric (stored as text: \"{actual}\"); "
+                    f"use --cell-approx-text if text is intended",
         )
     try:
-        actual_num = float(actual)
+        # A bool is not a number in a table cell (float(True) == 1.0).
+        if isinstance(actual, bool):
+            raise TypeError("bool")
+        if as_text and not _TEXT_NUMBER_RE.fullmatch(actual.strip()):
+            raise ValueError(actual)
+        actual_num = float(actual.strip() if as_text else actual)
     except (ValueError, TypeError):
-        return CheckResult(
-            name=f"Cell {ref} ~= {expected} (±{tolerance})",
-            passed=False,
-            message=f"not numeric: \"{actual}\"",
-        )
+        return CheckResult(name=name, passed=False, message=f"not numeric: \"{actual}\"")
     passed = abs(actual_num - expected) <= tolerance
+    shown = f"{actual_num} (stored as text)" if as_text else f"{actual_num}"
     return CheckResult(
-        name=f"Cell {ref} ~= {expected} (±{tolerance})",
+        name=name,
         passed=passed,
-        message=f"actual: {actual_num}" if passed
-        else f"expected {expected} ±{tolerance}, got {actual_num}",
+        message=f"actual: {shown}" if passed
+        else f"expected {expected} ±{tolerance}, got {shown}",
     )
 
 
@@ -630,60 +662,6 @@ def check_patterns(ws: Worksheet, pattern_names: list[str]) -> CheckResult:
 # max_row/max_column scans (matching the original per-package behaviour the
 # released test suites were written against).
 
-def _stringify(value) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, float):
-        if value.is_integer():
-            return str(int(value))
-        # Python float repr is already the shortest form (no trailing zeros);
-        # stripping characters would corrupt scientific notation (1e-10 ->
-        # "1e-1").
-        return str(value)
-    return str(value).strip()
-
-
-_NUMFMT_SECTION = re.compile(
-    r"^(?P<int>[#0,]*[#0])?(?:\.(?P<dec>0*#*))?(?P<pct>%)?$")
-
-
-def _display_text(cell) -> str:
-    """Estimate the text a cell DISPLAYS, for width-fit measurement.
-
-    A number carrying a plain numeric format (digit placeholders ``0``/``#``,
-    an optional thousands separator, decimals, an optional ``%``) is rendered
-    through that format, so 0.123456789 under ``0.00`` measures as "0.12"
-    and 1234567.891 under ``#,##0.00`` as "1,234,567.89".  Everything else
-    -- text, General, dates, scientific, sectioned or literal-bearing formats
-    -- is measured as the stored value, exactly as before.
-    """
-    value = cell.value
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return _stringify(value)
-    fmt = getattr(cell, "number_format", None) or "General"
-    match = _NUMFMT_SECTION.match(fmt)
-    if fmt == "General" or match is None or not (match["int"] or match["dec"]):
-        return _stringify(value)
-    if value != value or value in (float("inf"), float("-inf")):
-        return _stringify(value)
-    int_part, dec_part = match["int"] or "", match["dec"] or ""
-    if match["pct"]:
-        value = value * 100
-    text = f"{abs(value):,.{len(dec_part)}f}" if "," in int_part \
-        else f"{abs(value):.{len(dec_part)}f}"
-    whole, _, frac = text.partition(".")
-    # Optional (#) decimal places drop their trailing zeros.
-    frac = frac[:dec_part.count("0")] + frac[dec_part.count("0"):].rstrip("0")
-    min_int = int_part.count("0")
-    if min_int == 0 and whole == "0":
-        whole = ""
-    elif "," not in int_part:
-        whole = whole.zfill(min_int)
-    text = whole + ("." + frac if "." in fmt else "")
-    # Excel keeps the sign of a negative that rounds to zero ("-0.00").
-    return ("-" if value < 0 else "") + text + ("%" if match["pct"] else "")
-
-
 def _hex_to_rgb_string(hex_color: str) -> Optional[str]:
     if not hex_color:
         return None
@@ -699,15 +677,26 @@ def _hex_to_rgb_string(hex_color: str) -> Optional[str]:
     return " ".join(values)
 
 
-def _cell_fill_rgb(cell) -> Optional[str]:
+def _cell_has_solid_fill(cell) -> bool:
     fill = getattr(cell, "fill", None)
-    if fill is None or getattr(fill, "fill_type", None) != "solid":
+    return fill is not None and getattr(fill, "fill_type", None) == "solid"
+
+
+def _cell_fill_rgb(cell) -> Optional[str]:
+    """The "r g b" of a solid fill, or None (no fill, or not an RGB colour).
+
+    A theme or indexed colour carries no RGB value: openpyxl then returns its
+    descriptor object from ``.rgb``, never a hex string, so it is skipped
+    rather than decoded (it is neither black nor any other colour here).
+    """
+    if not _cell_has_solid_fill(cell):
         return None
+    fill = cell.fill
     for color in (getattr(fill, "fgColor", None), getattr(fill, "start_color", None)):
-        if color is None:
+        if color is None or getattr(color, "type", "rgb") != "rgb":
             continue
         rgb = getattr(color, "rgb", None)
-        if rgb:
+        if isinstance(rgb, str) and rgb:
             parsed = _hex_to_rgb_string(rgb)
             if parsed is not None:
                 return parsed
@@ -751,10 +740,12 @@ def _row_has_fill(ws, row: int, expected_rgb: Optional[str] = None) -> bool:
         cell = ws.cell(row=row, column=col)
         if _stringify(cell.value) == "":
             continue
-        fill_rgb = _cell_fill_rgb(cell)
-        if fill_rgb is None:
+        if expected_rgb is None:
+            # Any solid fill counts, including a theme/indexed colour.
+            if _cell_has_solid_fill(cell):
+                return True
             continue
-        if expected_rgb is None or fill_rgb == expected_rgb:
+        if _cell_fill_rgb(cell) == expected_rgb:
             return True
     return False
 
@@ -843,6 +834,13 @@ def _cell_width_fit_failures(ws, col_indices: list[int], start_row: int,
                     "sample": value[:40],
                 })
     return failures
+
+
+def _has_display_text(ws, col_indices: list[int], start_row: int) -> bool:
+    """Any non-empty cell in ``col_indices`` from ``start_row`` on."""
+    return any(_display_text(ws.cell(row=row, column=col_idx))
+               for row in range(max(start_row, 1), ws.max_row + 1)
+               for col_idx in col_indices)
 
 
 def check_sheet_order(wb, expected: list[str]) -> CheckResult:
@@ -988,8 +986,9 @@ def check_cell_border(ws: Worksheet, ref: str, side: str, style: str) -> CheckRe
 
 
 def check_cell_no_fill(ws: Worksheet, ref: str) -> CheckResult:
-    rgb = _cell_fill_rgb(ws[ref])
-    passed = rgb is None
+    cell = ws[ref]
+    passed = not _cell_has_solid_fill(cell)
+    rgb = _cell_fill_rgb(cell) or "(theme/indexed colour)"
     return CheckResult(
         name=f"Cell {ref} has no fill",
         passed=passed,
@@ -1020,6 +1019,8 @@ def check_min_merges(ws: Worksheet, n: int) -> CheckResult:
 def check_no_empty_cols(ws: Worksheet) -> CheckResult:
     max_row = get_used_rows(ws)
     max_col = get_used_cols(ws)
+    if max_col == 0:
+        return CheckResult("No empty columns", False, "sheet is empty (no used columns)")
     for col in range(1, max_col + 1):
         if all(_stringify(ws.cell(row=r, column=col).value) == ""
                for r in range(1, max_row + 1)):
@@ -1084,6 +1085,13 @@ def check_col_width_fits_content(ws: Worksheet, col: str, start_row: int) -> Che
     except ValueError:
         col_idx = column_index_from_string(col.strip().upper())
     failures = _cell_width_fit_failures(ws, [col_idx], start_row, 0.0)
+    if not failures and not _has_display_text(ws, [col_idx], start_row):
+        # Nothing to fit is not "everything fits".
+        return CheckResult(
+            name=f"Column {col} width fits content",
+            passed=False,
+            message=f"no content in column {col} from row {start_row}",
+        )
     if failures:
         failure = failures[0]
         message = (
@@ -1107,6 +1115,12 @@ def check_all_col_widths_fit(ws: Worksheet, start_row: int, slack: float) -> Che
         start_row,
         slack,
     )
+    if not failures and not _has_display_text(ws, list(range(1, max_col + 1)), start_row):
+        return CheckResult(
+            name=f"All unwrapped column widths fit content from row {start_row} (slack {slack})",
+            passed=False,
+            message=f"no content from row {start_row} (sheet empty or range past the data)",
+        )
     passed = not failures
     preview = ", ".join(
         f"{f['col']} width {f['width']:.2f} < len {f['max_len']} (row {f['row']})"
@@ -1216,6 +1230,10 @@ class CheckRunner:
                 value = float(spec[1])
                 tol = float(spec[2])
                 results.append(check_cell_approx(ws, ref, value, tol))
+        if args.cell_approx_text:
+            for spec in args.cell_approx_text:
+                results.append(check_cell_approx(ws, spec[0], float(spec[1]),
+                                                 float(spec[2]), allow_text=True))
         if args.cell_contains:
             for spec in args.cell_contains:
                 ref = spec[0]
@@ -1353,8 +1371,11 @@ def print_report(filepath: str, sheet_name: str, results: list[CheckResult],
 
 
 def write_result_file(path: str, results: list[CheckResult]) -> None:
-    """Write PASS or FAIL to a result file for Stata integration."""
-    all_passed = all(r.passed for r in results)
+    """Write PASS or FAIL to a result file for Stata integration.
+
+    No results is FAIL: nothing asserted is never a pass.
+    """
+    all_passed = bool(results) and all(r.passed for r in results)
     Path(path).write_text("PASS" if all_passed else "FAIL")
 
 
@@ -1473,7 +1494,12 @@ Available patterns for --has-pattern:
                        help="Cell must equal value (e.g., --cell A1 \"Title\")")
     cells.add_argument("--cell-approx", nargs=3, action=CellPairAction,
                        metavar=("REF", "VALUE", "TOL"),
-                       help="Numeric cell within tolerance (e.g., --cell-approx B4 0.045 0.001)")
+                       help="Numeric cell within tolerance (e.g., --cell-approx B4 0.045 0.001); "
+                            "a number stored as text fails")
+    cells.add_argument("--cell-approx-text", nargs=3, action=CellPairAction,
+                       metavar=("REF", "VALUE", "TOL"),
+                       help="As --cell-approx, but a plain decimal stored as text "
+                            "(\"0.045\") is accepted too")
     cells.add_argument("--cell-contains", nargs=2, action=CellPairAction,
                        metavar=("REF", "STR"),
                        help="Cell contains substring (e.g., --cell-contains A1 \"Model\")")

@@ -1,4 +1,4 @@
-*! hrcomptab Version 1.2.2  2026/11/30
+*! hrcomptab Version 1.2.3  2026/12/14
 *! Compatibility wrapper for comptab rate-frame composition
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

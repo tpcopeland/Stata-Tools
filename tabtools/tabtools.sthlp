@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.2.2  30nov2026}{...}
+{* *! version 1.2.3  14dec2026}{...}
 {viewerjumpto "Description" "tabtools##description"}{...}
 {viewerjumpto "Commands" "tabtools##commands"}{...}
 {viewerjumpto "Choosing puttab, comptab, or stacktab" "tabtools##assembly"}{...}
@@ -71,34 +71,34 @@ links, strikethrough, or code. Line breaks become {cmd:<br>} and first-column in
 becomes {cmd:&nbsp;}.
 
 {pstd}
-{opt latex()} must name a {cmd:.tex} file. It writes the table as a LaTeX
-{cmd:table} float with {cmd:booktabs} rules, for {cmd:\input} into a manuscript:
-the preamble needs {cmd:\usepackage{c -(}booktabs{c )-}} and nothing else.
-{opt title()}
-becomes the {cmd:\caption}, followed by {cmd:\label{c -(}tab:}{it:stem}{cmd:{c )-}}, where
-{it:stem} is the file name without its extension, each character other than a
-letter, digit, {cmd:_}, {cmd::}, {cmd:.}, or {cmd:-} replaced by {cmd:-}; with no {opt title()} there is
-neither. LaTeX numbers the table itself, so the caption drops one leading
-table number from the title: {cmd:title("Table 1. Baseline characteristics")}
-gives {cmd:\caption{c -(}Baseline characteristics{c )-}}. The number is {cmd:Table}
-followed by an identifier such as {cmd:1}, {cmd:S2}, or {cmd:2a} and then {cmd:.},
-{cmd::}, a dash, or an en or em dash; any other title, and the workbook, CSV,
-and Markdown titles, are unchanged. Multi-row headers keep their rows, and model or outcome groups that
-span columns in the workbook become {cmd:\multicolumn} headings with
-{cmd:\cmidrule} rules. A body row whose only text is in the first column, such as
-a section heading or a test line, spans the full width of the table, as its text
-overflows into the empty cells in the workbook. Notes follow the table in small type, one paragraph per
-{cmd:" \ "}-separated part. An existing file is replaced; {opt texappend} appends
-the table to it instead, and an appended table's label is
-{cmd:tab:}{it:stem}{cmd:-}{it:n}, {it:n} being its position in the file. LaTeX text is
-written literally: it is never macro-expanded, the LaTeX special characters
-({cmd:\ {c -(} {c )-} $ & # % _ ^ ~ < > |}) are escaped, and the symbols tabtools prints
-({cmd:±}, {cmd:×}, {cmd:²}, {cmd:–}, {cmd:≥}, {cmd:≤}) and Greek letters become
-LaTeX commands, so the file compiles under {cmd:pdflatex}. Other non-ASCII text
-is written as UTF-8: accented Latin letters compile under {cmd:pdflatex}, and
-other scripts need {cmd:xelatex} or {cmd:lualatex}. Body rows that are blank in
-every column become {cmd:\addlinespace}, and first-column indentation becomes
-{cmd:\hspace*}.
+{opt latex()} must name a {cmd:.tex} file. It writes the table as a LaTeX {cmd:table} float with
+{cmd:booktabs} rules, for {cmd:\input} into a manuscript: the preamble needs
+{cmd:\usepackage{c -(}booktabs{c )-}} and nothing else. {opt title()} becomes the {cmd:\caption}, followed
+by {cmd:\label} with the key {cmd:tab:}{it:stem}. The stem is the file name without
+its extension, with each
+character other than a letter, digit, {cmd:_}, {cmd::}, {cmd:.}, or {cmd:-} replaced by {cmd:-}; with no
+{opt title()} there is neither. LaTeX numbers the table itself, so the caption drops
+one leading table number from the title. For example,
+{cmd:title("Table 1. Baseline characteristics")} gives the caption
+{it:Baseline characteristics}. A table number starts with {cmd:Table} and
+an identifier such as {cmd:1}, {cmd:S2}, or {cmd:2a}, followed by {cmd:.},
+{cmd::}, a hyphen, an en dash, or an em dash. Other titles stay unchanged,
+as do all workbook, CSV, and Markdown titles. Multi-row headers keep
+their rows, and model or outcome groups that
+span columns in the workbook become {cmd:\multicolumn} headings with {cmd:\cmidrule}
+rules. A body row whose only text is in the first column, such as a section
+heading or a test line, spans the full width of the table, as its text
+overflows into the empty cells in the workbook. Notes follow the table in
+small type, one paragraph per {cmd:" \ "}-separated part. An existing file is
+replaced; {opt texappend} appends the table to it instead, and an appended table's
+label is {cmd:tab:}{it:stem}{cmd:-}{it:n}, {it:n} being its position in the file. LaTeX text is written
+literally: it is never macro-expanded, the LaTeX special characters
+({cmd:\ {c -(} {c )-} $ & # % _ ^ ~ < > |}) are escaped, and the symbols tabtools prints ({cmd:±},
+{cmd:×}, {cmd:²}, {cmd:–}, {cmd:≥}, {cmd:≤}) and Greek letters become LaTeX commands, so the file compiles
+under {cmd:pdflatex}. Other non-ASCII text is written as UTF-8: accented Latin
+letters compile under {cmd:pdflatex}, and other scripts need {cmd:xelatex} or
+{cmd:lualatex}. Body rows that are blank in every column become {cmd:\addlinespace}, and
+first-column indentation becomes {cmd:\hspace*}.
 
 {pstd}
 {opt texdocument} writes a complete document instead, one that compiles on its
@@ -453,20 +453,20 @@ keys, {opt permanent} saves it to a
 profile. {it:Session destinations} in {helpb puttab} has the details.
 
 {pstd}
-{cmd:tabtools fitcount} counts events, people (distinct values of {opt people()}),
-and person-time ({opt exposure()}) on {cmd:e(sample)} of the active fit and,
-with {opt terms}, events per factor level, and stores them with the collected
-model so that {helpb regtab} {cmd:stats(events people exposure)} and
-{cmd:mincount()} can use them. With {opt people()} it also counts the people with
-an event (distinct {opt people()} values with {opt events()} > 0), stored as
-{cmd:tt_people_ev} for {helpb regtab}
+{cmd:tabtools fitcount} counts events, people (distinct values of {opt people()}), and
+person-time ({opt exposure()}) on {cmd:e(sample)} of the active fit and, with {opt terms},
+events per factor level, and stores them with the collected model so that
+{helpb regtab} {cmd:stats(events people exposure)} and {cmd:mincount()} can use them. With
+{opt people()} it also counts the people with an event (distinct {opt people()} values
+with {opt events()} > 0), stored as {cmd:tt_people_ev} for {helpb regtab}
 {cmd:stats(e(tt_people_ev)="People with an event")}. Run it immediately after the
-{cmd:collect:} fit. The
-active fit must be the collected one: its {cmd:e(cmdline)}, {cmd:e(N)}, and
-{cmd:e(b)} must match the collected model, or the command exits with error
-459. {opt name()} names the collection when the fit used {cmd:collect, name():}. Counts
-are unweighted; {cmd:fweight}s and {cmd:iweight}s and {cmd:svy, subpop()}
-fits are refused. See {help regtab:regtab} ("Fit-time counts").
+{cmd:collect:} fit, before refitting or changing the data. Collections do not retain
+the original sample membership. A refit on different observations can have
+identical stored results. Differences in the command line, sample size,
+coefficients, or available standard errors give error 459. {opt name()} names the
+collection when the fit used {cmd:collect, name():}. Counts are unweighted; {cmd:fweight}s
+and {cmd:iweight}s and {cmd:svy, subpop()} fits are refused. See {help regtab:regtab} ("Fit-time
+counts").
 
 {dlgtab:Profile options}
 
@@ -542,7 +542,8 @@ commands, so it can be read, version controlled, and run as a do-file.
 reads the named project profile. The profile replaces the formatting defaults
 (font, fontsize, borderstyle, headercolor, zebracolor, digits, boldp): one the
 profile does not set is cleared. Session settings (workbook, markdown, latex,
-texopts, headershade, smallcells) are kept.
+texopts, headershade, smallcells) are kept. If a profile fails, the previous
+formatting and session settings are restored.
 
 {pstd}
 {cmd:fontsize}, {cmd:digits}, and {cmd:smallcells} are stored as the number,
@@ -769,7 +770,7 @@ is rewritten rather than rebuilt from numbers.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.2.2, 2026-11-30{p_end}
+{pstd}Version 1.2.3, 2026-12-14{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

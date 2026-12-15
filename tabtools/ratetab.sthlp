@@ -61,16 +61,15 @@
 {title:Description}
 
 {pstd}
-{cmd:ratetab} counts events and person-time for each level of each grouping
-variable and reports the incidence rate with its confidence interval, one
-section per grouping variable and one column group per outcome. It reads
-{helpb stset} data directly ({cmd:_d} and {cmd:_t - _t0} on {cmd:_st == 1}) or event and
-person-time variables named in {opt events()} and {opt exposure()}.
-Frequency weights declared in {cmd:stset} are honored: events, person-time,
-every interval, and {cmd:r(N)} are those of the data expanded by the weight.
-Probability and importance weights in {cmd:stset} are refused (r(101)); use
-{helpb strate}, which gives jackknife confidence limits under {cmd:stset}
-weights.
+{cmd:ratetab} counts events and person-time for each level of each grouping variable
+and reports the incidence rate with its confidence interval, one section per
+grouping variable and one column group per outcome. It reads {helpb stset} data
+directly ({cmd:_d} and {cmd:_t - _t0} on {cmd:_st == 1}) or event and person-time variables
+named in {opt events()} and {opt exposure()}. Frequency weights declared in {cmd:stset} are
+honored: events, person-time, every interval, and {cmd:r(N)} are those of the data
+expanded by the weight. Probability and importance weights in {cmd:stset} are
+refused (r(101)); use {helpb strate}, which gives jackknife confidence limits under
+{cmd:stset} weights.
 
 {pstd}
 The table is laid out and written by {helpb stratetab}, so its Excel, CSV,

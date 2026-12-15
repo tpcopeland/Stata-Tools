@@ -1,4 +1,4 @@
-*! tabtools_tips Version 1.2.2  2026/11/30
+*! tabtools_tips Version 1.2.3  2026/12/14
 *! Quick links to the tabtools tips reference and worked recipes
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
