@@ -103,6 +103,50 @@ capture noisily {
 if _rc == 0 local ++pass_count
 else local ++fail_count
 
+* T5: A source-tree adopath entry must not shadow the installed files.
+* Separate batch sessions must not share the old fixed temporary trees.
+local ++test_count
+capture noisily {
+    local source = regexr("`qa_dir'", "/qa$", "")
+    adopath ++ "`source'"
+    tempfile user_ado
+    mkdir "`user_ado'"
+    net set ado "`user_ado'"
+    _kmplot_qa_bootstrap
+    capture confirm file "`user_ado'/k/kmplot.ado"
+    assert _rc == 601
+    assert !regexm("`c(sysdir_plus)'", "/kmplot_qa_plus/?$")
+    assert !regexm("`c(sysdir_personal)'", "/kmplot_qa_personal/?$")
+    foreach f in kmplot.ado kmplot.sthlp _kmplot_times.ado _kmplot_cif.ado _kmplot_risktable.ado {
+        quietly findfile `f'
+        local subdir = substr("`f'", 1, 1)
+        assert "`r(fn)'" == "`c(sysdir_plus)'`subdir'/`f'"
+    }
+}
+local test_rc = _rc
+quietly net set ado PLUS
+capture rmdir "`user_ado'"
+capture adopath - "`source'"
+if `test_rc' == 0 local ++pass_count
+else local ++fail_count
+
+* T6: Read artifact text literally, even if it looks like a macro reference.
+local ++test_count
+capture noisily {
+    tempfile literal
+    tempname fh
+    assert "$KMQA_PLUS" == "`c(sysdir_plus)'"
+    file open `fh' using "`literal'", write text
+    file write `fh' (char(36)) "KMQA_PLUS" _n
+    file close `fh'
+    _kmplot_assert_file_contains using "`literal'", pattern("KMQA_PLUS")
+    _kmplot_assert_file_not_contains using "`literal'", pattern("kmplot_qa_plus")
+    _kmplot_assert_file_line_count using "`literal'", pattern("KMQA_PLUS") expected(1)
+}
+local test_rc = _rc
+if `test_rc' == 0 local ++pass_count
+else local ++fail_count
+
 if `fail_count' > 0 {
     display as error "RESULT: test_kmplot_errors tests=`test_count' pass=`pass_count' fail=`fail_count'"
     exit 1

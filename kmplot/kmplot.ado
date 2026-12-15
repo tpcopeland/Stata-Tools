@@ -1,4 +1,4 @@
-*! kmplot Version 1.0.3  2026/11/30
+*! kmplot Version 1.0.4  2026/12/15
 *! Publication-ready Kaplan-Meier survival, cumulative failure and cumulative incidence plots
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -22,7 +22,7 @@ Method:
   failure, F1(t) = sum_{t_j <= t} S(t_j-) d1_j / n_j, with S the all-cause
   Kaplan-Meier (Aalen and Johansen, Scand J Stat 1978;5:141-150).  Variance
   of Marubini and Valsecchi (1995, eq. 10.12) with ln(-ln) bounds (Choudhury,
-  Stat Med 2002;21:1129-1140), as in stcompet (Coviello and Boggess, Stata
+  Stat Med 2002;21:1129-1144), as in stcompet (Coviello and Boggess, Stata
   Journal 2004;4:103-112).  Computed in _kmplot_cif.ado.
 
 Requires: Data must be stset
@@ -125,7 +125,8 @@ program define kmplot, rclass
                 noisily display as error "tmax() must be numeric"
                 exit 198
             }
-            local tmax_user = real("`tmax'")
+            * Keep the typed double through the time comparisons and r(tmax).
+            local tmax_user "`tmax'"
             if `tmax_user' <= 0 {
                 noisily display as error "tmax() must be greater than 0"
                 exit 198
@@ -328,6 +329,14 @@ program define kmplot, rclass
             exit 2000
         }
         local N = r(N)
+        local _st_wv : char _dta[st_wv]
+        if "`_st_wv'" != "" {
+            quietly summarize `_st_wv' if `touse', meanonly
+            if r(N) != `N' {
+                noisily display as error "missing stset weight in the analysis sample"
+                exit 459
+            }
+        }
 
         local has_medians_mat = 0
         local ymax_used = .
@@ -381,6 +390,10 @@ program define kmplot, rclass
                 substr(`"`_f'"', 1, 1) == char(34) & ///
                 substr(`"`_f'"', `_f_len', 1) == char(34) {
                 local _f = substr(`"`_f'"', 2, `_f_len' - 2)
+            }
+            if strtrim(`"`_f'"') == "" {
+                noisily display as error "`_fo'() requires a filename"
+                exit 198
             }
             if "`_fo'" != "export" & `"`_o'"' != "" & lower(`"`_o'"') != "replace" {
                 noisily display as error "`_fo'() only supports the replace suboption (spelled out, as with save)"
@@ -552,14 +565,14 @@ program define kmplot, rclass
         local median_format "%9.0g"
         if "`medianformat'" != "" {
             capture confirm numeric format `medianformat'
-            if _rc | regexm("`medianformat'", "^%-?t") {
+            if _rc | !regexm(lower("`medianformat'"), "^%-?0?[0-9]+[.,][0-9]+[fge]c?$") {
                 noisily display as error "medianformat() must be a numeric (%f, %g, %e) display format"
                 exit 198
             }
             local median_format "`medianformat'"
         }
         capture confirm numeric format `pvalue_format'
-        if _rc | regexm("`pvalue_format'", "^%-?t") {
+        if _rc | !regexm(lower("`pvalue_format'"), "^%-?0?[0-9]+[.,][0-9]+[fge]c?$") {
             noisily display as error "pvalueformat() must be a numeric (%f, %g, %e) display format"
             exit 198
         }
@@ -572,7 +585,10 @@ program define kmplot, rclass
                 noisily display as error "pvalueat() must contain exactly two numeric values: y x"
                 exit 198
             }
-            local pvalueat "`r(numlist)'"
+            * numlist rounds its serialized output. Retain the supplied pair
+            * in y,x order, including two distinct adjacent double values.
+            local pvalueat = stritrim(subinstr("`pvalueat'", ",", " ", .))
+            if `: word count `pvalueat'' != 2 local pvalueat "`r(numlist)'"
             local pvalue_y : word 1 of `pvalueat'
             local pvalue_x : word 2 of `pvalueat'
             local pvalue_place "c"
@@ -719,7 +735,7 @@ program define kmplot, rclass
 
         quietly keep if `touse'
 
-        tempvar grpid km_s km_se km_lb km_ub km_tmp km_cens km_anchor
+        tempvar grpid km_s km_se km_lb km_ub km_cens km_anchor
 
         * Create numeric group ID
         if "`by'" != "" {
@@ -740,7 +756,18 @@ program define kmplot, rclass
             capture confirm numeric variable `by'
             local by_numeric = (_rc == 0)
             if `by_numeric' {
-                quietly levelsof `by', local(bylevels)
+                * Labels and byorder() must use the same exact levels.
+                * levelsof's default decimal text can merge adjacent doubles.
+                tempname _bo_L
+                matrix `_bo_L' = J(`ngroups', 1, .)
+                local bylevels ""
+                local levfmt = cond("`: type `by''" == "double", "%24.17g", "%21.16g")
+                forvalues g = 1/`ngroups' {
+                    quietly summarize `by' if `grpid' == `g', meanonly
+                    matrix `_bo_L'[`g', 1] = r(min)
+                    local lev = strtrim(string(r(min), "`levfmt'"))
+                    local bylevels "`bylevels' `lev'"
+                }
             }
             else {
                 local bylevels ""
@@ -812,7 +839,10 @@ program define kmplot, rclass
             }
             if `_bo_plain' local _bo_req `"`_bo_typed'"'
             else {
-                foreach _bo of local _bo_typed {
+                * Check the typed range operands before numlist can
+                * round a fractional endpoint or step to an integer.
+                local _bo_args = ustrregexra("`_bo_typed'", "[^0-9eE+.-]", " ")
+                foreach _bo of local _bo_args {
                     if !missing(real(`"`_bo'"')) & real(`"`_bo'"') != floor(real(`"`_bo'"')) {
                         noisily display as error "byorder(): with a range, every value must be a whole number; list other levels one by one"
                         exit 198
@@ -826,14 +856,7 @@ program define kmplot, rclass
                 }
                 local _bo_req `"`_bo_list'"'
             }
-            * The exact value of each level, from the data (r(min) and
-            * matrix elements are doubles).
-            tempname _bo_L _bo_x
-            matrix `_bo_L' = J(`ngroups', 1, .)
-            forvalues g = 1/`ngroups' {
-                quietly summarize `by' if `grpid' == `g', meanonly
-                matrix `_bo_L'[`g', 1] = r(min)
-            }
+            tempname _bo_x
             local _bo_float = ("`: type `by''" == "float")
             local _bo_new ""
             foreach _bo of local _bo_req {
@@ -857,7 +880,8 @@ program define kmplot, rclass
                     local _bo_near ""
                     forvalues g = 1/`ngroups' {
                         if float(el(`_bo_L', `g', 1)) == float(scalar(`_bo_x')) {
-                            local _bo_near "`_bo_near' `=strtrim(string(el(`_bo_L', `g', 1), "%21.17g"))'"
+                            local _bo_label = strtrim(string(el(`_bo_L', `g', 1), "%24.17g"))
+                            local _bo_near "`_bo_near' `_bo_label'"
                         }
                     }
                     if "`_bo_near'" != "" {
@@ -907,17 +931,19 @@ program define kmplot, rclass
 
         * Time range; tmax() caps the plotted range only
         quietly summarize _t
-        local tmax = r(max)
+        local tmax = strtrim(string(r(max), "%24.17g"))
         * Without tmax() nothing is cut (_t <= . holds for every record).
         local tmax_cmp = .
         if `tmax_user' < . {
-            local tmax = `tmax_user'
+            local tmax "`tmax_user'"
             * tmax_cmp: tmax() at the precision of the stset time variable,
             * for comparisons with _t (see _kmplot_times, stmatch).
-            local _tmax_txt : display %24.17g `tmax_user'
-            _kmplot_times, values("`_tmax_txt'") stmatch
+            _kmplot_times, values("`tmax_user'") stmatch
             local tmax_cmp "`r(cmptimes)'"
         }
+        * Exact administrative boundaries keep their order. A float-recorded
+        * endpoint equal to tmax() at the data's precision also counts as a tie.
+        local through_tmax "(_t <= `tmax_user' | _t == `tmax_cmp')"
 
         * =========================================================================
         * COMPETING EVENT INDICATOR
@@ -951,7 +977,12 @@ program define kmplot, rclass
             local _cut ""
             if `"`_st_exit'"' != "" & `"`_st_exit'"' != "failure" {
                 if substr(`"`_st_exit'"', 1, 5) == "time " & `"`_st_exexp'"' != "" {
-                    local _cut `"& !(`_st_bt' > (`_st_exexp'))"'
+                    * With id(), stset uses the subject's earliest exit,
+                    * which may have come from another (even excluded) row.
+                    * Compare the actual endpoint on the analysis time scale.
+                    local _origin : char _dta[st_o]
+                    local _scale : char _dta[st_s]
+                    local _cut "& _t == (`_st_bt' - (`_origin')) / (`_scale')"
                 }
                 else {
                     noisily display as error `"compete() supports stset exit() only in the form exit(time exp); found exit(`_st_exit')"'
@@ -991,27 +1022,32 @@ program define kmplot, rclass
         * GENERATE KM ESTIMATES
         * =========================================================================
 
-        if `has_compete' {
-            local _st_wv : char _dta[st_wv]
+        * Sum each weighted risk set directly. Subtracting a large earlier
+        * censor from a running total can wipe out the entire remaining arm.
+        * Compensate products for medians so that an exact half is a crossing
+        * even after thousands of small jumps, without a tolerance around .5.
+        local direct_km = !`has_compete' & ("`_st_wv'" != "" | "`median'" != "")
+        tempvar km_f
+        if `has_compete' | `direct_km' {
             local _cif_w ""
             if `"`_st_wv'"' != "" local _cif_w "wvar(`_st_wv')"
-            local _cif_se ""
-            if !inlist("`st_wt'", "pweight", "iweight") local _cif_se "se(`km_se')"
+            local _cif_se "se(`km_se')"
+            if `is_pweight' | (`has_compete' & "`st_wt'" == "iweight") local _cif_se ""
+            local _outputs "generate(`km_s') sall(`km_sall')"
+            if `direct_km' local _outputs "km generate(`km_f') sall(`km_s')"
             _kmplot_cif, grpvar(`grpid') compvar(`km_comp') ///
-                generate(`km_s') sall(`km_sall') `_cif_se' `_cif_w'
-            capture confirm variable `km_se'
-            if _rc quietly gen double `km_se' = .
+                `_outputs' `_cif_se' `_cif_w'
+            if "`_cif_se'" == "" quietly gen double `km_se' = .
         }
         else if `ngroups' > 1 {
             quietly sts generate `km_s' = s, by(`grpid')
-            if !`is_pweight' quietly sts generate `km_se' = se(s), by(`grpid')
+            quietly sts generate `km_se' = se(s), by(`grpid')
         }
         else {
             quietly sts generate `km_s' = s
-            if !`is_pweight' quietly sts generate `km_se' = se(s)
+            quietly sts generate `km_se' = se(s)
         }
 
-        if `is_pweight' & !`has_compete' quietly gen double `km_se' = .
         * sts generate carries the last Greenwood SE onto rows where S has
         * reached 0; -sts list- reports no SE there, and neither do we.
         quietly replace `km_se' = . if `km_s' == 0
@@ -1056,59 +1092,58 @@ program define kmplot, rclass
         }
         else if "`ci'" != "" {
             quietly {
+                * Work on log(S) until the last step. Accumulated failure
+                * mass distinguishes a tiny jump from a truly flat S = 1.
+                tempvar logsurv
+                gen double `logsurv' = log(`km_s') if `km_s' > 0
+                if `direct_km' {
+                    replace `logsurv' = ln1m(`km_f') if `km_s' > .75
+                }
+                local _sok "`logsurv' < 0 & `km_se' > 0 & !missing(`km_se')"
                 gen double `km_lb' = .
                 gen double `km_ub' = .
-                * Bounds exist only where 0 < S(t) < 1.  At S = 1 (before the
-                * first event, and the time-zero anchor) and at S = 0 they stay
-                * missing under every transform, as in -sts list-.
 
-                if "`citransform'" == "loglog" {
-                    * Log-log transformation (Stata default)
-                    replace `km_lb' = exp(-exp(log(-log(`km_s')) + ///
-                        `zcrit' * `km_se' / ///
-                        (`km_s' * abs(log(`km_s'))))) ///
-                        if `km_s' > 0 & `km_s' < 1 & `km_se' > 0
-                    replace `km_ub' = exp(-exp(log(-log(`km_s')) - ///
-                        `zcrit' * `km_se' / ///
-                        (`km_s' * abs(log(`km_s'))))) ///
-                        if `km_s' > 0 & `km_s' < 1 & `km_se' > 0
-                }
-                else if "`citransform'" == "log" {
-                    replace `km_lb' = `km_s' * ///
-                        exp(-`zcrit' * `km_se' / `km_s') ///
-                        if `km_s' > 0 & `km_s' < 1 & `km_se' > 0
-                    replace `km_ub' = `km_s' * ///
-                        exp(`zcrit' * `km_se' / `km_s') ///
-                        if `km_s' > 0 & `km_s' < 1 & `km_se' > 0
+                if "`citransform'" != "plain" {
+                    * Compute log survival limits before inverting them.
+                    tempvar loglo loghi
+                    local dz "`zcrit' * `km_se' / `km_s'"
+                    if "`citransform'" == "loglog" {
+                        * exp(-exp(7)) already rounds to zero. Capping the log
+                        * cumulative hazard there keeps a wide interval finite.
+                        local delta "`zcrit' * `km_se' / (`km_s' * abs(`logsurv'))"
+                        gen double `loglo' = -exp(min(7, log(-`logsurv') + `delta')) if `_sok'
+                        gen double `loghi' = -exp(log(-`logsurv') - `delta') if `_sok'
+                    }
+                    else {
+                        gen double `loglo' = `logsurv' - `dz' if `_sok'
+                        gen double `loghi' = min(0, `logsurv' + `dz') if `_sok'
+                    }
+                    if "`failure'" != "" {
+                        * Reverse the endpoints without subtracting from 1.
+                        replace `km_lb' = -expm1(`loghi') if `_sok'
+                        replace `km_ub' = -expm1(`loglo') if `_sok'
+                    }
+                    else {
+                        replace `km_lb' = exp(`loglo') if `_sok'
+                        replace `km_ub' = exp(`loghi') if `_sok'
+                    }
+                    drop `loglo' `loghi'
                 }
                 else {
-                    * Plain (untransformed)
-                    replace `km_lb' = `km_s' - `zcrit' * `km_se' ///
-                        if `km_s' > 0 & `km_s' < 1 & `km_se' > 0
-                    replace `km_ub' = `km_s' + `zcrit' * `km_se' ///
-                        if `km_s' > 0 & `km_s' < 1 & `km_se' > 0
+                    * Plain limits are symmetric on either plotting scale.
+                    local center "`km_s'"
+                    if "`failure'" != "" local center "-expm1(`logsurv')"
+                    replace `km_lb' = max(0, `center' - `zcrit' * `km_se') if `_sok'
+                    replace `km_ub' = min(1, `center' + `zcrit' * `km_se') if `_sok'
                 }
-
-                * Clamp to [0, 1]
-                replace `km_lb' = 0 if `km_lb' < 0 & !missing(`km_lb')
-                replace `km_ub' = 1 if `km_ub' > 1 & !missing(`km_ub')
+                drop `logsurv'
             }
         }
 
-        * =========================================================================
-        * FAILURE MODE (invert S -> 1-S)
-        * =========================================================================
-
         if "`failure'" != "" & !`has_compete' {
-            quietly replace `km_s' = 1 - `km_s' if !missing(`km_s')
-            if "`ci'" != "" {
-                quietly {
-                    gen double `km_tmp' = 1 - `km_lb'
-                    replace `km_lb' = 1 - `km_ub'
-                    replace `km_ub' = `km_tmp'
-                    drop `km_tmp'
-                }
-            }
+            * Accumulated jumps retain tiny probabilities lost in 1-S.
+            if `direct_km' quietly replace `km_s' = cond(`km_s' > .75, `km_f', 1 - `km_s')
+            else quietly replace `km_s' = 1 - `km_s' if !missing(`km_s')
         }
 
         * =========================================================================
@@ -1138,8 +1173,49 @@ program define kmplot, rclass
         }
 
         * =========================================================================
-        * RISK TABLE (compute before adding anchors)
+        * COMPUTE MEDIANS
         * =========================================================================
+
+        local any_med = 0
+        forvalues g = 1/`ngroups' {
+            local median_`g' = .
+        }
+
+        if "`median'" != "" {
+            forvalues g = 1/`ngroups' {
+                if "`failure'" != "" {
+                    * Failure: first time where F(t) >= 0.5
+                    quietly summarize _t if `grpid' == `g' & ///
+                        `km_s' >= 0.5 & !missing(`km_s') & _t > 0
+                }
+                else {
+                    * Survival: first time where S(t) <= 0.5
+                    quietly summarize _t if `grpid' == `g' & ///
+                        `km_s' <= 0.5 & !missing(`km_s') & _t > 0
+                }
+                if r(N) > 0 {
+                    local median_`g' = strtrim(string(r(min), "%24.17g"))
+                }
+            }
+            matrix `medians_mat' = J(`ngroups', 2, .)
+            matrix colnames `medians_mat' = group median
+            forvalues g = 1/`ngroups' {
+                matrix `medians_mat'[`g', 1] = `g'
+                matrix `medians_mat'[`g', 2] = `median_`g''
+            }
+            local has_medians_mat = 1
+            * Medians beyond tmax() are returned but not drawn, since the
+            * plot stops there.
+            local max_med = 0
+            forvalues g = 1/`ngroups' {
+                local _med_drawn`g' = (`median_`g'' < . & ///
+                    (`median_`g'' <= `tmax_user' | `median_`g'' == `tmax_cmp'))
+                if `_med_drawn`g'' {
+                    local any_med = 1
+                    if `median_`g'' > `max_med' local max_med = `median_`g''
+                }
+            }
+        }
 
         * =========================================================================
         * Y AXIS: automatic range, or the numeric positions of a user ylabel()
@@ -1149,14 +1225,14 @@ program define kmplot, rclass
         local ylab_ok = 0
         local ylab_lo = 0
         local ylab_hi = `plot_scale'
-        quietly summarize `km_s' if _t <= `tmax_cmp', meanonly
+        quietly summarize `km_s' if `through_tmax', meanonly
         local _ytop = cond(r(N) > 0, r(max), 0)
         if "`ci'" != "" {
-            quietly summarize `km_ub' if _t <= `tmax_cmp', meanonly
+            quietly summarize `km_ub' if `through_tmax', meanonly
             if r(N) > 0 local _ytop = max(`_ytop', r(max))
         }
         if "`failure'" == "" local _ytop = 1
-        if "`median'" != "" local _ytop = max(`_ytop', 0.5)
+        if `any_med' local _ytop = max(`_ytop', 0.5)
         local _ytop = `_ytop' * `plot_scale'
         * ymax() can only widen the axis (Stata never clips), so a limit below
         * what is drawn is refused rather than reported as the axis used.
@@ -1189,23 +1265,30 @@ program define kmplot, rclass
                     * 6 * .1 = .6000000000000001)
                     local _yhi = real(string(`_yhi', "%21.15g"))
                 }
-                local _ydec = 0
-                while `_ydec' < 8 & ///
-                    abs(`_ydelta' * 10^`_ydec' - round(`_ydelta' * 10^`_ydec')) > 1e-6 {
-                    local ++_ydec
+                * Fixed decimals must distinguish adjacent ticks. Use a
+                * compact exponent when a step needs many leading zeros.
+                local _yfmt "%9.2e"
+                if `_ydelta' >= 1e-6 {
+                    local _ydec = 0
+                    while `_ydec' < 8 & ///
+                        abs(`_ydelta' * 10^`_ydec' - round(`_ydelta' * 10^`_ydec')) > 1e-10 {
+                        local ++_ydec
+                    }
+                    local _yint = max(1, floor(log10(max(`_yhi', 1))) + 1)
+                    local _ywid = `_yint' + `_ydec' + (`_ydec' > 0)
+                    local _yfmt "%`_ywid'.`_ydec'f"
                 }
-                local _yint = max(1, floor(log10(max(`_yhi', 1))) + 1)
-                local _ywid = `_yint' + `_ydec' + (`_ydec' > 0)
                 local _yhi_s = strtrim(string(`_yhi', "%12.0g"))
                 local _ydel_s = strtrim(string(`_ydelta', "%12.0g"))
-                local ylab_auto "0(`_ydel_s')`_yhi_s', format(%`_ywid'.`_ydec'f) angle(0) nogrid"
+                local ylab_auto "0(`_ydel_s')`_yhi_s', format(`_yfmt') angle(0) nogrid"
                 local ylab_hi = `_yhi'
             }
             local ylab_ok = 1
             local ymax_used = `ylab_hi'
         }
         else {
-            _kmplot_ylabnums `ylabel'
+            _kmplot_ylabnums `macval(ylabel)'
+            local _yl_hasopts = `_km_yl_hasopts'
             if `_km_yl_ok' {
                 local ylab_ok = 1
                 local ylab_lo = `_km_yl_lo'
@@ -1232,8 +1315,11 @@ program define kmplot, rclass
             * The positions are the numbers before the first comma outside
             * quoted label text.  A drawn table whose columns cannot be put
             * under the labels (#, minmax, none) is refused.
-            if "`timepoints'" == "" & `"`xlabel'"' != "" {
-                _kmplot_ylabnums `xlabel'
+            if `"`macval(xlabel)'"' != "" {
+                _kmplot_ylabnums `macval(xlabel)'
+                local _xl_hasopts = `_km_yl_hasopts'
+            }
+            if "`timepoints'" == "" & `"`macval(xlabel)'"' != "" {
                 local _xl_ok = 0
                 if `"`_km_yl_nums'"' != "" {
                     capture _kmplot_times, values(`"`_km_yl_nums'"')
@@ -1265,16 +1351,19 @@ program define kmplot, rclass
             if `"`macval(xtitle)'"' != "" {
                 local rt_xtitle_opt `"xtitle(`macval(_plot_xtitle)') xtopts(`macval(_sub_xtitle)') xtsize(`_size_xtitle')"'
             }
+            * Give both panels a suboption list. A quoted label can contain
+            * commas, so only the unquoted delimiter found above counts.
             local rt_xlabel_opt ""
-            if `"`xlabel'"' != "" {
-                local rt_xlabel_opt xlabel(`xlabel')
+            if `"`macval(xlabel)'"' != "" {
+                local rt_xspec `"`macval(xlabel)'"'
+                if !`_xl_hasopts' local rt_xspec `"`macval(rt_xspec)', labsize(small) noticks"'
+                local rt_xlabel_opt `"xlabel(`macval(rt_xspec)')"'
             }
-            local rt_ylabel_opt ""
-            if `"`ylabel'"' != "" {
-                local rt_ylabel_opt ylabel(`ylabel')
-            }
-            else {
-                local rt_ylabel_opt ylabel(`ylab_auto')
+            local rt_ylabel_opt "ylabel(`ylab_auto')"
+            if `"`macval(ylabel)'"' != "" {
+                local rt_yspec `"`macval(ylabel)'"'
+                if !`_yl_hasopts' local rt_yspec `"`macval(rt_yspec)',"'
+                local rt_ylabel_opt `"ylabel(`macval(rt_yspec)')"'
             }
 
             * Reload the installed helper so an older in-memory definition cannot
@@ -1298,13 +1387,13 @@ program define kmplot, rclass
             if `ylab_ok' local rt_ylabhi_opt "ylabhi(`ylab_hi')"
             local rt_mask_opt ""
             if `riskmask_k' > 0 {
-                local rt_mask_opt `"mask(`riskmask_k') masktext(`riskmask_text')"'
+                local rt_mask_opt `"mask(`riskmask_k') masktext(`"`macval(riskmask_text)'"')"'
             }
 
             * Kept for a second call: kmplot may redraw the risk panel with a
             * wider title margin once it has measured both panels.  Rows added
             * after this point (plot anchors, band rows) are not in the sample.
-            local _km_rt_args `"grpvar(`grpid') ngroups(`ngroups') colors(`colors') scheme(`scheme') xmax(`tmax') `tp_opt' graphname(`_kmplot_risk_graph') `macval(rt_xtitle_opt)' `rt_xlabel_opt' `rt_ylabel_opt' `rt_height_opt' `rt_flags' compvar(`km_comp') riskweight(`riskweight') `rt_mask_opt' regionopts(`macval(_km_region_only)') `rt_ylabhi_opt' callerversion("1.0.3") toptimeaxis"'
+            local _km_rt_args `"grpvar(`grpid') ngroups(`ngroups') colors(`colors') scheme(`scheme') xmax(`tmax') `tp_opt' graphname(`_kmplot_risk_graph') `macval(rt_xtitle_opt)' `macval(rt_xlabel_opt)' `macval(rt_ylabel_opt)' `rt_height_opt' `rt_flags' compvar(`km_comp') riskweight(`riskweight') `macval(rt_mask_opt)' regionopts(`macval(_km_region_only)') `rt_ylabhi_opt' callerversion("1.0.4") toptimeaxis"'
             tempvar _km_rt_row
             quietly gen byte `_km_rt_row' = 1
             _kmplot_risktable, `macval(_km_rt_args)'
@@ -1372,12 +1461,13 @@ program define kmplot, rclass
             quietly gen long `km_obs_t' = _n
             local _N_t = _N
             forvalues g = 1/`ngroups' {
-                quietly count if `grpid' == `g' & `km_anchor' == 0 & _t > `tmax_cmp'
+                quietly count if `grpid' == `g' & `km_anchor' == 0 & !`through_tmax'
                 if r(N) == 0 continue
                 quietly summarize `km_obs_t' if `grpid' == `g' & ///
-                    _t <= `tmax_cmp' & !missing(`km_s'), meanonly
+                    `through_tmax' & !missing(`km_s'), meanonly
                 if r(N) == 0 continue
                 local _src = r(max)
+                if _t[`_src'] >= `tmax_user' continue
                 local ++_N_t
                 quietly set obs `_N_t'
                 quietly replace `grpid' = `g' in `_N_t'
@@ -1393,7 +1483,7 @@ program define kmplot, rclass
             }
             drop `km_obs_t'
             sort `grpid' _t `km_tend'
-            quietly gen byte `km_inplot' = (_t <= `tmax_cmp' | `km_tend' == 1)
+            quietly gen byte `km_inplot' = `through_tmax'
         }
         else {
             quietly gen byte `km_inplot' = 1
@@ -1413,7 +1503,7 @@ program define kmplot, rclass
             matrix colnames `landmarks_mat' = group time estimate lower upper
             local _lm_row = 0
             forvalues g = 1/`ngroups' {
-                quietly summarize _t if `grpid' == `g' & `km_anchor' == 0, meanonly
+                quietly summarize _t if `grpid' == `g' & `km_anchor' == 0 & !`km_tend', meanonly
                 tempname lm_max
                 scalar `lm_max' = r(max)
                 forvalues _lmk = 1/`n_landmarks' {
@@ -1423,18 +1513,25 @@ program define kmplot, rclass
                     matrix `landmarks_mat'[`_lm_row', 1] = `g'
                     matrix `landmarks_mat'[`_lm_row', 2] = `tp'
                     quietly summarize `km_lm_obs' if `grpid' == `g' & ///
-                        _t <= `tc' & !missing(`km_s'), meanonly
+                        (_t <= `tp' | _t == `tc') & !`km_tend' & !missing(`km_s'), meanonly
                     if r(N) > 0 {
                         local _lm_obs = r(max)
                         * Past the group's last time the curve is known only
                         * if it has reached its end state: S = 0 (F = 1), or
                         * all-cause survival 0 for a cumulative incidence.
-                        if `has_compete' {
-                            if `tc' > scalar(`lm_max') & ///
-                                `km_sall'[`_lm_obs'] != 0 continue
+                        local supported = scalar(`lm_max') >= `tp' | scalar(`lm_max') == `tc'
+                        if !`supported' & `tc' < scalar(`lm_max') {
+                            * An exact censor can lie between the final float
+                            * event and the nominal time to which that event belongs.
+                            quietly count if `grpid' == `g' & !`km_anchor' & !`km_tend' & _t == `tc'
+                            local supported = r(N) > 0
                         }
-                        else if `tc' > scalar(`lm_max') & ///
-                            `km_s'[`_lm_obs'] != ("`failure'" != "") continue
+                        if !`supported' {
+                            if `has_compete' {
+                                if `km_sall'[`_lm_obs'] != 0 continue
+                            }
+                            else if `km_s'[`_lm_obs'] != ("`failure'" != "") continue
+                        }
                         matrix `landmarks_mat'[`_lm_row', 3] = `km_s'[`_lm_obs']
                         if "`ci'" != "" {
                             if !missing(`km_lb'[`_lm_obs']) {
@@ -1448,43 +1545,6 @@ program define kmplot, rclass
                 }
             }
             local has_landmarks_mat = 1
-        }
-
-        * =========================================================================
-        * COMPUTE MEDIANS
-        * =========================================================================
-
-        forvalues g = 1/`ngroups' {
-            local median_`g' = .
-        }
-
-        if "`median'" != "" {
-            local med_tol = sqrt(c(epsdouble))
-            forvalues g = 1/`ngroups' {
-                * With tied times the product-limit value can land a rounding
-                * error above 0.5 where it is exactly 0.5, so compare within
-                * R survival's quantile tolerance, sqrt(double epsilon).
-                if "`failure'" != "" {
-                    * CIF: first time where F(t) >= 0.5
-                    quietly summarize _t if `grpid' == `g' & ///
-                        `km_s' >= 0.5 - `med_tol' & !missing(`km_s') & _t > 0
-                }
-                else {
-                    * Survival: first time where S(t) <= 0.5
-                    quietly summarize _t if `grpid' == `g' & ///
-                        `km_s' <= 0.5 + `med_tol' & !missing(`km_s') & _t > 0
-                }
-                if r(N) > 0 {
-                    local median_`g' = r(min)
-                }
-            }
-            matrix `medians_mat' = J(`ngroups', 2, .)
-            matrix colnames `medians_mat' = group median
-            forvalues g = 1/`ngroups' {
-                matrix `medians_mat'[`g', 1] = `g'
-                matrix `medians_mat'[`g', 2] = `median_`g''
-            }
-            local has_medians_mat = 1
         }
 
         * Median annotation note: "Median: x" for one group, and
@@ -1652,18 +1712,6 @@ program define kmplot, rclass
         * --- Median reference lines ---
         if "`median'" != "" {
             * Single subtle horizontal reference at y=0.5
-            * Medians beyond tmax() are returned but not drawn, since the
-            * plot stops there.
-            local any_med = 0
-            local max_med = 0
-            forvalues g = 1/`ngroups' {
-                local _med_drawn`g' = (`median_`g'' < . & ///
-                    `median_`g'' <= `tmax_cmp')
-                if `_med_drawn`g'' {
-                    local any_med = 1
-                    if `median_`g'' > `max_med' local max_med = `median_`g''
-                }
-            }
             if `any_med' {
                 * Thin horizontal line from x=0 to just past the rightmost
                 * median, and not past tmax()
@@ -1834,8 +1882,8 @@ program define kmplot, rclass
         if `"`macval(_plot_pval_text)'"' != "" {
             if `"`pvalueat'"' != "" {
                 local p_place "`pvalue_place'"
-                local p_y = `pvalue_y'
-                local p_x = `pvalue_x'
+                local p_y "`pvalue_y'"
+                local p_x "`pvalue_x'"
             }
             else {
                 * Keyword positions sit 5% inside the drawn y range, with the
@@ -1847,25 +1895,23 @@ program define kmplot, rclass
                 quietly summarize `km_y' if `km_inplot' == 1, meanonly
                 local p_ylo = r(min)
                 local p_yhi = r(max)
-                local p_yvars ""
-                if "`ci'" != "" & "`cistyle'" == "band" & `has_stepband' {
-                    local p_yvars "`blo' `bhi'"
-                }
-                else if "`ci'" != "" & "`cistyle'" == "line" {
-                    local p_yvars "`plb' `pub'"
-                }
-                foreach _pv of local p_yvars {
-                    quietly summarize `_pv', meanonly
-                    if r(N) > 0 {
-                        local p_ylo = min(`p_ylo', r(min))
-                        local p_yhi = max(`p_yhi', r(max))
+                * Both CI styles draw the same bounds on the visible rows.
+                if "`ci'" != "" {
+                    foreach _pv in `plb' `pub' {
+                        quietly summarize `_pv' if `km_inplot' == 1, meanonly
+                        if r(N) > 0 {
+                            local p_ylo = min(`p_ylo', r(min))
+                            local p_yhi = max(`p_yhi', r(max))
+                        }
                     }
                 }
-                if "`median'" != "" {
-                    if `any_med' {
-                        local p_ylo = min(`p_ylo', 0)
-                        local p_yhi = max(`p_yhi', 0.5 * `plot_scale')
-                    }
+                if `ymax_user' < . {
+                    local p_ylo = min(`p_ylo', 0)
+                    local p_yhi = max(`p_yhi', `ymax_user')
+                }
+                if `any_med' {
+                    local p_ylo = min(`p_ylo', 0)
+                    local p_yhi = max(`p_yhi', 0.5 * `plot_scale')
                 }
                 local p_lab_ok = `ylab_ok'
                 local p_lab_lo = `ylab_lo'
@@ -1927,18 +1973,13 @@ program define kmplot, rclass
             * Match the risk panel's axis and plot-region geometry.  Invisible
             * labels reserve the same endpoint space while the visible labels sit
             * above the risk table.
-            if `"`xlabel'"' != "" {
-                if strpos(`"`xlabel'"', ",") {
-                    local rt_main_xlabel xlabel(`xlabel' nogrid labcolor(none))
-                }
-                else {
-                    local rt_main_xlabel xlabel(`xlabel', labsize(small) noticks nogrid labcolor(none))
-                }
+            if `"`macval(xlabel)'"' != "" {
+                local rt_main_xlabel `"xlabel(`macval(rt_xspec)' nogrid labcolor(none))"'
             }
             else {
                 local rt_main_xlabel "xlabel(`risk_timepoints', labsize(small) noticks nogrid labcolor(none))"
             }
-            local rt_main_base `"xtitle("") `rt_main_xlabel' xscale(range(0 `tmax') noextend) plotregion(margin(l=`risk_plot_left' r=`risk_plot_right' t=2 b=0)) graphregion(margin(l=0 t=0 b=0))"'
+            local rt_main_base `"xtitle("") `macval(rt_main_xlabel)' xscale(range(0 `tmax') noextend) plotregion(margin(l=`risk_plot_left' r=`risk_plot_right' t=2 b=0)) graphregion(margin(l=0 t=0 b=0))"'
             twoway `macval(tw_layers)', `macval(tw_opts)' `macval(rt_main_base)' ///
                 nodraw name(`_kmplot_main_graph', replace)
 
@@ -2428,7 +2469,7 @@ end
 * Numeric positions of a ylabel() or xlabel() specification: the numbers
 * outside quoted label text, before the first comma.  Sets _km_yl_ok (1 when
 * a numeric list was found), _km_yl_lo/_km_yl_hi and _km_yl_nums (the number
-* tokens as typed) in the caller.
+* tokens as typed) and _km_yl_hasopts (unquoted comma) in the caller.
 capture program drop _kmplot_ylabnums
 program define _kmplot_ylabnums
     version 16.0
@@ -2438,11 +2479,15 @@ program define _kmplot_ylabnums
     local lo = .
     local hi = .
     capture noisily {
-        local rest `"`0'"'
+        local rest `"`macval(0)'"'
         local nums ""
-        while `"`rest'"' != "" {
+        local hasopts = 0
+        while `"`macval(rest)'"' != "" {
             gettoken tok rest : rest, parse(" ,") quotes
-            if `"`tok'"' == "," continue, break
+            if `"`macval(tok)'"' == "," {
+                local hasopts = 1
+                continue, break
+            }
             if `"`tok'"' == "" continue
             mata: st_local("_isq", strofreal(anyof((char(34), char(96)), substr(st_local("tok"), 1, 1))))
             if `_isq' continue
@@ -2462,6 +2507,7 @@ program define _kmplot_ylabnums
     local rc = _rc
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
+    c_local _km_yl_hasopts `hasopts'
     c_local _km_yl_ok `ok'
     c_local _km_yl_lo `lo'
     c_local _km_yl_hi `hi'

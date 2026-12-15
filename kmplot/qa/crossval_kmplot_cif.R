@@ -55,5 +55,7 @@ res <- do.call(rbind, out)
 res$time <- sprintf("%.17g", res$time)
 res$est <- sprintf("%.17g", res$est)
 write.csv(res, args[2], row.names = FALSE, quote = FALSE)
-cat("rows", nrow(res), "survival", as.character(packageVersion("survival")),
-    "cmprsk", as.character(packageVersion("cmprsk")), "\n")
+cat("rows", nrow(res), "\n")
+for (pkg in c("survival", "cmprsk")) {
+  cat(sprintf("REFERENCE: %s %s\n", pkg, packageVersion(pkg)))
+}

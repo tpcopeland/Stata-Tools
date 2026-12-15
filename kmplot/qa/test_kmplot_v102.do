@@ -501,6 +501,7 @@ capture noisily {
     }
     erase "`svg'"
     assert _N == `N0'
+    assert !matmissing(_v102_rt0) & !matmissing(_v102_rt1)
     assert mreldif(_v102_rt0, _v102_rt1) == 0
     assert `"`cells0'"' == `"`cells1'"'
 }
@@ -575,7 +576,9 @@ capture noisily {
     quietly summarize y if txt == "First", meanonly
     local y1 = r(mean)
     quietly summarize x if txt == "First", meanonly
-    assert `y2' < `y1' - 1 | (abs(`y2' - `y1') <= 1 & `x2' < r(mean))
+    assert !missing(`x2', `y2', `y1', r(mean))
+    * A shared legend row has a common SVG baseline.
+    assert `y2' < `y1' | (`y2' == `y1' & `x2' < r(mean))
     restore
     * label(): had kmplot prepended order(# "label"), label() could not
     * change the text
@@ -734,9 +737,10 @@ capture noisily {
     preserve
     _v102_texts using "`svg'"
     quietly summarize y if txt == "A", meanonly
+    assert r(N) == 1
     local y1 = r(mean)
     quietly summarize y if txt == "B", meanonly
-    assert abs(r(mean) - `y1') < 1
+    assert r(N) == 1 & !missing(`y1') & r(mean) == `y1'
     restore
     _v102_data 1
     * an explicit position() in legend() is the user's: no corner reported
@@ -859,6 +863,7 @@ capture noisily {
     quietly sts generate s_km = s if dv == .1
     quietly summarize s_km if dv == .1 & _t <= 10, meanonly
     local want = r(min)
+    assert !missing(L[1, 3], `want')
     assert reldif(L[1, 3], `want') < 1e-10
     * a float by() variable typed in decimal still matches
     quietly gen float fv = cond(drug == 1, .1, cond(drug == 2, .2, .3))

@@ -389,6 +389,7 @@ capture noisily {
     quietly stset studytime, failure(died)
     * expect: EXACT
     qa_hostile_strings, check(_kmplot_qa_text) result(r(pvalue_label))
+    assert r(n) == 9 & wordcount("`r(names)'") == r(n)
 }
 local test_rc = _rc
 capture restore

@@ -41,8 +41,10 @@ program define _kmce_data
     gen byte keepme = id > 3
     drop t1 t2 tc
     quietly count if status == 1
+    assert !missing(r(N))
     assert r(N) >= 10
     quietly count if status == 2
+    assert !missing(r(N))
     assert r(N) >= 10
     if "`wt'" == "" quietly stset t if keepme, failure(status == 1)
     else quietly stset t [`wt'=w] if keepme, failure(status == 1)

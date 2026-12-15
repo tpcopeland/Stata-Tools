@@ -6,8 +6,8 @@ set varabbrev off
 set graphics off
 capture log close _all
 log using "validation_fixture_truth.log", text replace
-local pkgdir=regexr("`c(pwd)'","/qa$","")
-adopath ++ "`pkgdir'"
+quietly do "_kmplot_qa_common.do"
+_kmplot_qa_bootstrap
 quietly do "_qa_fx_a2.do"
 quietly do "_qa_hostile.do"
 capture program drop _qakm_oracle

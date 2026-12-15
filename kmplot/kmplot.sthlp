@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.0.3  30nov2026}{...}
+{* *! version 1.0.4  15dec2026}{...}
 {vieweralsosee "sts graph" "help sts graph"}{...}
 {vieweralsosee "stci" "help stci"}{...}
 {vieweralsosee "sts test" "help sts test"}{...}
@@ -154,7 +154,8 @@ example, after {cmd:stset exit, failure(cause == 1)},
 {cmd:compete(cause == 2)} makes death from other causes the competing event. {it:exp}
 is evaluated on the records in the analysis sample; a record is a
 competing event when {cmd:_d} is 0, {it:exp} is true, and {cmd:stset}
-{cmd:exit()} did not cut the record short. {opt compete()} implies a
+{cmd:exit()} did not cut the record short. With {cmd:id()}, the earliest
+exit for that subject applies even if another record supplied it. {opt compete()} implies a
 cumulative incidence plot ({opt failure} is accepted and redundant); the
 default y-axis title is "Cumulative incidence". It is an error (r(459)) for
 {it:exp} to be true on a record that is also an {cmd:stset} failure, or, with
@@ -360,8 +361,9 @@ missing unless all-cause survival has reached zero. If {opt ci} is
 specified, lower and upper bounds are included in {cmd:r(landmarks)}. Explicit
 times retain double precision. Beyond a group's last observed follow-up,
 estimates and bounds are missing unless survival has reached zero (failure has
-reached one); that terminal value remains defined. Bounds are missing wherever
-the survival estimate is exactly 1 or 0 (see {it:{help kmplot##methods:Method notes}}).{p_end}
+reached one). That terminal value remains defined. Survival bounds are
+missing before the first failure and after survival reaches zero
+(see {it:{help kmplot##methods:Method notes}}).{p_end}
 
 {dlgtab:Censoring}
 
@@ -381,7 +383,7 @@ sample.{p_end}
 text: {bf:bottomright} (default), {bf:topright},
 {bf:topleft}, {bf:bottomleft}. The anchor sits 5% of the y range inside the
 top or bottom of the drawn y axis, taken as the span of the plotted curves,
-bands, and median lines together with any numeric {opt ylabel()} list. Top
+bands, drawn median lines, numeric {opt ylabel()} positions and {opt ymax()}. Top
 positions are centred vertically on the anchor; bottom positions draw the
 text above it, clear of the time axis. The coordinates and placement used are returned in
 {cmd:r(pvalue_y)}, {cmd:r(pvalue_x)}, and {cmd:r(pvalue_placement)}. The
@@ -464,7 +466,7 @@ use {cmd:0(0.25)1} ({cmd:0(25)100} with {opt percent}), and failure and
 cumulative incidence plots run from 0 to a rounded value just above the
 largest plotted value, including drawn confidence limits, with about five
 labels formatted to the precision of the step (a step of 0.002 gives
-{cmd:%5.3f}). Text labels such as {cmd:ylabel(0 "0" 0.002 "0.2")} are
+{cmd:%5.3f}). Steps below 0.000001 use scientific notation. Text labels such as {cmd:ylabel(0 "0" 0.002 "0.2")} are
 accepted; the numbers before the quoted texts give the axis range used to
 lay out the risk table and the p-value.{p_end}
 
@@ -502,13 +504,12 @@ group keys and labels and changes only the legend's placement and look.{p_end}
 
 {phang}{opt legendpos(string)} places the legend in a corner inside the
 plot: {bf:topleft}, {bf:topright}, {bf:bottomleft}, {bf:bottomright}, or
-{bf:auto} (the default). {bf:auto} picks the corner the curves leave empty:
+{bf:auto} (the default). {bf:auto} picks the corner the curves leave empty. It uses
 {bf:topright} for survival curves, which start at the top left and fall, and
 {bf:topleft} for failure and {opt compete()} incidence curves, which start at
 the bottom left and rise. With {opt legend()}, {opt legendpos()} sets only the
 corner, and a {cmd:position()} inside {opt legend()}, or a {cmd:ring()} that
-puts the legend outside the plot, wins;
-without {opt legendpos()}, {opt legend()} is placed as Stata places it. The
+puts the legend outside the plot, wins; without {opt legendpos()}, {opt legend()} is placed as Stata places it. The
 legend and the {opt pvalue} text never share a corner: naming the same corner
 in {opt legendpos()} and {opt pvaluepos()} is an error, and otherwise whichever
 of the two {cmd:kmplot} placed moves to the next empty corner ({bf:topleft},
@@ -549,8 +550,8 @@ tied times repeat (two deaths at time 1 give two rows), plus one time-zero
 row per group flagged by {cmd:anchor}; {cmd:group} and {cmd:time} therefore
 do not identify rows. {cmd:lower} and {cmd:upper} are missing unless
 {opt ci} is specified. {cmd:se}, {cmd:lower}, and
-{cmd:upper} are missing where the estimate itself is 1 or 0: survival or
-cumulative failure 1 or 0, and, with {opt compete()}, cumulative incidence 0
+{cmd:upper} are missing before the first failure or when survival reaches
+zero. With {opt compete()}, they are missing at cumulative incidence 0
 (before the first event of interest) or 1 (all-cause survival 0 with no
 competing event: every subject failed from the event of interest). An
 all-cause survival of 0 with a cumulative incidence below 1 keeps its
@@ -562,8 +563,8 @@ dataset label, notes, characteristics (including {cmd:stset} settings), or
 value labels from the data in memory. Their names are checked before the
 graph is drawn: the {cmd:replace} suboption must be spelled out, as with
 {cmd:save}, and {opt export()}, {opt saving()}, and {opt risksaving()} must
-name different files (r(198)). The names are compared as they are written:
-{cmd:.dta} is added to a {opt saving()} or {opt risksaving()} name without an
+each have a nonempty filename and name different files (r(198)). To compare
+the names, {cmd:kmplot} adds {cmd:.dta} to a {opt saving()} or {opt risksaving()} name without an
 extension ({opt export()} writes the name as given), relative paths are taken
 from the working directory, a directory reached through a symbolic link is
 the directory it points to, and case is ignored where the file system ignores
@@ -609,16 +610,22 @@ may not be combined with {opt export()} (r(198)), because
 {title:Method notes}
 
 {pstd}
-{cmd:kmplot} uses Stata's survival-time machinery after {cmd:stset}. Kaplan-Meier
-estimates and Greenwood standard errors are generated with
-{cmd:sts generate} (Kaplan and Meier
-1958; StataCorp, {manlink ST sts generate}). Confidence intervals use the requested
+After {cmd:stset}, {cmd:kmplot} computes Kaplan-Meier survival estimates and
+Greenwood standard errors (Kaplan and Meier 1958, {manlink ST sts generate}). For
+unweighted curves without {opt median}, it uses {cmd:sts generate}. With
+weights or {opt median}, it sums each risk set directly and carries
+roundoff from each multiplication into the next. This preserves small risk
+sets after a large censoring weight leaves and distinguishes an exact half
+from a value just above it. Confidence intervals use the requested
 {opt level()} and the selected
 transformation: log-log by default, log, or plain Wald intervals. Bounds are
 reported only where 0 < S(t) < 1. Where the estimate is exactly 1 (before the
 first event, including the time-zero anchor) or exactly 0, the bounds are
 missing under every transformation, as in {cmd:sts list}; shaded bands
-therefore begin at the first event time. Where a curve steps to 0 (1 with
+therefore begin at the first event time. A small positive weighted failure
+probability can make the stored survival value round to 1. In that case,
+the accumulated failure probability still determines the limits. Where a
+curve steps to 0 (1 with
 {opt failure}), the drawn band or CI lines carry the last bounds to that
 time, as {cmd:sts graph, ci} does, so they end where the curve ends; the
 returned and saved bounds stay missing there.{p_end}
@@ -640,7 +647,10 @@ time variable is stored as {cmd:float} (Stata's default storage type) and
 {cmd:stset} used a constant {cmd:origin()} and {cmd:scale()}, a requested
 time {it:t} stands for the records whose time variable holds float({it:t}): {cmd:landmark(0.3)}
 includes a death recorded at 0.3, which a float holds as
-0.30000001. With a {cmd:double} time variable, or an {cmd:origin()} that
+0.30000001. Both the exact requested time and its stored float value
+count as ties for that request. Other administrative cutoffs set by
+{cmd:enter()} or {cmd:exit()} keep their order relative to the exact
+time. With a {cmd:double} time variable, or an {cmd:origin()} that
 varies by record, times are compared exactly. {cmd:sts list, at()} compares
 exactly and so can differ from {cmd:kmplot} at float times.{p_end}
 
@@ -653,9 +663,9 @@ weights), n_j is the number at risk just before t_j (records with
 _t0 < t_j <= _t, so delayed entry and {cmd:id()} data are honoured), d1_j the
 events of interest, and d2_j the competing events. n_j is summed over the
 records at risk, not taken as a difference of running totals, so a small risk
-set is not lost beside a very large weight that has left or has yet to enter.
-It is an error (r(459)) for n_j to be zero or negative, or smaller than
-d1_j + d2_j, at a time with events, which nonnegative weights cannot produce. Then
+set is not lost beside a very large weight that has left or has yet to
+enter. At an event time, n_j must be positive, d1_j and d2_j must each be
+nonnegative, and their sum must not exceed n_j (r(459)). Then
 S(t_j) = prod_{c -(}i<=j{c )-} [1 - (d1_i + d2_i)/n_i] is the all-cause
 Kaplan-Meier, and F(t) = sum_{c -(}t_j<=t{c )-} S(t_{c -(}j-1{c )-}) d1_j/n_j. Events
 at t_j precede censoring at t_j. Multiplying all weights by a constant
@@ -680,8 +690,7 @@ weights, standard errors and bounds agree with {cmd:stcompet} to rounding
 error, except that where F reaches 1 {cmd:kmplot} reports no standard error
 (the variance is degenerate there) while {cmd:stcompet} reports a standard
 error of 0; neither reports bounds there. The variance is not valid under
-probability or importance weights, so {opt ci} is refused there (r(198));
-point estimates, {opt landmark()},
+probability or importance weights, so {opt ci} is refused there (r(198)); point estimates, {opt landmark()},
 and {opt saving()} remain available and saved standard errors are missing.{p_end}
 
 {pstd}
@@ -699,7 +708,9 @@ censoring; departures from a group are.{p_end}
 With {cmd:stset} importance weights ({cmd:iweight}s), {opt ci} and {opt pvalue}
 are allowed, as they are by {cmd:sts}, and the Greenwood standard errors and the
 log-rank test then treat the weights as frequency counts. Use them only when
-that interpretation is intended.{p_end}
+that interpretation is intended. For either estimator, missing weights
+in the analysis sample, overflowing risk totals and invalid weighted event
+counts are errors (r(459)).{p_end}
 
 
 {marker examples}{...}
@@ -844,8 +855,7 @@ observations. {it:Scandinavian Journal of Statistics} 5: 141{c -}150.{p_end}
 {phang}
 Choudhury, J. B. 2002. Non-parametric confidence interval estimation for
 competing risks analysis: application to contraceptive data. {it:Statistics in Medicine}
-21: 1129{c -}1144. {browse "https://doi.org/10.1002/sim.1070":doi:10.1002/sim.1070}.
-Cited as given by Coviello and Boggess (2004).{p_end}
+21: 1129{c -}1144. {browse "https://doi.org/10.1002/sim.1070":doi:10.1002/sim.1070}. Cited as given by Coviello and Boggess (2004).{p_end}
 
 {phang}
 Coviello, V., and M. Boggess. 2004. Cumulative incidence estimation in the
@@ -880,7 +890,7 @@ confidence interval, and the log-rank test.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.0.3, 2026-11-30{p_end}
+{pstd}Version 1.0.4, 2026-12-15{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

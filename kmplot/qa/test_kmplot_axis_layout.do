@@ -284,12 +284,15 @@ foreach mode in failure cif failure_ci cif_ci {
         }
         restore
         * the fixture is rare: well under 20 percent
+        assert !missing(`top', `pmax', `ymax')
         assert `top' < .3 & `pmax' > .02
         assert `ymax' >= `top' - 1e-12
         assert `ymax' <= 1.6 * `top'
         _kmax_yticks using "`sv'.svg"
+        assert !missing(r(n))
         assert r(n) >= 3 & r(n) <= 8
         assert r(vmin) == 0
+        assert !missing(r(vmax))
         assert r(vmax) <= `ymax' + 1e-9 & r(vmax) >= 0.6 * `ymax'
         * the curve top, read back through the ticks, is the estimate maximum
         local a = r(a)
@@ -298,6 +301,7 @@ foreach mode in failure cif failure_ci cif_ci {
         local c1 = r(miny)
         _kmax_curve using "`sv'.svg", color(#D55E00)
         local c2 = r(miny)
+        assert !missing(`c1', `c2')
         local ytop = min(`c1', `c2')
         local drawn = `a' + `b' * `ytop'
         assert abs(`drawn' - `pmax') < 0.04 * `ymax'
@@ -313,7 +317,9 @@ capture noisily {
     assert r(ymax) == 0.5
     graph export "`sv'.svg", name(l3) as(svg) replace
     _kmax_yticks using "`sv'.svg"
+    assert !missing(r(n))
     assert r(n) >= 3 & r(n) <= 8
+    assert !missing(r(vmin), r(vmax))
     assert r(vmin) == 0 & r(vmax) <= 0.5 + 1e-9 & r(vmax) >= 0.3
     kmplot, by(g) compete(status == 2) ymax(0.25) name(l3, replace)
     assert r(ymax) == 0.25
@@ -334,6 +340,7 @@ capture noisily {
     quietly summarize estimate, meanonly
     local emax = r(max)
     restore
+    assert !missing(`emax', `umax')
     assert `emax' < .2 & `umax' > .2
     * below the curve, and (with ci drawn) below the upper limit: rc 198
     _kmqa_expect, rc(198) cmd(kmplot, by(g) failure ymax(`=`emax'/2') name(l4, replace))
@@ -377,9 +384,14 @@ foreach mode in failure cif survival {
         local ymax1 = r(ymax)
         matrix `L1' = r(landmarks)
         * estimates, landmarks and saved curve are proportions in both runs
+        * Without ci, only group, time and estimate are populated.
+        matrix `L0' = `L0'[1..., 1..3]
+        matrix `L1' = `L1'[1..., 1..3]
+        assert !matmissing(`L0') & !matmissing(`L1')
         assert mreldif(`L0', `L1') < 1e-12
         _kmqa_curvediff, a("`cv0'") b("`cv1'")
-        assert r(unmatched) == 0 & r(maxdiff) < 1e-12 & r(n) > 50
+        assert !missing(r(unmatched), r(maxdiff), r(n))
+        assert r(unmatched) == 0 & r(tied) == 0 & r(maxdiff) < 1e-12 & r(n) > 50
         * titles
         if "`mode'" == "failure" assert `"`ytitle1'"' == `"`ytitle0' (%)"'
         if "`mode'" == "cif" assert `"`ytitle1'"' == "Cumulative incidence (%)"
@@ -403,13 +415,16 @@ foreach mode in failure cif survival {
             restore
             assert `ymax1' >= `pmax' - 1e-9 & `ymax1' <= 1.6 * `pmax'
             _kmax_yticks using "`sv'.svg"
+            assert !missing(r(n), r(vmin))
             assert r(n) >= 3 & r(n) <= 8 & r(vmin) == 0
+            assert !missing(r(vmax))
             assert r(vmax) <= `ymax1' + 1e-9 & r(vmax) >= 0.6 * `ymax1'
             local a = r(a)
             local b = r(b)
             _kmax_curve using "`sv'.svg", color(#0072B2)
             local c1 = r(miny)
             _kmax_curve using "`sv'.svg", color(#D55E00)
+            assert !missing(`c1', r(miny))
             local drawn = `a' + `b' * min(`c1', r(miny))
             assert abs(`drawn' - `pmax') < 0.04 * `ymax1'
         }
@@ -471,6 +486,7 @@ capture noisily {
     preserve
     use "`cv'", clear
     quietly summarize estimate, meanonly
+    assert !missing(r(max))
     assert r(max) < .2 & r(max) > .06
     restore
     foreach pct in 0 1 {
@@ -512,12 +528,14 @@ capture noisily {
     graph export "`sv'.svg", name(c1) as(svg) replace
     _kmqa_svgcanvas using "`sv'.svg"
     * control: sj's own outer colour is not white
+    assert !missing(r(n))
     assert r(n) >= 1
     assert strpos(" `r(fills)' ", " #FFFFFF ") == 0
     local grey "`r(fills)'"
     kmplot, by(g) risktable timepoints(0 2 4 6 8) scheme(sj) graphregion(color(white)) name(c1, replace)
     graph export "`sv'.svg", name(c1) as(svg) replace
     _kmqa_svgcanvas using "`sv'.svg"
+    assert !missing(r(n))
     assert r(n) >= 1
     foreach f in `r(fills)' {
         assert "`f'" == "#FFFFFF"
@@ -526,6 +544,7 @@ capture noisily {
     kmplot, by(g) scheme(sj) graphregion(color(white)) name(c1b, replace)
     graph export "`sv'.svg", name(c1b) as(svg) replace
     _kmqa_svgcanvas using "`sv'.svg"
+    assert !missing(r(n)) & r(n) >= 1
     foreach f in `r(fills)' {
         assert "`f'" == "#FFFFFF"
     }
@@ -541,6 +560,7 @@ capture noisily {
         combineopts(graphregion(color(red))) name(c2, replace)
     graph export "`sv'.svg", name(c2) as(svg) replace
     _kmqa_svgcanvas using "`sv'.svg"
+    assert !missing(r(n))
     assert r(n) >= 1
     foreach f in `r(fills)' {
         assert "`f'" == "#FF0000"
@@ -622,7 +642,10 @@ capture noisily {
     local red1 = r(miny)
     * black now belongs to g = 1 (the higher curve), red to g = 0
     assert `blk1' < `red1'
-    assert abs(`blk1' - `red0') < 1.5 & abs(`red1' - `blk0') < 1.5
+    * Reordering the same two lines swaps their colours, preserving the
+    * exact SVG coordinates of both endpoints on the unchanged axes.
+    assert !missing(`blk1', `red0', `red1', `blk0')
+    assert `blk1' == `red0' & `red1' == `blk0'
     * lpattern(): the first listed pattern goes to the first drawn group.  A
     * dashed curve is drawn as many short segments, a solid one as one path.
     kmplot, by(g) failure colors(black black) lpattern(solid dash) byorder(1 0) name(o2, replace)
@@ -630,6 +653,7 @@ capture noisily {
     _kmax_curve using "`sv'.svg", color(#000000)
     * a dashed curve is many short segments, a solid one a single path: one
     * solid path and one dashed run of segments, both black
+    assert !missing(r(npaths), r(nlines))
     assert r(npaths) >= 1 & r(nlines) > 20
     local dashed_lines = r(nlines)
     kmplot, by(g) failure colors(black black) lpattern(solid solid) byorder(1 0) name(o2, replace)
@@ -716,7 +740,7 @@ capture noisily {
     kmplot, by(g) risktable name(h1, replace)
     local tp0 "`r(timepoints)'"
     local last : word `=wordcount("`tp0'")' of `tp0'
-    assert `last' > 3
+    assert !missing(`last') & `last' > 3
     * explicit timepoints inside tmax are honoured exactly
     kmplot, by(g) risktable tmax(3) timepoints(0 1 2 3) name(h1, replace)
     assert "`r(timepoints)'" == "0 1 2 3"
@@ -732,6 +756,10 @@ capture noisily {
     matrix `A' = r(landmarks)
     kmplot, by(g) compete(status == 2) landmark(2 3 6) tmax(3) saving("`cv1'", replace) name(h2, replace)
     matrix `B' = r(landmarks)
+    * Without ci, only group, time and estimate are populated.
+    matrix `A' = `A'[1..., 1..3]
+    matrix `B' = `B'[1..., 1..3]
+    assert !matmissing(`A') & !matmissing(`B')
     assert mreldif(`A', `B') < 1e-14
     assert !missing(`B'[3, 3]) & !missing(`B'[6, 3])
     * saved curve rows up to tmax are identical
@@ -744,7 +772,8 @@ capture noisily {
     save "`cv1'", replace
     restore
     _kmqa_curvediff, a("`cv0'") b("`cv1'")
-    assert r(unmatched) == 0 & r(maxdiff) < 1e-14 & r(n) > 20
+    assert !missing(r(unmatched), r(maxdiff), r(n))
+    assert r(unmatched) == 0 & r(tied) == 0 & r(maxdiff) < 1e-14 & r(n) > 20
 }
 _kmqa_record, name("H2 tmax(): estimates unchanged, landmark(6) beyond tmax(3) returned") rc(`=_rc')
 
@@ -784,27 +813,33 @@ capture noisily {
     assert `"`r(group_labels)'"' == "Anti-CD20 | Natalizumab"
     assert `"`r(xtitle)'"' == "Years since starting treatment"
     assert `"`r(ytitle)'"' == "Cumulative incidence (%)"
+    local ymax = r(ymax)
     graph export "`png'.png", name(fig1) as(png) width(1600) replace
     confirm file "`png'.png"
     graph export "`svg'.svg", name(fig1) as(svg) replace
     * white background
     _kmqa_svgcanvas using "`svg'.svg"
+    assert !missing(r(n)) & r(n) >= 1
     foreach f in `r(fills)' {
         assert "`f'" == "#FFFFFF"
     }
-    * percent axis, labels automatic, curve top = 100 x the 5-year-or-later maximum
-    local ymax = r(ymax)
+    * The top tick should be near the returned percent-scale limit.
     _kmax_yticks using "`svg'.svg"
+    assert !missing(`ymax', r(vmax))
+    assert inrange(r(vmax), 0.6 * `ymax', `ymax' + 1e-9)
+    assert !missing(r(n), r(vmin))
     assert r(n) >= 3 & r(n) <= 8 & r(vmin) == 0
     * anti-CD20 drawn first: first legend entry and first table row
     preserve
     _kmqa_svgtext using "`svg'.svg"
     keep if vis & (txt == "Natalizumab" | txt == "Anti-CD20")
     sort y
+    assert _N == 4
     assert txt[1] == "Anti-CD20" & txt[3] == "Anti-CD20"
     restore
     * solid then dash, both black: one path (solid) and many segments (dash)
     _kmax_curve using "`svg'.svg", color(#000000)
+    assert !missing(r(npaths), r(nlines))
     assert r(npaths) >= 1 & r(nlines) > 10
 }
 _kmqa_record, name("X1 the spec's target call: estimator, scale, order, white canvas, percent labels, line styles") rc(`=_rc')

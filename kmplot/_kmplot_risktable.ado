@@ -1,4 +1,4 @@
-*! _kmplot_risktable Version 1.0.3  2026/11/30
+*! _kmplot_risktable Version 1.0.4  2026/12/15
 *! Risk table helper for kmplot
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -142,8 +142,8 @@ program define _kmplot_risktable, rclass
             }
         }
 
-        * cmptimes: each timepoint at the precision of the stset data,
-        * used for every comparison with _t and _t0.
+        * A float-recorded boundary can tie the requested time even when
+        * an administrative entry or exit is stored at the exact double.
         _kmplot_times, values("`timepoints'") stmatch
         local timepoints "`r(times)'"
         local cmptimes "`r(cmptimes)'"
@@ -204,39 +204,27 @@ program define _kmplot_risktable, rclass
         matrix `rtfmat' = J(`ngroups' * `ntp', 3, 0)
         matrix colnames `rtfmat' = at_risk_masked events_masked censored_masked
 
+        * Carry weighted sums as exact double literals through the locals
+        * used for r(risktable), risksaving() and the cell labels.
         forvalues g = 1/`ngroups' {
             forvalues j = 1/`ntp' {
                 local tp : word `j' of `timepoints'
                 local tc : word `j' of `cmptimes'
+                local atrisk "(_t >= `tp' | _t == `tc')"
+                if `has_t0' {
+                    local atrisk "`atrisk' & ((_t0 < `tp' & _t0 != `tc') | (_t0 == 0 & `tp' >= 0))"
+                }
                 if `"`st_id'"' != "" {
-                    if `has_t0' {
-                        quietly egen byte `rt_tag' = tag(`st_id') ///
-                            if _t >= `tc' & ///
-                            (_t0 < `tc' | (_t0 == 0 & `tp' == 0)) & ///
-                            `grpvar' == `g'
-                    }
-                    else {
-                        quietly egen byte `rt_tag' = tag(`st_id') ///
-                            if _t >= `tc' & `grpvar' == `g'
-                    }
+                    quietly egen byte `rt_tag' = tag(`st_id') if `atrisk' & `grpvar' == `g'
                     quietly summarize `rt_weight' if `rt_tag' == 1, meanonly
-                    local wrisk_`g'_`j' = r(sum)
+                    local wrisk_`g'_`j' : display %21x r(sum)
                     quietly count if `rt_tag' == 1
                     local prisk_`g'_`j' = r(N)
                     quietly drop `rt_tag'
                 }
                 else {
-                    if `has_t0' {
-                        quietly summarize `rt_weight' ///
-                            if _t >= `tc' & ///
-                            (_t0 < `tc' | (_t0 == 0 & `tp' == 0)) & ///
-                            `grpvar' == `g', meanonly
-                    }
-                    else {
-                        quietly summarize `rt_weight' ///
-                            if _t >= `tc' & `grpvar' == `g', meanonly
-                    }
-                    local wrisk_`g'_`j' = r(sum)
+                    quietly summarize `rt_weight' if `atrisk' & `grpvar' == `g', meanonly
+                    local wrisk_`g'_`j' : display %21x r(sum)
                     local prisk_`g'_`j' = r(N)
                 }
             }
@@ -248,30 +236,32 @@ program define _kmplot_risktable, rclass
 
         forvalues g = 1/`ngroups' {
             forvalues j = 1/`ntp' {
+                local tp : word `j' of `timepoints'
                 local tc : word `j' of `cmptimes'
+                local exited "(_t <= `tp' | _t == `tc')"
                 quietly summarize `rt_weight' ///
-                    if _t <= `tc' & _d == 1 & `grpvar' == `g', meanonly
-                local wevt_`g'_`j' = r(sum)
+                    if `exited' & _d == 1 & `grpvar' == `g', meanonly
+                local wevt_`g'_`j' : display %21x r(sum)
                 local pevt_`g'_`j' = r(N)
                 quietly summarize `rt_weight' ///
-                    if _t <= `tc' & `rt_loss' == 1 & `grpvar' == `g', meanonly
-                local wcens_`g'_`j' = r(sum)
+                    if `exited' & `rt_loss' == 1 & `grpvar' == `g', meanonly
+                local wcens_`g'_`j' : display %21x r(sum)
                 local pcens_`g'_`j' = r(N)
                 * People behind each count, on the displayed basis (the at-risk
                 * count already is one): the mask is judged on these.
                 local brisk = cond("`riskweight'" == "stset", ///
                     `wrisk_`g'_`j'', `prisk_`g'_`j'')
                 quietly summarize `rt_weight' ///
-                    if _t <= `tc' & `rt_etag' == 1 & `grpvar' == `g', meanonly
+                    if `exited' & `rt_etag' == 1 & `grpvar' == `g', meanonly
                 local bevt = cond("`riskweight'" == "stset", r(sum), r(N))
                 quietly summarize `rt_weight' ///
-                    if _t <= `tc' & `rt_ctag' == 1 & `grpvar' == `g', meanonly
+                    if `exited' & `rt_ctag' == 1 & `grpvar' == `g', meanonly
                 local bcens = cond("`riskweight'" == "stset", r(sum), r(N))
                 * Displayed basis, then masking of people counts 1 .. mask-1.
                 * A masked cell's exact value is kept nowhere past this point.
                 foreach _q in risk evt cens {
                     if "`riskweight'" == "stset" {
-                        local n`_q'_`g'_`j' = `w`_q'_`g'_`j''
+                        local n`_q'_`g'_`j' "`w`_q'_`g'_`j''"
                     }
                     else {
                         local n`_q'_`g'_`j' = `p`_q'_`g'_`j''
@@ -323,7 +313,7 @@ program define _kmplot_risktable, rclass
         tempvar rt_time rt_ypos rt_label rt_grp
         quietly gen double `rt_time' = .
         quietly gen double `rt_ypos' = .
-        quietly gen str60 `rt_label' = ""
+        quietly gen strL `rt_label' = ""
         quietly gen int `rt_grp' = .
 
         local row = 0
@@ -341,13 +331,13 @@ program define _kmplot_risktable, rclass
                 * Unweighted and frequency-weighted counts are whole numbers;
                 * probability and importance weights give fractional ones,
                 * printed to one decimal place (r(risktable) keeps the value).
-                local nr = `nrisk_`g'_`j''
-                * A weighted sum that is whole up to rounding error prints as
-                * an integer, not as 3.0.
+                local nr "`nrisk_`g'_`j''"
+                * Suppress negligible rounding noise in whole counts.
+                * A relative tolerance can discard a full half-unit at 1e9.
                 if `mrisk_`g'_`j'' {
                     local nr `"`masktext'"'
                 }
-                else if abs(`nr' - round(`nr')) < 1e-9 * max(1, abs(`nr')) {
+                else if abs(`nr' - round(`nr')) < 1e-9 {
                     local nr = strtrim(string(round(`nr'), "%21.0fc"))
                 }
                 else {
@@ -355,22 +345,22 @@ program define _kmplot_risktable, rclass
                 }
                 if "`events'" != "" {
                     * Compact "N (E)" format
-                    local ne = `nevt_`g'_`j''
+                    local ne "`nevt_`g'_`j''"
                     if `mevt_`g'_`j'' {
                         local ne `"`masktext'"'
                     }
-                    else if abs(`ne' - round(`ne')) < 1e-9 * max(1, abs(`ne')) {
+                    else if abs(`ne' - round(`ne')) < 1e-9 {
                         local ne = strtrim(string(round(`ne'), "%21.0fc"))
                     }
                     else {
                         local ne = strtrim(string(`ne', "%21.1fc"))
                     }
-                    local _celltext "`nr' (`ne')"
+                    local _celltext `"`macval(nr)' (`macval(ne)')"'
                 }
                 else {
-                    local _celltext "`nr'"
+                    local _celltext `"`macval(nr)'"'
                 }
-                quietly replace `rt_label' = "`_celltext'" in `row'
+                quietly replace `rt_label' = `"`macval(_celltext)'"' in `row'
                 quietly replace `rt_grp' = `g' in `row'
                 if `j' == 1 | `j' == `ntp' {
                     * Helvetica advance widths, in thousandths of an em.
@@ -379,13 +369,13 @@ program define _kmplot_risktable, rclass
                     * overhangs the graph boundary.  Both reserves are sized
                     * from the text actually drawn.
                     local _cw = 0
-                    local _cn = strlen("`_celltext'")
+                    local _cn = strlen(`"`macval(_celltext)'"')
                     forvalues _c = 1/`_cn' {
-                        local _ch = substr("`_celltext'", `_c', 1)
-                        if "`_ch'" == " " | "`_ch'" == "," | "`_ch'" == "." {
+                        local _ch = substr(`"`macval(_celltext)'"', `_c', 1)
+                        if `"`_ch'"' == " " | `"`_ch'"' == "," | `"`_ch'"' == "." {
                             local _cw = `_cw' + 278
                         }
-                        else if "`_ch'" == "(" | "`_ch'" == ")" {
+                        else if `"`_ch'"' == "(" | `"`_ch'"' == ")" {
                             local _cw = `_cw' + 333
                         }
                         else {
@@ -495,15 +485,9 @@ program define _kmplot_risktable, rclass
         * advance widths: digits .556 em, space/comma/period .278, parens .333.
         local plot_margin_right = ceil(`rt_last_width' / 1000 * 1.3889)
         if `plot_margin_right' < 4 local plot_margin_right = 4
-        if `"`xlabel'"' != "" {
-            * Append nogrid to the user spec: into the existing suboption group if
-            * one is present (a comma), otherwise as a new suboption group.
-            if strpos(`"`xlabel'"', ",") {
-                local xlabel_cmd xlabel(`xlabel' nogrid)
-            }
-            else {
-                local xlabel_cmd xlabel(`xlabel', nogrid)
-            }
+        * kmplot supplies the suboption delimiter outside quoted label text.
+        if `"`macval(xlabel)'"' != "" {
+            local xlabel_cmd `"xlabel(`macval(xlabel)' nogrid)"'
         }
         else {
             local xlabel_cmd xlabel(`timepoints', labsize(vsmall) noticks nogrid)
@@ -512,13 +496,8 @@ program define _kmplot_risktable, rclass
         * Reserve the same left-axis width as the main plot without displaying a
         * second set of y labels.  graph combine aligns whole graphs, not their
         * plot regions, so both panels must carry the same axis geometry.
-        if `"`ylabel'"' != "" {
-            if strpos(`"`ylabel'"', ",") {
-                local ylabel_cmd ylabel(`ylabel' labcolor(none) tlcolor(none) nogrid)
-            }
-            else {
-                local ylabel_cmd ylabel(`ylabel', labcolor(none) tlcolor(none) nogrid)
-            }
+        if `"`macval(ylabel)'"' != "" {
+            local ylabel_cmd `"ylabel(`macval(ylabel)' labcolor(none) tlcolor(none) nogrid)"'
         }
         else {
             local ylabel_cmd "ylabel(0(0.25)1, format(%4.2f) angle(0) labcolor(none) tlcolor(none) nogrid)"
@@ -556,13 +535,8 @@ program define _kmplot_risktable, rclass
         local separator_cmd ""
         local time_title_cmd ""
         if "`toptimeaxis'" != "" {
-            if `"`xlabel'"' != "" {
-                if strpos(`"`xlabel'"', ",") {
-                    local top_xlabel_cmd xlabel(`xlabel' nogrid axis(2))
-                }
-                else {
-                    local top_xlabel_cmd xlabel(`xlabel', labsize(small) noticks nogrid axis(2))
-                }
+            if `"`macval(xlabel)'"' != "" {
+                local top_xlabel_cmd `"xlabel(`macval(xlabel)' nogrid axis(2))"'
             }
             else {
                 local top_xlabel_cmd xlabel(`timepoints', labsize(small) noticks nogrid axis(2))
@@ -571,7 +545,7 @@ program define _kmplot_risktable, rclass
             * Stata's default rule they ran past xmax (0 5 10 15 for a 0-12
             * axis), so the panel was wider than tmax(); put them on the
             * timepoints instead.
-            local xlabel_cmd `"xlabel(`timepoints', nolabels noticks nogrid axis(1)) `top_xlabel_cmd'"'
+            local xlabel_cmd `"xlabel(`timepoints', nolabels noticks nogrid axis(1)) `macval(top_xlabel_cmd)'"'
             local xtitle_cmd `"xtitle("", axis(1)) xtitle("", axis(2))"'
             local xscale_cmd `"xscale(range(`xstart' `xmax') noextend noline axis(1)) xscale(range(`xstart' `xmax') noextend noline axis(2))"'
             local ymax = (`ngroups' + 1.50 + `rt_row_offset') * `rt_yk'
@@ -585,9 +559,9 @@ program define _kmplot_risktable, rclass
         }
 
         twoway `scatcmd', ///
-            `ylabel_cmd' ///
+            `macval(ylabel_cmd)' ///
             `macval(grp_ylabel_cmd)' ///
-            `xlabel_cmd' ///
+            `macval(xlabel_cmd)' ///
             yscale(range(`ymin' `ymax') noline) ///
             `xscale_cmd' ///
             `macval(xtitle_cmd)' ///

@@ -141,9 +141,10 @@ capture noisily {
     forvalues g = 1/3 {
         quietly summarize _t if drug == `g' & `s_oracle' <= 0.5, meanonly
         local oracle = r(min)
-        assert !missing(`oracle')
+        assert !missing(`km_med`g'', `oracle')
         assert reldif(`km_med`g'', `oracle') < 1e-9
         assert `med'[`g', 1] == `g'
+        assert !missing(`med'[`g', 2], `oracle')
         assert reldif(`med'[`g', 2], `oracle') < 1e-9
     }
 }
@@ -164,6 +165,7 @@ capture noisily {
     assert r(failure) == 1
     assert "`r(plot_type)'" == "failure"
     assert "`r(estimator)'" == "km_failure"
+    assert !missing(r(n_timepoints))
     assert r(n_timepoints) >= 2
     tempname rt
     matrix `rt' = r(risktable)
@@ -195,6 +197,7 @@ capture noisily {
     quietly sts test drug
     local oracle_p = chi2tail(r(df), r(chi2))
     kmplot, by(drug) ci risktable median medianannotate pvalue censor
+    assert !missing(r(p), `oracle_p')
     assert reldif(r(p), `oracle_p') < 1e-9
     assert r(ci) == 1
     assert !missing(r(riskheight))
@@ -235,6 +238,7 @@ capture noisily {
     assert strpos("`r(export)'", "km_figure.pdf") > 0
     confirm file km_figure.pdf
     checksum km_figure.pdf
+    assert !missing(r(filelen))
     assert r(filelen) > 1000
     erase km_figure.pdf
 }
@@ -266,9 +270,11 @@ capture noisily {
         quietly summarize _t if drug == `g' & _t <= `t', meanonly
         local tlast = r(max)
         quietly summarize `s_oracle' if drug == `g' & _t == `tlast', meanonly
+        assert !missing(`lm'[`i', 3], r(mean))
         assert reldif(`lm'[`i', 3], r(mean)) < 1e-9
         * a curve that has reached 0 has no confidence limits
         if `lm'[`i', 3] > 0 {
+            assert !missing(`lm'[`i', 4], `lm'[`i', 5])
             assert `lm'[`i', 4] <= `lm'[`i', 3] & `lm'[`i', 3] <= `lm'[`i', 5]
         }
         else {
@@ -306,6 +312,7 @@ capture noisily {
     quietly sts test drug
     local oracle_p = chi2tail(r(df), r(chi2))
     kmplot, by(drug) pvalue pvalueformat(%6.4f) pvaluetext("Log-rank P") pvalueat(.9 10)
+    assert !missing(r(p), `oracle_p')
     assert reldif(r(p), `oracle_p') < 1e-9
     assert "`r(pvalue_format)'" == "%6.4f"
     assert "`r(pvalue_label)'" == "Log-rank P"
@@ -313,7 +320,9 @@ capture noisily {
     assert `oracle_p' < 0.001
     assert `"`r(pvalue_text)'"' == "Log-rank P < 0.001"
     assert "`r(pvalue_at)'" == ".9 10"
+    assert !missing(r(pvalue_y))
     assert reldif(r(pvalue_y), .9) < 1e-12
+    assert !missing(r(pvalue_x))
     assert reldif(r(pvalue_x), 10) < 1e-12
     assert "`r(pvalue_placement)'" == "c"
 }
@@ -380,6 +389,7 @@ capture noisily {
         _kmdoc_aj_oracle `ev1' `ev2' if _st == 1 & pelnode == `gval', at(`t')
         local F = r(F)
         assert `F' > 0
+        assert !missing(`lm10'[`i', 3], `F')
         assert reldif(`lm10'[`i', 3], `F') < 1e-9
     }
 }
@@ -425,6 +435,7 @@ capture noisily {
         local gval = `rt11'[`i', 1] - 1
         assert `rt11'[`i', 2] == 40
         quietly count if hienergy == `gval' & _st == 1
+        assert !missing(r(N))
         assert `rt11'[`i', 3] < r(N)
     }
 }

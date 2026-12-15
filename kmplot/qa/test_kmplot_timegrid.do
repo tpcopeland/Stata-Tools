@@ -78,7 +78,14 @@ capture noisily {
     _kmtg_float
     quietly stset t, failure(d)
     kmplot, landmark(0.1 0.3 0.7) risktable timepoints(0.1 0.3 0.7) nodraw
-    assert mreldif(r(landmarks), `LD') < 1e-12
+    tempname LF
+    matrix `LF' = r(landmarks)
+    * Without ci, only group, time and estimate are populated.
+    matrix `LF' = `LF'[1..., 1..3]
+    matrix `LD' = `LD'[1..., 1..3]
+    assert !matmissing(`LF') & !matmissing(`LD')
+    assert mreldif(`LF', `LD') < 1e-12
+    assert !matmissing(r(risktable)) & !matmissing(`RD')
     assert mreldif(r(risktable), `RD') == 0
 }
 _kmqa_record, name("G2 float and double storage of the same decimals agree") rc(`=_rc')
@@ -131,6 +138,7 @@ capture noisily {
     matrix `RR' = r(risktable)
     kmplot, risktable timepoints(0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1) nodraw
     assert "`r(timepoints)'" == "`tp_range'"
+    assert !matmissing(r(risktable)) & !matmissing(`RR')
     assert mreldif(r(risktable), `RR') == 0
     * hand count: 20 records at .1, .2, ..., 2.0; at risk at .3 is 18, at .6 15
     assert `RR'[4, 3] == 18
@@ -153,7 +161,13 @@ capture noisily {
     tempname LR
     matrix `LR' = r(landmarks)
     kmplot, landmark(0 0.1 0.2 0.3 0.4 0.5) nodraw
-    assert mreldif(r(landmarks), `LR') == 0
+    tempname LT
+    matrix `LT' = r(landmarks)
+    * Without ci, only group, time and estimate are populated.
+    matrix `LT' = `LT'[1..., 1..3]
+    matrix `LR' = `LR'[1..., 1..3]
+    assert !matmissing(`LT') & !matmissing(`LR')
+    assert mreldif(`LT', `LR') == 0
     * S(.3) = 1 - 3/20, S(.5) = 1 - 5/20
     assert !missing(`LR'[4, 3])
     assert reldif(`LR'[4, 3], 17/20) < 1e-12

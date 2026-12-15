@@ -52,6 +52,15 @@ for (key in unique(paste(dat$scenario, dat$rep))) {
   lr[[key]] <- data.frame(scenario = parts[1], rep = as.numeric(parts[2]),
     chisq = sd$chisq, p = pchisq(sd$chisq, df = 1, lower.tail = FALSE))
 }
-write.csv(do.call(rbind, lr), args[4], row.names = FALSE, na = "")
-write.csv(res, args[2], row.names = FALSE, na = "")
-cat("rows", nrow(res), "survival", as.character(packageVersion("survival")), "\n")
+# Keep all significant digits, including observed median times.
+write_reference <- function(rows, path) {
+  for (nm in names(rows)) {
+    x <- rows[[nm]]
+    if (is.double(x)) rows[[nm]] <- ifelse(is.na(x), "", sprintf("%.17g", x))
+  }
+  write.csv(rows, path, row.names = FALSE, quote = FALSE, na = "")
+}
+write_reference(do.call(rbind, lr), args[4])
+write_reference(res, args[2])
+cat("rows", nrow(res), "\n")
+cat(sprintf("REFERENCE: survival %s\n", packageVersion("survival")))

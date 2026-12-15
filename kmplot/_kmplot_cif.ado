@@ -1,4 +1,4 @@
-*! _kmplot_cif Version 1.0.3  2026/11/30
+*! _kmplot_cif Version 1.0.4  2026/12/15
 *! Aalen-Johansen cumulative incidence with a competing event, for kmplot
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -7,14 +7,14 @@
 Internal helper for kmplot, compete().  Not intended for direct use.
 
   _kmplot_cif , grpvar(varname) compvar(varname) generate(newvar)
-      sall(newvar) [se(newvar) wvar(varname)]
+      sall(newvar) [se(newvar) wvar(varname) km]
 
 Works on the st data in memory (one row per record, already restricted to
 the analysis sample).  For each group, at every distinct exit time t_j:
 
   n_j  = weighted number at risk, sum of w over records with _t0 < t_j <= _t
-         (summed over the records at risk by _kmplot_cif_atrisk(), below;
-         never a difference of running totals)
+         (the weight at later exits from _kmplot_cif_atrisk(), below,
+         plus all exits at t_j)
   d1_j = weighted events of interest (_d == 1) at t_j
   d2_j = weighted competing events (compvar == 1) at t_j
   S(t_j)  = prod_{i <= j} {1 - (d1_i + d2_i) / n_i}   (all-cause KM)
@@ -28,16 +28,17 @@ and implemented in stcompet 1.0.7 (secomp):
              + S(t_{a-1})^2 d1_a (n_a - d1_a) / n_a^3
              - 2 {F(t_j) - F(t_a)} S(t_{a-1}) d1_a / n_a^2 ],  d_a = d1_a + d2_a
 
-The first term is dropped where n_a = d_a, as in stcompet.  The sums are
-accumulated in one pass through the expansion of the squares.
+The first term is dropped where n_a = d_a, as in stcompet.  The equivalent
+sum of squares in _kmplot_cif_se() avoids cancellation near F = 1.
 
 Fills generate() with F, se() with its standard error and sall() with the
 all-cause survivor function, each evaluated at the record's own _t.
 
-It is an error (459) for n_j to be zero or negative, or smaller than
-d1_j + d2_j, at a time with events; with nonnegative weights n_j >= d1_j + d2_j
-always holds, and a shortfall of rounding size (sums taken in different
-orders) is closed.  The standard error is missing where F = 0 (before the
+With km, compvar is zero and se() uses Greenwood's formula. On either
+route, negative cause-specific event totals, nonfinite sums, or a zero,
+negative or too-small risk set at an event time are errors (459).
+
+The standard error is missing where F = 0 (before the
 first event of interest) and where F = 1 (all-cause survival 0 with no
 competing event), where the variance is degenerate; the bounds are missing
 there too.
@@ -50,8 +51,9 @@ program define _kmplot_cif, nclass
     local _cif_frame_made = 0
     tempname cfr
     capture noisily {
-        syntax , GRPvar(varname) COMPvar(varname) GENerate(name) SALL(name) ///
-            [SE(name) WVar(varname)]
+        syntax , GRPvar(varname) COMPvar(varname) ///
+            [GENerate(name) SALL(name) SE(name) WVar(varname) KM]
+        local context = cond("`km'" == "", "compete()", "kmplot")
 
         tempvar w lnk
         quietly gen double `w' = 1
@@ -63,52 +65,79 @@ program define _kmplot_cif, nclass
             quietly {
                 rename `grpvar' __g
                 rename `w' __w
+                * A common weight cancels out of all the survival factors.
+                * Accumulate integer counts, then restore the Greenwood scale.
+                gen double __scale = 1
+                if "`km'" != "" & "`wvar'" != "" {
+                    bysort __g (__w): replace __scale = __w if __w[1] > 0 & __w[1] == __w[_N]
+                    replace __w = 1 if __scale != 1
+                }
                 gen double __d1 = __w * (_d == 1)
                 gen double __d2 = __w * (`compvar' == 1)
-                * Number at risk at each record's own exit time, summed over
-                * the records with _t0 < t <= _t.  A difference of running
-                * totals of exits and entries loses a small risk set beside a
-                * large weight that has already left or has yet to enter
-                * (catastrophic cancellation), so none is taken.
-                gen double __n = .
+                gen byte __event = (_d == 1 | `compvar' == 1)
+                gen double __cens = __w * !__event
+                * Sum later exits directly. Add tied censors to obtain the
+                * weight surviving this time, exactly zero if all fail.
+                gen double __later = .
                 sort __g
                 mata: _kmplot_cif_atrisk()
-                collapse (sum) __d1 __d2 (min) __n, by(__g _t)
+                collapse (sum) __d1 __d2 __cens (min) __later __scale (max) __event, by(__g _t)
                 rename _t __time
                 sort __g __time
                 gen double __dd = __d1 + __d2
-                * n_j >= d1_j + d2_j for nonnegative weights; close a shortfall
-                * of rounding size, refuse anything else.
-                replace __n = __dd if __n < __dd & __dd - __n <= 1e-10 * abs(__dd)
-                count if __dd != 0 & (!(__n > 0) | __n < __dd)
+                gen double __left = __later + __cens
+                gen double __n = __left + __dd
+                count if missing(__n * __scale)
                 if r(N) > 0 {
-                    noisily display as error "compete(): the weighted number at risk is zero or negative, or smaller than the weighted number of events, at `r(N)' event times; check the stset weights"
+                    noisily display as error "`context': weighted totals exceed numeric limits; check the stset weights"
                     exit 459
                 }
-                gen double __s = cond(__dd == 0, 1, 1 - __dd / __n)
-                by __g: replace __s = __s * __s[_n - 1] if _n > 1
-                by __g: gen double __sp = cond(_n == 1, 1, __s[_n - 1])
-                by __g: gen double __F = sum(cond(__d1 == 0, 0, __sp * __d1 / __n))
+                * Signed event weights can sum to zero at an event time.
+                count if __event & (__n <= 0 | __left < 0)
+                if r(N) > 0 {
+                    noisily display as error "`context': the weighted number at risk is zero or negative, or smaller than the weighted number of events, at `r(N)' event times; check the stset weights"
+                    exit 459
+                }
+                count if __d1 < 0 | __d2 < 0
+                if r(N) > 0 {
+                    noisily display as error "`context': negative event weight at `r(N)' event times; check the stset weights"
+                    exit 459
+                }
+                * For very large frequency counts the variance can underflow
+                * even though its square root is representable. Work in units
+                * of the largest risk set, then rescale the standard error.
                 if "`se'" != "" {
-                    gen double __a = cond(__n > __dd, __dd / (__n * (__n - __dd)), 0)
-                    gen double __b = __sp^2 * __d1 * (__n - __d1) / __n^3
-                    gen double __c = __sp * __d1 / __n^2
-                    by __g: gen double __A0 = sum(__a)
-                    by __g: gen double __A1 = sum(__a * __F)
-                    by __g: gen double __A2 = sum(__a * __F^2)
-                    by __g: gen double __B = sum(__b)
-                    by __g: gen double __C0 = sum(__c)
-                    by __g: gen double __C1 = sum(__c * __F)
-                    gen double __v = __F^2 * __A0 - 2 * __F * __A1 + __A2 + ///
-                        __B - 2 * __F * __C0 + 2 * __C1
-                    replace __v = 0 if __v < 0
-                    gen double __se = sqrt(__v)
-                    * No standard error where F is 0 (before the first event
-                    * of interest) or 1 (all-cause survival 0 with no
-                    * competing event: every subject failed from the event of
-                    * interest), where the variance is degenerate.
-                    by __g: gen double __F2 = sum(cond(__d2 == 0, 0, __sp * __d2 / __n))
-                    replace __se = . if __F == 0 | __F >= 1 | (__s == 0 & __F2 == 0)
+                    by __g: egen double __unit = max(__n)
+                    replace __unit = cond(__unit < 1e140, 1, 2^min(1022, floor(log(__unit) / log(2))))
+                    foreach x in __n __left __dd __d1 __d2 {
+                        replace `x' = `x' / __unit if __unit != 1
+                    }
+                    replace __scale = __scale * __unit
+                }
+                gen double __s = cond(__dd == 0, 1, __left / __n)
+                if "`km'" != "" {
+                    mata: _kmplot_km_product()
+                }
+                else {
+                    by __g: replace __s = __s * __s[_n - 1] if _n > 1
+                }
+                by __g: gen double __sp = cond(_n == 1, 1, __s[_n - 1])
+                by __g: gen double __F = sum(cond(__d1 == 0, 0, __sp * (__d1 / __n)))
+                if "`km'" != "" {
+                    if "`se'" != "" {
+                        by __g: gen double __se = sum(cond(__dd > 0 & __left > 0, ///
+                            (__dd / __n) / __left, 0))
+                        replace __se = cond(__se > 0 & __s > 0, __s * sqrt(__se) / sqrt(__scale), .)
+                    }
+                }
+                else {
+                    by __g: gen double __F2 = sum(cond(__d2 == 0, 0, __sp * (__d2 / __n)))
+                    replace __F = 1 if (__s == 0 & __F2 == 0) | __F > 1
+                    if "`se'" != "" {
+                        gen double __se = .
+                        mata: _kmplot_cif_se()
+                        replace __se = __se / sqrt(__scale) if __scale != 1
+                    }
                 }
                 rename __g `grpvar'
                 rename __time _t
@@ -131,21 +160,21 @@ program define _kmplot_cif, nclass
     if `rc' exit `rc'
 end
 
-* _kmplot_cif_atrisk(): in the current frame, sorted by __g, fill __n with the
-* sum of __w over the records of the same __g with _t0 < t <= _t, at t = the
+* _kmplot_cif_atrisk(): in the current frame, sorted by __g, fill __later with
+* sum of __w over the records of the same __g with _t0 < t < _t, at t = the
 * record's own _t.  Records are inserted in _t0 order into a Fenwick (binary
 * indexed) tree keyed on the reversed rank of their exit time; at the j-th
 * exit time u_j every record with _t0 < u_j has been inserted, and the prefix
-* sum over exit times >= u_j adds only the weights of records at risk at u_j,
+* sum over exit times > u_j adds only the weights still at risk after u_j,
 * so nothing is subtracted.  O(N log J) per group.  The function is compiled
 * with this file and is private to it ([M-1] ado).
 version 16.0
 mata:
 void _kmplot_cif_atrisk()
 {
-    real colvector g, t0, t, w, n, tg, t0g, wg, ot, o0, rk, u, lowbit, fen, nu
+    real colvector g, t0, t, w, n, tg, t0g, wg, ot, o0, rk, u, lowbit, fen, nu, low
     real matrix info
-    real scalar p, a, b, m, nt, i, j, k, ptr, s
+    real scalar p, a, b, m, nt, i, j, k, ptr, s, add, tmp, residual
 
     g = st_data(., "__g")
     t0 = st_data(., "_t0")
@@ -181,7 +210,7 @@ void _kmplot_cif_atrisk()
         for (k = 2; k <= nt; k++) {
             if (mod(k, 2) == 0) lowbit[k] = 2 * lowbit[k / 2]
         }
-        fen = J(nt, 1, 0)
+        fen = low = J(nt, 1, 0)
         nu = J(nt, 1, .)
         o0 = order(t0g, 1)
         ptr = 1
@@ -190,18 +219,120 @@ void _kmplot_cif_atrisk()
                 i = o0[ptr]
                 if (t0g[i] >= u[j]) break
                 for (k = nt - rk[i] + 1; k <= nt; k = k + lowbit[k]) {
-                    fen[k] = fen[k] + wg[i]
+                    // Keep the low part of each partial sum for fractional weights.
+                    tmp = fen[k] + wg[i]
+                    add = tmp - fen[k]
+                    low[k] = low[k] + ((fen[k] - (tmp-add)) + (wg[i]-add))
+                    fen[k] = tmp
                 }
                 ptr++
             }
-            s = 0
-            for (k = nt - j + 1; k > 0; k = k - lowbit[k]) {
-                s = s + fen[k]
+            s = residual = 0
+            for (k = nt - j; k > 0; k = k - lowbit[k]) {
+                tmp = s + fen[k]
+                add = tmp - s
+                residual = residual + low[k] + ((s - (tmp-add)) + (fen[k]-add))
+                s = tmp
             }
-            nu[j] = s
+            nu[j] = s + residual
         }
-        n[|a \ b|] = nu[rk]
+        n[|a \ b|] = nu[rk, 1]
     }
-    st_store(., "__n", n)
+    st_store(., "__later", n)
+}
+
+// Dekker split for the low part of a*b. Neither a nor b exceeds 2^900.
+real scalar _kmplot_product_error(real scalar a, real scalar b)
+{
+    real scalar c, ah, al, bh, bl
+
+    c = 134217729 * a
+    ah = c - (c-a)
+    al = a - ah
+    c = 134217729 * b
+    bh = c - (c-b)
+    bl = b - bh
+    return ((((ah*bh - a*b) + ah*bl) + al*bh) + al*bl)
+}
+
+// Carry the residual of S*left / n from one failure time to the next.
+// Normalizing both counts by the same power of two protects the split.
+void _kmplot_km_product()
+{
+    real colvector g, n, left, d, surv
+    real scalar i, s, e, a, b, p, q, r, scale, add, be
+
+    st_view(g=., ., "__g")
+    st_view(n=., ., "__n")
+    st_view(left=., ., "__left")
+    st_view(d=., ., "__dd")
+    st_view(surv=., ., "__s")
+    for (i = 1; i <= rows(g); i++) {
+        if (i == 1 ? 1 : g[i] != g[i-1]) {
+            s = 1
+            e = 0
+        }
+        if (d[i] > 0) {
+            scale = (n[i] > 2^900 ? 2^-512 : (n[i] < 2^-900 ? 2^512 : 1))
+            a = left[i]*scale
+            b = n[i]*scale
+            // Recover the low part when the denominator was formed as
+            // left + d. Rounding each such sum biases long products.
+            add = b-a
+            be = (a-(b-add)) + (d[i]*scale-add)
+            p = s*a
+            q = p/b
+            r = ((p-q*b) + (_kmplot_product_error(s,a) -
+                _kmplot_product_error(q,b)) + e*a - q*be) / b
+            s = q + r
+            e = (q-s) + r
+        }
+        surv[i] = s
+    }
+}
+
+// Complete the square in the variance above.  For d = d1 + d2 > 0,
+// let q = d1/d, a = d/[n(n-d)] (0 if n=d), and x = F + S*q at this exit.
+// Its contribution to var F(t) for any later t, including this exit, is
+//   a * (F(t) - x)^2  +  Sprev^2 * d1*d2 / (n^2*d).
+// Accumulate the weighted mean and centered sum of squares of x online.
+// Track 1-x independently as F2 + S*d2/d for precision when F is near 1.
+void _kmplot_cif_se()
+{
+    real colvector g, n, left, d, d1, d2, sp, s, f, f2, se
+    real scalar i, a, total, m1, m2, v, x1, x2, delta
+
+    st_view(g=., ., "__g")
+    st_view(n=., ., "__n")
+    st_view(left=., ., "__left")
+    st_view(d=., ., "__dd")
+    st_view(d1=., ., "__d1")
+    st_view(d2=., ., "__d2")
+    st_view(sp=., ., "__sp")
+    st_view(s=., ., "__s")
+    st_view(f=., ., "__F")
+    st_view(f2=., ., "__F2")
+    st_view(se=., ., "__se")
+    for (i = 1; i <= rows(g); i++) {
+        if (i == 1) total = m1 = m2 = v = 0
+        else if (g[i] != g[i-1]) total = m1 = m2 = v = 0
+        if (d[i] > 0) {
+            v = v + (sp[i]*(d1[i]/n[i])) * (sp[i]*(d2[i]/n[i])) / d[i]
+            if (left[i] > 0) {
+                a = (d[i]/n[i]) / left[i]
+                x1 = f[i] + s[i]*d1[i]/d[i]
+                x2 = f2[i] + s[i]*d2[i]/d[i]
+                delta = (x1 < .5 ? x1-m1 : x2-m2)
+                v = v + total*(a/(total+a)) * delta^2
+                total = total + a
+                m1 = m1 + (a/total)*(x1-m1)
+                m2 = m2 + (a/total)*(x2-m2)
+            }
+        }
+        if (f[i] > 0 & f[i] < 1) {
+            delta = (f[i] < .5 ? f[i]-m1 : f2[i]+s[i]-m2)
+            se[i] = sqrt(v + total*delta^2)
+        }
+    }
 }
 end

@@ -155,7 +155,9 @@ capture noisily {
     kmplot, by(g) risktable riskevents timepoints(`tps') name(w1, replace)
     matrix `Ru' = r(risktable)
     assert rowsof(`Rn') == 12 & colsof(`Rn') == 5
+    assert !matmissing(`Rn') & !matmissing(`Rs')
     assert mreldif(`Rn', `Rs') == 0
+    assert !matmissing(`Rn') & !matmissing(`Ru')
     assert mreldif(`Rn', `Ru') == 0
 }
 _kmqa_record, name("W1 pweights all 1: identical tables under none, stset and unweighted") rc(`=_rc')
@@ -174,9 +176,11 @@ capture noisily {
     kmplot, by(g) risktable riskevents timepoints(`tps') name(w2, replace)
     assert "`r(riskweight)'" == "none"
     matrix `Rn' = r(risktable)
+    assert !matmissing(`Rn') & !matmissing(`Ru')
     assert mreldif(`Rn', `Ru') == 0
     * and equal to the hand-counted people table
     _kmrw_counts, from(`Rn') into(`Ctr')
+    assert !matmissing(`Ctr') & !matmissing(`P')
     assert mreldif(`Ctr', `P') == 0
     forvalues i = 1/12 {
         forvalues j = 3/5 {
@@ -187,7 +191,9 @@ capture noisily {
     assert "`r(riskweight)'" == "stset"
     matrix `Rs' = r(risktable)
     _kmrw_counts, from(`Rs') into(`Ctr')
+    assert !matmissing(`Ctr') & !matmissing(`W')
     assert mreldif(`Ctr', `W') < 1e-12
+    assert !matmissing(`Rs') & !matmissing(`Rn')
     assert mreldif(`Rs', `Rn') > 0.01
     * at least one weighted cell is not a whole number
     local frac = 0
@@ -217,6 +223,7 @@ capture noisily {
     assert "`r(riskweight)'" == "stset"
     matrix `Rd' = r(risktable)
     _kmrw_counts, from(`Rd') into(`Ctr')
+    assert !matmissing(`Ctr') & !matmissing(`Pf')
     assert mreldif(`Ctr', `Pf') == 0
     * expanded dataset
     expand fw
@@ -224,6 +231,7 @@ capture noisily {
     kmplot, by(g) risktable riskevents timepoints(`tps') name(w3, replace)
     assert "`r(riskweight)'" == "none"
     matrix `Re' = r(risktable)
+    assert !matmissing(`Rd') & !matmissing(`Re')
     assert mreldif(`Rd', `Re') == 0
     * records instead of frequencies
     _kmrw_fix
@@ -234,7 +242,9 @@ capture noisily {
     tempname P W
     _kmrw_truth, tps(`tps') people(`P') weighted(`W')
     _kmrw_counts, from(`Rn') into(`Ctr')
+    assert !matmissing(`Ctr') & !matmissing(`P')
     assert mreldif(`Ctr', `P') == 0
+    assert !matmissing(`Rn') & !matmissing(`Rd')
     assert mreldif(`Rn', `Rd') > 0.01
 }
 _kmqa_record, name("W3 fweights: default = expanded dataset's tables; riskweight(none) = records") rc(`=_rc')

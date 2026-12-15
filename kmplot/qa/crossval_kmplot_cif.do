@@ -32,27 +32,31 @@ version 16.0
 set varabbrev off
 local qa_dir "`c(pwd)'"
 
-* stcompet is a user-written command living in the caller's PLUS tree; find it
-* before the sandbox replaces PLUS, and install it when missing.
-capture findfile stcompet.ado
-if _rc {
-    quietly ssc install stcompet, replace
-    capture findfile stcompet.ado
-}
-if _rc {
-    display as error "stcompet could not be located or installed"
-    exit 601
-}
-local stcompet_dir = substr("`r(fn)'", 1, strlen("`r(fn)'") - strlen("stcompet.ado") - 1)
-
 quietly do "`qa_dir'/_kmplot_qa_common.do"
 quietly do "`qa_dir'/_kmplot_qa_cifsupport.do"
 _kmplot_qa_bootstrap
-adopath + "`stcompet_dir'"
+
+* Reuse the caller's reference when available. Any install belongs in the
+* sandbox, even when this file runs standalone.
+if "$KMQA_STCOMPET" != "" adopath + "$KMQA_STCOMPET"
+capture findfile stcompet.ado
+if _rc quietly ssc install stcompet, replace
 which stcompet
+quietly findfile stcompet.ado
+tempname fh
+file open `fh' using "`r(fn)'", read text
+file read `fh' header
+file close `fh'
+if !regexm("`header'", "stcompet +v?([0-9.]+)") {
+    display as error "Cannot identify the installed stcompet version"
+    exit 9
+}
+display "REFERENCE: stcompet " regexs(1)
 
 local nrep 15
-tempfile sim rin rout
+* A suffix on a tempfile survives the do-file. A failed rerun could then
+* read the previous R output when Stata reuses the same temporary name.
+tempfile sim rin rout rlog
 set seed 20261020
 clear
 set obs `=`nrep' * 80'
@@ -144,6 +148,7 @@ foreach sc in gridentry gridid gridfw gridpw {
     drop maxT
     * entry times that tie an event time of a different record exist
     quietly count if t0 > 0
+    assert !missing(r(N))
     assert r(N) > 100
     append using "`main'"
     save "`main'", replace
@@ -152,17 +157,31 @@ use "`main'", clear
 order scenario rep g id t0 t status w
 sort scenario rep g id t0
 save "`sim'", replace
-export delimited scenario rep g id t0 t status w using "`rin'.csv", replace
+* The R script writes 17 significant digits back. Preserve the same
+* precision on the outgoing leg, including entry times and weights.
+format t0 t w %24.17g
+export delimited scenario rep g id t0 t status w using "`rin'", datafmt replace
+tempfile exits
+keep scenario rep g t
+rename t time
+quietly duplicates drop
+quietly save "`exits'"
 
-shell Rscript "`qa_dir'/crossval_kmplot_cif.R" "`rin'.csv" "`rout'.csv" > "`rout'.txt" 2>&1
-capture confirm file "`rout'.csv"
+shell Rscript "`qa_dir'/crossval_kmplot_cif.R" "`rin'" "`rout'" > "`rlog'" 2>&1
+capture confirm file "`rout'"
 if _rc {
-    type "`rout'.txt"
+    type "`rlog'"
     display as error "Rscript did not produce reference output; install R, survival and cmprsk"
     exit 601
 }
-type "`rout'.txt"
-import delimited using "`rout'.csv", clear case(preserve) stringcols(1 4) asdouble
+type "`rlog'"
+import delimited using "`rout'", clear case(preserve) stringcols(1 4) asdouble
+* Every reference jump must match an original exit exactly. cuminc also
+* supplies an anchor at zero. Split records may have no jump at a split.
+isid scenario rep g src time
+quietly merge m:1 scenario rep g time using "`exits'", keep(master match)
+assert _merge == 3 | (src == "cm" & time == 0)
+drop _merge
 tempfile ref
 save "`ref'"
 
@@ -170,8 +189,7 @@ local lm "1 2 3"
 local test_count = 0
 local pass_count = 0
 local fail_count = 0
-local kmfile "`c(tmpdir)'/kmcif_curve.dta"
-local kmfile_tr "`c(tmpdir)'/kmcif_curve_tr.dta"
+tempfile kmfile kmfile_tr
 local n_lm_bounds 0
 
 foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
@@ -229,6 +247,7 @@ foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
             _kmqa_cmp, km("`kmfile'") ref("`rsf'")
             local nref = r(nref)
             assert r(nmiss) == 0
+            assert !missing(`nref')
             assert `nref' >= `minref'
             assert r(maxdiff) < 1e-10
             restore
@@ -285,6 +304,7 @@ foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
                 tempfile rcm
                 quietly save "`rcm'"
                 _kmqa_cmp, km("`kmfile'") ref("`rcm'")
+                assert !missing(r(nmiss), r(nref))
                 assert r(nmiss) == 0 & r(nref) >= 20
                 assert r(maxdiff) < 1e-10
                 restore
@@ -319,8 +339,10 @@ foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
                 tempfile rsc
                 quietly save "`rsc'"
                 _kmqa_cmp, km("`kmfile'") ref("`rsc'") bounds
+                assert !missing(r(nmiss), r(nref))
                 assert r(nmiss) == 0 & r(nref) >= 15
                 assert r(maxdiff) < 1e-10
+                assert !missing(r(nbounds))
                 assert r(nbounds) > 10
                 assert r(maxbound) < 1e-8
             }
@@ -359,14 +381,15 @@ foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
                     tempname LMT
                     matrix `LMT' = r(landmarks)
                     assert rowsof(`LMT') == 6
-                    * landmarks whose last event-of-interest time is also the
-                    * last event time of either cause
+                    * Keep the last event-of-interest time as a scalar. A
+                    * rounded time can silently exclude a valid landmark.
                     forvalues gi = 1/2 {
                         foreach tm of local lm {
                             quietly summarize _t if _st & g == `gi' & _d == 1 & _t <= `tm', meanonly
-                            local tl_`gi'_`tm' = r(max)
+                            tempname tl_`gi'_`tm'
+                            scalar `tl_`gi'_`tm'' = r(max)
                             quietly summarize _t if _st & g == `gi' & (_d == 1 | status == 2) & _t <= `tm', meanonly
-                            local ok_`gi'_`tm' = (r(max) == `tl_`gi'_`tm'') & !missing(`tl_`gi'_`tm'')
+                            local ok_`gi'_`tm' = (r(max) == scalar(`tl_`gi'_`tm'')) & !missing(r(max))
                         }
                     }
                     quietly stcompet sc_ci = ci sc_hi = hi sc_lo = lo, ///
@@ -383,6 +406,7 @@ foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
                     quietly gen double se_hi = (est * ln(est)) / `z' * ///
                         ln(ln(sc_hi) / ln(est)) if est > 0 & est < 1 & sc_hi < 1 & sc_hi > est
                     quietly count if !missing(se_lo, se_hi)
+                    assert !missing(r(N))
                     assert r(N) > 10
                     quietly gen double sed = abs(se_lo - se_hi) / se_lo
                     summarize sed, meanonly
@@ -399,8 +423,10 @@ foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
                     tempfile rtr
                     quietly save "`rtr'"
                     _kmqa_cmp, km("`kmfile_tr'") ref("`rtr'") bounds
+                    assert !missing(r(nmiss), r(nref))
                     assert r(nmiss) == 0 & r(nref) >= 15
                     assert r(maxdiff) < 1e-10
+                    assert !missing(r(nbounds))
                     assert r(nbounds) > 10
                     assert r(maxbound) < 1e-8
                     local row 0
@@ -409,10 +435,10 @@ foreach sc in plain ties wt entry multirec gridentry gridid gridfw gridpw {
                             local ++row
                             assert `LMT'[`row', 1] == `gi' & `LMT'[`row', 2] == `tm'
                             if `ok_`gi'_`tm'' {
-                                quietly summarize lo if group == `gi' & time == `tl_`gi'_`tm'', meanonly
+                                quietly summarize lo if group == `gi' & time == scalar(`tl_`gi'_`tm''), meanonly
                                 assert r(N) == 1
                                 assert abs(`LMT'[`row', 4] - r(mean)) < 1e-8
-                                quietly summarize hi if group == `gi' & time == `tl_`gi'_`tm'', meanonly
+                                quietly summarize hi if group == `gi' & time == scalar(`tl_`gi'_`tm''), meanonly
                                 assert abs(`LMT'[`row', 5] - r(mean)) < 1e-8
                                 local ++n_lm_bounds
                             }
@@ -450,7 +476,9 @@ capture noisily {
     quietly stcompet sc_ci = ci sc_se = se sc_hi = hi sc_lo = lo, compet1(2)
     sort _t
     assert _N == 2 & _t[1] == 1 & _t[2] == 2
+    assert !missing(sc_ci[1], sc_ci[2])
     assert reldif(sc_ci[1], .5) < 1e-12 & reldif(sc_ci[2], 1) < 1e-12
+    assert !missing(sc_se[1], sqrt(.125))
     assert reldif(sc_se[1], sqrt(.125)) < 1e-8
     assert sc_se[2] == 0
     assert !missing(sc_lo[1]) & !missing(sc_hi[1])
@@ -464,6 +492,7 @@ capture noisily {
     quietly keep if anchor == 0
     sort time
     assert _N == 2 & time[1] == 1 & time[2] == 2
+    assert !missing(estimate[2])
     assert reldif(estimate[2], 1) < 1e-12
     assert abs(se[1] - `sc_se1') < 1e-8
     assert abs(lower[1] - `sc_lo1') < 1e-8

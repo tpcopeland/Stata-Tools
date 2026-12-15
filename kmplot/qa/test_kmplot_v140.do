@@ -680,7 +680,7 @@ if !r(pass) local failed "`failed' M2b"
 **## M3 caller literal matches every installed header
 local ++test_count
 capture noisily {
-    foreach f in kmplot _kmplot_risktable _kmplot_times {
+    foreach f in kmplot _kmplot_risktable _kmplot_times _kmplot_cif {
         quietly findfile `f'.ado
         tempname fh
         file open `fh' using `"`r(fn)'"', read text
@@ -701,6 +701,7 @@ capture noisily {
     assert "`v_caller'" == "`v_kmplot'"
     assert "`v_kmplot'" == "`v__kmplot_risktable'"
     assert "`v_kmplot'" == "`v__kmplot_times'"
+    assert "`v_kmplot'" == "`v__kmplot_cif'"
     * The helper reads its own header and still refuses a stale caller.
     sysuse cancer, clear
     quietly stset studytime, failure(died)

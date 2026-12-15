@@ -92,6 +92,32 @@ program define _kmv_oracle
     restore
 end
 
+**## P1 Coviello and Boggess (2004), example 1, p. 106
+* The paper reports 414 administrative censorings and 4,042 missing values
+* when it restricts its 5,000 estimates to cause 1. Everyone is observed
+* through their first event or time 2, so F1(2) = (5,000 - 4,042) / 5,000.
+capture noisily {
+    clear
+    quietly set obs 5000
+    version 8: set seed 1234
+    version 8: generate float t1 = -log(1 - uniform()) / .25
+    version 8: generate float t2 = -log(1 - uniform()) / .99
+    generate float t = min(t1, t2)
+    generate byte cause = cond(t >= 2, 0, cond(t1 < t2, 1, 2))
+    quietly replace t = 2 if cause == 0
+    quietly count if cause == 0
+    assert r(N) == 414
+    quietly count if cause != 1
+    assert r(N) == 4042
+    quietly stset t, failure(cause == 1)
+    kmplot, compete(cause == 2) landmark(2) nodraw name(cif_pub, replace)
+    tempname L
+    matrix `L' = r(landmarks)
+    assert rowsof(`L') == 1 & `L'[1, 2] == 2
+    assert abs(`L'[1, 3] - 958/5000) < 1e-12
+}
+_kmqa_record, name("P1 published first-cause incidence at time 2") rc(`=_rc')
+
 **## H1 hand-computed, no ties
 capture noisily {
     clear
@@ -254,8 +280,10 @@ foreach seed of local seeds {
         _kmv_study, seed(`seed')
         * the fixture reaches 5 years in both arms and has competing events
         quietly count if st_breast == 1 & arm == 0
+        assert !missing(r(N))
         assert r(N) >= 30
         quietly count if st_breast == 2 & arm == 1
+        assert !missing(r(N))
         assert r(N) >= 20
         quietly summarize sw
         assert r(max) <= 4.3 + 1e-12
@@ -281,6 +309,7 @@ foreach seed of local seeds {
         assert abs(`L'[2, 3] - `o2') < 1e-10
         * the whole curve, at every oracle jump
         _kmqa_cmp, km("`curve1'") ref("`ref`si''")
+        assert !missing(r(nmiss), r(nref))
         assert r(nmiss) == 0 & r(nref) > 500
         assert r(maxdiff) < 1e-10
     }
@@ -305,6 +334,7 @@ capture noisily {
             assert abs(`A'[`i', 3] - `B'[`i', 3]) < 1e-12
         }
         _kmqa_curvediff, a("`curve1'") b("`curve2'")
+        assert !missing(r(unmatched), r(tied), r(n))
         assert r(unmatched) == 0 & r(tied) == 0 & r(n) > 100
         assert r(maxdiff) < 1e-12
         drop sw_k
@@ -344,6 +374,7 @@ foreach wt in unweighted pweighted fweighted {
             assert abs(`A'[`i', 3] - `B'[`i', 3]) < 1e-13
         }
         _kmqa_curvediff, a("`curve1'") b("`curve2'")
+        assert !missing(r(unmatched), r(tied), r(n))
         assert r(unmatched) == 0 & r(tied) == 0 & r(n) > 50
         assert r(maxdiff) < 1e-13
     }
@@ -360,6 +391,7 @@ capture noisily {
     kmplot, by(arm) compete(st_breast == 2) landmark(5) nodraw name(i3, replace)
     matrix `B' = r(landmarks)
     forvalues i = 1/2 {
+        assert !missing(`A'[`i', 3], `B'[`i', 3])
         assert `B'[`i', 3] < `A'[`i', 3] - 1e-6
         assert `B'[`i', 3] > 0
     }
@@ -383,11 +415,40 @@ capture noisily {
     quietly bysort arm tt: egen byte has2 = max(st_breast == 2)
     quietly bysort arm tt: egen byte has0 = max(st_breast == 0)
     quietly count if has1 & has2 & has0
+    assert !missing(r(N))
     assert r(N) > 20
     _kmqa_cmp, km("`curve1'") ref("`refh'")
+    assert !missing(r(nmiss), r(nref))
     assert r(nmiss) == 0 & r(nref) > 100
     assert r(maxdiff) < 1e-10
 }
 _kmqa_record, name("I4 heavy ties of cause 1, cause 2 and censoring vs the study estimator") rc(`=_rc')
+
+**## A missing estimate must fail even when other rows match exactly.
+capture noisily {
+    clear
+    set obs 3
+    generate byte group = 1
+    generate byte time = (_n > 1)
+    generate double estimate = time / 2
+    generate double lower = .
+    generate double upper = .
+    tempfile good broken ref
+    save "`good'"
+    replace estimate = . in 3
+    save "`broken'"
+    keep in 1/2
+    rename estimate est
+    replace est = . in 2
+    save "`ref'"
+    capture _kmqa_cmp, km("`good'") ref("`ref'")
+    local ref_rc = _rc
+    capture _kmqa_curvediff, a("`good'") b("`broken'")
+    local tied_rc = _rc
+    assert `ref_rc' == 9 & `tied_rc' == 9
+    _kmqa_curvediff, a("`good'") b("`good'")
+    assert r(maxdiff) == 0 & r(n) == 2 & r(unmatched) == 0 & r(tied) == 0
+}
+_kmqa_record, name("Comparators reject a missing reference or a missing tied estimate") rc(`=_rc')
 
 _kmqa_finish, suite("validation_kmplot_cif_oracle")

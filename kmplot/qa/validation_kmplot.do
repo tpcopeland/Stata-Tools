@@ -136,6 +136,7 @@ foreach tr in log plain {
         * The clamp must be exercised, or a missing clamp would pass unseen.
         if "`tr'" == "plain" {
             quietly count if `expected_lb' == 0 | `expected_ub' == 1
+            assert !missing(r(N))
             assert r(N) > 0
         }
         preserve

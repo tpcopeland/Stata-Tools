@@ -14,19 +14,42 @@ program define _kmplot_qa_bootstrap
         local pkg_dir "`qa_dir'/.."
     }
 
-    local plus_dir "`c(tmpdir)'/kmplot_qa_plus"
-    local personal_dir "`c(tmpdir)'/kmplot_qa_personal"
-    capture mkdir "`plus_dir'"
-    capture mkdir "`personal_dir'"
-    sysdir set PLUS "`plus_dir'"
-    sysdir set PERSONAL "`personal_dir'"
+    * One private sandbox per Stata session, shared by suites after clear all.
+    * A tempfile stem is unique across concurrent workers using the same tmpdir.
+    if "$KMQA_PACKAGE" != "`pkg_dir'" | "$KMQA_PLUS" != "`c(sysdir_plus)'" | ///
+        "$KMQA_PERSONAL" != "`c(sysdir_personal)'" {
+        * Remember an installed reference before redirecting the ado trees.
+        capture findfile stcompet.ado
+        if _rc global KMQA_STCOMPET ""
+        else global KMQA_STCOMPET = substr("`r(fn)'", 1, strlen("`r(fn)'") - strlen("stcompet.ado") - 1)
 
+        tempfile sandbox
+        mkdir "`sandbox'_kmplot_qa_plus"
+        mkdir "`sandbox'_kmplot_qa_personal"
+        sysdir set PLUS "`sandbox'_kmplot_qa_plus"
+        sysdir set PERSONAL "`sandbox'_kmplot_qa_personal"
+        global KMQA_PACKAGE "`pkg_dir'"
+        global KMQA_PLUS "`c(sysdir_plus)'"
+        global KMQA_PERSONAL "`c(sysdir_personal)'"
+    }
+    * A development tree earlier on adopath can mask a missing package file.
+    quietly adopath ++ PLUS
+    * A prior net set ado can override sysdir PLUS and write outside it.
+    quietly net set ado PLUS
+    * Refresh the package when rerunning a suite interactively after edits.
     quietly ado dir
     capture ado uninstall kmplot
     quietly net install kmplot, from("`pkg_dir'") replace
     discard
+    foreach f in kmplot.ado kmplot.sthlp _kmplot_times.ado _kmplot_cif.ado _kmplot_risktable.ado {
+        quietly findfile `f'
+        local subdir = substr("`f'", 1, 1)
+        if "`r(fn)'" != "`c(sysdir_plus)'`subdir'/`f'" {
+            display as error "`f' resolved outside the QA install at `r(fn)'"
+            exit 459
+        }
+    }
     which kmplot
-    which _kmplot_risktable
 end
 
 capture program drop _kmplot_assert_file_contains
@@ -39,7 +62,7 @@ program define _kmplot_assert_file_contains
     file open `fh' using `"`using'"', read text
     file read `fh' line
     while r(eof) == 0 {
-        if strpos(`"`line'"', `"`pattern'"') > 0 {
+        if strpos(`"`macval(line)'"', `"`macval(pattern)'"') > 0 {
             local found 1
         }
         file read `fh' line
@@ -58,7 +81,7 @@ program define _kmplot_assert_file_not_contains
     file open `fh' using `"`using'"', read text
     file read `fh' line
     while r(eof) == 0 {
-        if strpos(`"`line'"', `"`pattern'"') > 0 {
+        if strpos(`"`macval(line)'"', `"`macval(pattern)'"') > 0 {
             local found 1
         }
         file read `fh' line
@@ -77,7 +100,7 @@ program define _kmplot_assert_file_line_count
     file open `fh' using `"`using'"', read text
     file read `fh' line
     while r(eof) == 0 {
-        if strpos(`"`line'"', `"`pattern'"') > 0 {
+        if strpos(`"`macval(line)'"', `"`macval(pattern)'"') > 0 {
             local ++hits
         }
         file read `fh' line

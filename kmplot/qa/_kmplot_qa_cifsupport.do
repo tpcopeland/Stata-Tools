@@ -46,14 +46,17 @@ program define _kmqa_step, rclass
     version 16.0
     * In memory: reference curve with arm time cif.  Value of arm `g' at `tm'
     * (0 before the first row).
-    syntax , GRoup(real) TIME(real)
+    * syntax ... (real) and decimal locals round some adjacent doubles.
+    syntax , GRoup(real) TIME(string)
+    confirm number `time'
     quietly summarize time if arm == `group' & time <= `time', meanonly
     if r(N) == 0 {
         return scalar value = 0
         exit
     }
-    local tl = r(max)
-    quietly summarize cif if arm == `group' & time == `tl', meanonly
+    tempname tl
+    scalar `tl' = r(max)
+    quietly summarize cif if arm == `group' & time == scalar(`tl'), meanonly
     return scalar value = r(max)
 end
 
@@ -68,6 +71,13 @@ program define _kmqa_cmp, rclass
     quietly {
         use `"`km'"', clear
         keep group time estimate lower upper
+        assert !missing(group, time, estimate)
+        * A saved row per record means several tied rows can precede one
+        * reference. Check every row before looking up the post-jump value.
+        bysort group time: assert estimate == estimate[1]
+        if "`bounds'" != "" {
+            by group time: assert lower == lower[1] & upper == upper[1]
+        }
         gen byte src = 0
         gen long ord = _n
         gen double ref_est = .
@@ -76,15 +86,19 @@ program define _kmqa_cmp, rclass
         tempfile kmrows
         save `"`kmrows'"'
         use `"`ref'"', clear
+        * summarize would silently discard a missing reference estimate.
+        assert !missing(group, time, est)
         capture confirm variable lo
         if _rc gen double lo = .
         capture confirm variable hi
         if _rc gen double hi = .
+        if "`bounds'" != "" {
+            assert missing(lo) == missing(hi)
+            assert !missing(lo, hi) if est > 0 & est < 1
+        }
         rename (est lo hi) (ref_est ref_lo ref_hi)
-        * Reference times come through a CSV round trip that can move a double
-        * by an ulp; nudging them forward by 1e-9 (far below the spacing of any
-        * fixture's distinct times) keeps the post-jump value at a jump time.
-        replace time = time + 1e-9
+        * A later time, even one double away, can be a different jump.
+        * At equal times src places saved rows before the reference.
         gen byte src = 1
         gen long ord = _N + _n
         append using `"`kmrows'"'
@@ -109,8 +123,9 @@ program define _kmqa_cmp, rclass
         if "`bounds'" != "" {
             gen double adl = abs(kml - ref_lo) if !missing(ref_lo)
             gen double adu = abs(kmu - ref_hi) if !missing(ref_hi)
-            * a reference bound that kmplot leaves missing is a failure
-            count if (!missing(ref_lo) & missing(kml)) | (!missing(ref_hi) & missing(kmu))
+            * Missing limits must agree in both directions. In particular,
+            * defined saved limits at F = 0 or F = 1 are spurious.
+            count if missing(ref_lo) != missing(kml) | missing(ref_hi) != missing(kmu)
             local nbmiss = r(N)
             summarize adl, meanonly
             local nb = r(N)
@@ -342,12 +357,15 @@ program define _kmqa_curvediff, rclass
     preserve
     quietly {
         use `"`a'"', clear
+        * Check before collapse, which ignores missing values within ties.
+        assert !missing(group, time, estimate)
         collapse (min) lo_a=estimate (max) hi_a=estimate, by(group time)
         count if abs(hi_a - lo_a) > 0
         local tied_a = r(N)
         tempfile fa
         save `"`fa'"'
         use `"`b'"', clear
+        assert !missing(group, time, estimate)
         collapse (min) lo_b=estimate (max) hi_b=estimate, by(group time)
         count if abs(hi_b - lo_b) > 0
         local tied_b = r(N)
