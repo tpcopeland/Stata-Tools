@@ -32,6 +32,9 @@ if `install_rc' {
     capture shell rm -rf "`_qa_sysroot'"
     exit `install_rc'
 }
+capture log close _all
+log using "validation_known_answers.log", replace nomsg
+
 
 global vka_n = 0
 global vka_pass = 0
@@ -335,7 +338,7 @@ capture noisily {
     * and every preceding nonempty grid interval fails it.
     gen double _ivp = 1 / (ps * (1 - ps))
     quietly summarize _ivp if inrange(ps, `a', 1 - `a'), meanonly
-    assert r(N) > 0 & !missing(r(mean))
+    assert !missing(r(N)) & r(N) > 0 & !missing(r(mean))
     assert 1/(`a'*(1-`a')) <= 2*r(mean)
     local previous = round(`a'*1000)-1
     forvalues step = 1/`previous' {
@@ -455,6 +458,7 @@ display "Tests run:    " $vka_n
 display "Passed:       " $vka_pass
 display "Failed:       " $vka_fail
 display "RESULT: validation_known_answers tests=$vka_n pass=$vka_pass fail=$vka_fail skip=0"
+log close
 
 if $vka_fail > 0 {
     display as error "SOME TESTS FAILED"

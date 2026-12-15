@@ -67,8 +67,8 @@ capture noisily {
     local got_mean = r(mean_wt)
     display "D1a weight max: oracle `or_max' psdash `got_max'; mean: oracle `or_mean' psdash `got_mean'"
     * relative tolerance: predict, ps (all levels) and predict, ps tlevel() differ at ~1e-8
-    assert !missing(`got_max') & reldif(`got_max', `or_max') < 1e-6
-    assert !missing(`got_mean') & reldif(`got_mean', `or_mean') < 1e-6
+    assert !missing(`got_max', `or_max') & reldif(`got_max', `or_max') < 1e-6
+    assert !missing(`got_mean', `or_mean') & reldif(`got_mean', `or_mean') < 1e-6
 }
 local rc = _rc
 local ++tests

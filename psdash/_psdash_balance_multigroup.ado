@@ -1,4 +1,4 @@
-*! _psdash_balance_multigroup Version 1.9.4  2026/11/29
+*! _psdash_balance_multigroup Version 1.9.5  2026/12/14
 *! Multi-group covariate balance statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -11,10 +11,12 @@ program define _psdash_balance_multigroup, rclass
 
     capture noisily {
         syntax varlist(numeric), TREATment(varname numeric) SAMPLEvar(varname) ///
-            LEVELS(string asis) REFerence(string) THReshold(real) ///
-            [Wvar(varname numeric) VRLo(real 0.5) VRHi(real 2) LABels(string asis)]
+            LEVELS(string asis) REFerence(string) THReshold(string) ///
+            [Wvar(varname numeric) VRLo(string) VRHi(string) LABels(string asis)]
 
         return clear
+        if "`vrlo'" == "" local vrlo 0.5
+        if "`vrhi'" == "" local vrhi 2
         local nvars : word count `varlist'
         local has_adj = ("`wvar'" != "")
 
@@ -41,6 +43,10 @@ program define _psdash_balance_multigroup, rclass
 
         preserve
         quietly keep if `samplevar'
+        * Break ties by the input order. Random tie-breaking changes the
+        * low bits of cumulative weights and can flip a cutoff comparison.
+        tempvar _seq
+        quietly generate double `_seq' = _n
 
         foreach lev of local levels {
             quietly count if `treatment' == `lev'
@@ -51,7 +57,13 @@ program define _psdash_balance_multigroup, rclass
             }
         }
 
-        tempname balance_mat _svmin _svmax _svrange _sp
+        tempname _awvar_a _awvar_ref abs_smd abs_smd_a max_smd_adj
+        tempname max_smd_raw mean_a mean_a_adj mean_ref mean_ref_adj
+        tempname sd_pooled smd_adj smd_raw var_a var_a_adj
+        tempname var_ref var_ref_adj
+        tempname vr_raw vr_adj vr_i vr_a_i dev_raw dev_adj
+        tempname max_vr_raw max_vr_adj max_vr_raw_dev max_vr_adj_dev
+        tempname balance_mat _svmin _svmax _origin
         matrix `balance_mat' = J(`nvars', `ncols', .)
 
         local colnames ""
@@ -76,10 +88,10 @@ program define _psdash_balance_multigroup, rclass
         local n_cov_min = `_n_panel'
 
         if `has_adj' {
-            tempvar _wt_sq_all _wt_norm
+            tempvar _wt_cross _wt_norm
             local _wt_source "`wvar'"
             quietly gen double `_wt_norm' = .
-            quietly gen double `_wt_sq_all' = .
+            quietly gen double `_wt_cross' = .
             local wvar "`_wt_norm'"
         }
 
@@ -95,7 +107,7 @@ program define _psdash_balance_multigroup, rclass
                 if `_n_this' < `n_cov_min' local n_cov_min = `_n_this'
             }
 
-            * Flag binary/indicator covariates (VR uninformative; see binary helper)
+            * Flag two-level covariates for exclusion from the VR verdict.
             * The two support points are data values: test membership against
             * exact scalars, not their decimal macro text, or a two-valued
             * double (e.g. a centred indicator) is misread as continuous.
@@ -108,7 +120,6 @@ program define _psdash_balance_multigroup, rclass
                 quietly replace `_wt_norm' = `_wt_source' / `_wt_max' ///
                     if !missing(`var')
                 quietly replace `_wt_norm' = . if missing(`var')
-                quietly replace `_wt_sq_all' = `_wt_norm'^2
                 drop `_wt_max'
             }
 
@@ -116,55 +127,72 @@ program define _psdash_balance_multigroup, rclass
             local _n_nonmiss = r(N)
             scalar `_svmin' = r(min)
             scalar `_svmax' = r(max)
-            scalar `_svrange' = `_svmax' - `_svmin'
             quietly count if `var' != `_svmin' & `var' != `_svmax' & !missing(`var')
             local _isbin_`i' = (r(N) == 0 & `_svmin' != `_svmax')
             * Constant covariate: exact statistics are posted per contrast below
             * (summarize of a non-dyadic constant can drift by an ULP per arm).
             local _isconst = (`_n_nonmiss' > 0 & `_svmin' == `_svmax')
-            * Two-level arm proportions from an exact 0/1 indicator (see the
-            * binary helper): an arm constant at a support point has p = 0 or 1.
+            * Keep group moments and SMDs in scalars through the verdict.
+            * A common offset can dwarf the difference between group means.
+            * Work on an indicator for two levels (Austin 2009), or subtract
+            * the endpoint nearest zero when a continuous range is narrow.
+            * For the weighted indicator, undo summarize's N/(N-1) inflation
+            * to obtain p(1-p) without subtracting a rounded p from 1.
+            * Keep the original variable for the ECDF and restore the units
+            * of the means only after computing both SMDs and variance ratios.
+            scalar `_origin' = 0
+            local _x "`var'"
             if `_isbin_`i'' {
-                tempvar _ind
-                quietly gen byte `_ind' = (`var' == `_svmax') if !missing(`var')
+                tempvar _x
+                quietly generate byte `_x' = (`var' == `_svmax') if !missing(`var')
             }
-
-            quietly summarize `var' if `treatment' == `reference'
-            local _n_ref_var = r(N)
-            local mean_ref = r(mean)
-            local var_ref = r(Var)
-
-            if `_isbin_`i'' & !missing(`mean_ref') {
-                quietly summarize `_ind' if `treatment' == `reference', meanonly
-                scalar `_sp' = r(mean)
-                local var_ref = (`_svrange'^2) * `_sp' * (1 - `_sp')
-            }
-
-            if `has_adj' {
-                quietly summarize `var' [aw=`wvar'] if `treatment' == `reference'
-                local _n_ref_adj = r(N)
-                local _wt_ref = r(sum_w)
-                local mean_ref_adj = r(mean)
-                local _awvar_ref = r(Var)
-                local var_ref_adj = .
-
-                if `_isbin_`i'' {
-                    if !missing(`mean_ref_adj') {
-                        quietly summarize `_ind' [aw=`wvar'] ///
-                            if `treatment' == `reference', meanonly
-                        scalar `_sp' = r(mean)
-                        local var_ref_adj = (`_svrange'^2) * `_sp' * (1 - `_sp')
+            else {
+                if `_n_nonmiss' > 0 & !`_isconst' {
+                    if `_svmin' > `_svmax' / 2 scalar `_origin' = `_svmin'
+                    if `_svmax' < `_svmin' / 2 scalar `_origin' = `_svmax'
+                    if `_origin' != 0 {
+                        tempvar _x
+                        quietly generate double `_x' = `var' - `_origin'
                     }
                 }
+                if `has_adj' {
+                    * The unbiased weighted variance denominator is
+                    * sum(w)^2 - sum(w^2) = 2 sum_i w_i sum_{j<i} w_j.
+                    * Accumulate positive products so a dominant weight
+                    * cannot round both sums on the left to the same value.
+                    tempvar _running
+                    quietly bysort `treatment' (`_seq'): generate double `_running' = sum(`wvar')
+                    quietly by `treatment': replace `_wt_cross' = ///
+                        cond(_n == 1, 0, 2 * `wvar' * `_running'[_n-1])
+                    drop `_running'
+                }
+            }
+
+            quietly summarize `_x' if `treatment' == `reference'
+            local _n_ref_var = r(N)
+            scalar `mean_ref' = r(mean)
+            scalar `var_ref' = cond(`_isbin_`i'', r(mean) * (1 - r(mean)), r(Var))
+
+            if `has_adj' {
+                quietly summarize `_x' [aw=`wvar'] if `treatment' == `reference'
+                local _n_ref_adj = r(N)
+                local _wt_ref = r(sum_w)
+                scalar `mean_ref_adj' = r(mean)
+                scalar `_awvar_ref' = cond(`_isbin_`i'', r(Var) * ((r(N)-1) / r(N)), r(Var))
+                scalar `var_ref_adj' = .
+
+                if `_isbin_`i'' {
+                    scalar `var_ref_adj' = `_awvar_ref'
+                }
                 else {
-                    quietly summarize `_wt_sq_all' ///
+                    quietly summarize `_wt_cross' ///
                         if `treatment' == `reference' & !missing(`var'), meanonly
-                    local _wt2_ref = r(sum)
-                    if `_n_ref_adj' > 1 & `_wt_ref'^2 > `_wt2_ref' & ///
+                    local _denom_ref = r(sum)
+                    if `_n_ref_adj' > 1 & `_denom_ref' > 0 & ///
                             !missing(`_awvar_ref') {
-                        local var_ref_adj = `_awvar_ref' * ///
+                        scalar `var_ref_adj' = `_awvar_ref' * ///
                             ((`_n_ref_adj' - 1) / `_n_ref_adj') * ///
-                            (`_wt_ref'^2 / (`_wt_ref'^2 - `_wt2_ref'))
+                            (`_wt_ref'^2 / `_denom_ref')
                     }
                 }
             }
@@ -172,7 +200,7 @@ program define _psdash_balance_multigroup, rclass
             * All pairwise KS contrasts share this covariate order and reference
             * empirical CDF. Build each once instead of re-sorting and rebuilding
             * the reference distribution for every treatment contrast.
-            sort `var'
+            sort `var' `_seq'
             tempvar _last _cfref_raw
             quietly by `var': gen byte `_last' = (_n == _N)
             if `_n_ref_var' > 0 {
@@ -194,40 +222,34 @@ program define _psdash_balance_multigroup, rclass
                 local cnum = `cnum' + 1
                 local col_base = (`cnum' - 1) * 5
 
-                quietly summarize `var' if `treatment' == `clev'
+                quietly summarize `_x' if `treatment' == `clev'
                 local _n_a_var = r(N)
-                local mean_a = r(mean)
-                local var_a = r(Var)
+                scalar `mean_a' = r(mean)
+                scalar `var_a' = cond(`_isbin_`i'', r(mean) * (1 - r(mean)), r(Var))
 
-                if `_isbin_`i'' & !missing(`mean_a') {
-                    quietly summarize `_ind' if `treatment' == `clev', meanonly
-                    scalar `_sp' = r(mean)
-                    local var_a = (`_svrange'^2) * `_sp' * (1 - `_sp')
-                }
-
-                local sd_pooled = sqrt((`var_a' + `var_ref') / 2)
+                scalar `sd_pooled' = sqrt((`var_a' + `var_ref') / 2)
                 if `sd_pooled' > 0 {
-                    local smd_raw = (`mean_a' - `mean_ref') / `sd_pooled'
+                    scalar `smd_raw' = (`mean_a' - `mean_ref') / `sd_pooled'
                 }
                 else if `mean_a' != `mean_ref' {
-                    local smd_raw = .
+                    scalar `smd_raw' = .
                 }
                 else {
-                    local smd_raw = 0
+                    scalar `smd_raw' = 0
                 }
 
                 if `_n_a_var' > 1 & `_n_ref_var' > 1 & ///
                         !missing(`var_a', `var_ref') & `var_ref' > 0 {
-                    local vr_raw = `var_a' / `var_ref'
+                    scalar `vr_raw' = `var_a' / `var_ref'
                 }
                 else if `_n_a_var' > 1 & `_n_ref_var' > 1 & ///
                         !missing(`var_a', `var_ref') & ///
                         `var_a' > 0 & `var_ref' == 0 {
                     * .a denotes an infinite ratio; both-zero remains undefined.
-                    local vr_raw = .a
+                    scalar `vr_raw' = .a
                 }
                 else {
-                    local vr_raw = .
+                    scalar `vr_raw' = .
                 }
 
                 local ks_raw = .
@@ -244,8 +266,10 @@ program define _psdash_balance_multigroup, rclass
                     drop `_cfa_raw' `_ksd_raw'
                 }
 
-                matrix `balance_mat'[`i', `col_base' + 1] = `mean_a'
-                matrix `balance_mat'[`i', `col_base' + 2] = `mean_ref'
+                matrix `balance_mat'[`i', `col_base' + 1] = cond(`_isbin_`i'', ///
+                    (1 - `mean_a') * `_svmin' + `mean_a' * `_svmax', `_origin' + `mean_a')
+                matrix `balance_mat'[`i', `col_base' + 2] = cond(`_isbin_`i'', ///
+                    (1 - `mean_ref') * `_svmin' + `mean_ref' * `_svmax', `_origin' + `mean_ref')
                 matrix `balance_mat'[`i', `col_base' + 3] = `smd_raw'
                 matrix `balance_mat'[`i', `col_base' + 4] = `vr_raw'
                 matrix `balance_mat'[`i', `col_base' + 5] = `ks_raw'
@@ -253,30 +277,25 @@ program define _psdash_balance_multigroup, rclass
                 if `has_adj' {
                     local adj_base = `ncols_raw' + (`cnum' - 1) * 5
 
-                    quietly summarize `var' [aw=`wvar'] if `treatment' == `clev'
+                    quietly summarize `_x' [aw=`wvar'] if `treatment' == `clev'
                     local _n_a_adj = r(N)
                     local _wt_a = r(sum_w)
-                    local mean_a_adj = r(mean)
-                    local _awvar_a = r(Var)
+                    scalar `mean_a_adj' = r(mean)
+                    scalar `_awvar_a' = cond(`_isbin_`i'', r(Var) * ((r(N)-1) / r(N)), r(Var))
 
-                    local var_a_adj = .
+                    scalar `var_a_adj' = .
                     if `_isbin_`i'' {
-                        if !missing(`mean_a_adj') {
-                            quietly summarize `_ind' [aw=`wvar'] ///
-                                if `treatment' == `clev', meanonly
-                            scalar `_sp' = r(mean)
-                            local var_a_adj = (`_svrange'^2) * `_sp' * (1 - `_sp')
-                        }
+                        scalar `var_a_adj' = `_awvar_a'
                     }
                     else {
-                        quietly summarize `_wt_sq_all' ///
+                        quietly summarize `_wt_cross' ///
                             if `treatment' == `clev' & !missing(`var'), meanonly
-                        local _wt2_a = r(sum)
-                        if `_n_a_adj' > 1 & `_wt_a'^2 > `_wt2_a' & ///
+                        local _denom_a = r(sum)
+                        if `_n_a_adj' > 1 & `_denom_a' > 0 & ///
                                 !missing(`_awvar_a') {
-                            local var_a_adj = `_awvar_a' * ///
+                            scalar `var_a_adj' = `_awvar_a' * ///
                                 ((`_n_a_adj' - 1) / `_n_a_adj') * ///
-                                (`_wt_a'^2 / (`_wt_a'^2 - `_wt2_a'))
+                                (`_wt_a'^2 / `_denom_a')
                         }
                     }
 
@@ -284,29 +303,29 @@ program define _psdash_balance_multigroup, rclass
                     * (cobalt convention), NOT the Austin & Stuart (2015) 4.1.1
                     * weighted variance. See the binary helper for the full note.
                     if `sd_pooled' > 0 {
-                        local smd_adj = (`mean_a_adj' - `mean_ref_adj') / `sd_pooled'
+                        scalar `smd_adj' = (`mean_a_adj' - `mean_ref_adj') / `sd_pooled'
                     }
                     else if `mean_a_adj' != `mean_ref_adj' {
-                        local smd_adj = .
+                        scalar `smd_adj' = .
                     }
                     else {
-                        local smd_adj = 0
+                        scalar `smd_adj' = 0
                     }
 
                     * As for the raw VR: a single weighted observation in an
                     * arm leaves no variance to compare.
                     if `_n_a_adj' > 1 & `_n_ref_adj' > 1 & ///
                             !missing(`var_a_adj', `var_ref_adj') & `var_ref_adj' > 0 {
-                        local vr_adj = `var_a_adj' / `var_ref_adj'
+                        scalar `vr_adj' = `var_a_adj' / `var_ref_adj'
                     }
                     else if `_n_a_adj' > 1 & `_n_ref_adj' > 1 & ///
                             !missing(`var_a_adj', `var_ref_adj') & ///
                             `var_a_adj' > 0 & `var_ref_adj' == 0 {
                         * .a denotes an infinite ratio; both-zero remains undefined.
-                        local vr_adj = .a
+                        scalar `vr_adj' = .a
                     }
                     else {
-                        local vr_adj = .
+                        scalar `vr_adj' = .
                     }
 
                     * Weighted Kolmogorov-Smirnov (contrast group vs reference)
@@ -322,8 +341,10 @@ program define _psdash_balance_multigroup, rclass
                         drop `_cfa' `_ksd'
                     }
 
-                    matrix `balance_mat'[`i', `adj_base' + 1] = `mean_a_adj'
-                    matrix `balance_mat'[`i', `adj_base' + 2] = `mean_ref_adj'
+                    matrix `balance_mat'[`i', `adj_base' + 1] = cond(`_isbin_`i'', ///
+                        (1 - `mean_a_adj') * `_svmin' + `mean_a_adj' * `_svmax', `_origin' + `mean_a_adj')
+                    matrix `balance_mat'[`i', `adj_base' + 2] = cond(`_isbin_`i'', ///
+                        (1 - `mean_ref_adj') * `_svmin' + `mean_ref_adj' * `_svmax', `_origin' + `mean_ref_adj')
                     matrix `balance_mat'[`i', `adj_base' + 3] = `smd_adj'
                     matrix `balance_mat'[`i', `adj_base' + 4] = `vr_adj'
                     matrix `balance_mat'[`i', `adj_base' + 5] = `ks_adj'
@@ -356,7 +377,7 @@ program define _psdash_balance_multigroup, rclass
                 if `_wt_ref' > 0 drop `_cfref_adj'
             }
             drop `_last'
-            if `_isbin_`i'' drop `_ind'
+            if "`_x'" != "`var'" drop `_x'
 
             local i = `i' + 1
         }
@@ -366,14 +387,14 @@ program define _psdash_balance_multigroup, rclass
 
         * v1.9.2: start the SMD/KS maxima missing, like the VR maxima, so a
         * covariate set with no defined SMD or KS returns missing, not a fake 0.
-        local max_smd_raw = .
-        local max_smd_adj = .
+        scalar `max_smd_raw' = .
+        scalar `max_smd_adj' = .
         * No assessable VR leaves the maximum missing rather than a fake 1;
         * the -1 start lets the first assessable VR, even exactly 1, register.
-        local max_vr_raw = .
-        local max_vr_adj = .
-        local max_vr_raw_dev = -1
-        local max_vr_adj_dev = -1
+        scalar `max_vr_raw' = .
+        scalar `max_vr_adj' = .
+        scalar `max_vr_raw_dev' = -1
+        scalar `max_vr_adj_dev' = -1
         local max_ks_raw = .
         local max_ks_adj = .
         local n_imbalanced = 0
@@ -409,18 +430,18 @@ program define _psdash_balance_multigroup, rclass
                 local col_ks_raw = (`cnum' - 1) * 5 + 5
 
                 if !missing(`balance_mat'[`i', `col_smd_raw']) {
-                    local abs_smd = abs(`balance_mat'[`i', `col_smd_raw'])
+                    scalar `abs_smd' = abs(`balance_mat'[`i', `col_smd_raw'])
                     if `abs_smd' > `worst_smd_raw_i' local worst_smd_raw_i = `abs_smd'
-                    if missing(`max_smd_raw') | `abs_smd' > `max_smd_raw' local max_smd_raw = `abs_smd'
+                    if missing(`max_smd_raw') | `abs_smd' > `max_smd_raw' scalar `max_smd_raw' = `abs_smd'
                 }
 
                 if !`_isbin_`i'' & (!missing(`balance_mat'[`i', `col_vr_raw']) | `balance_mat'[`i', `col_vr_raw'] == .a) {
-                    local vr_i = `balance_mat'[`i', `col_vr_raw']
-                    local dev_raw = cond(`vr_i' == 0 | `vr_i' == .a, .a, ///
+                    scalar `vr_i' = `balance_mat'[`i', `col_vr_raw']
+                    scalar `dev_raw' = cond(`vr_i' == 0 | `vr_i' == .a, .a, ///
                         max(abs(`vr_i' - 1), abs(1/`vr_i' - 1)))
                     if `dev_raw' > `max_vr_raw_dev' {
-                        local max_vr_raw = `vr_i'
-                        local max_vr_raw_dev = `dev_raw'
+                        scalar `max_vr_raw' = `vr_i'
+                        scalar `max_vr_raw_dev' = `dev_raw'
                     }
                     if `vr_i' < `vrlo' | `vr_i' > `vrhi' {
                         local cov_vr_raw_i = 1
@@ -441,9 +462,9 @@ program define _psdash_balance_multigroup, rclass
                     }
                     local col_smd_adj = `ncols_raw' + (`cnum' - 1) * 5 + 3
                     if !missing(`balance_mat'[`i', `col_smd_adj']) {
-                        local abs_smd_a = abs(`balance_mat'[`i', `col_smd_adj'])
+                        scalar `abs_smd_a' = abs(`balance_mat'[`i', `col_smd_adj'])
                         if `abs_smd_a' > `worst_smd_adj_i' local worst_smd_adj_i = `abs_smd_a'
-                        if missing(`max_smd_adj') | `abs_smd_a' > `max_smd_adj' local max_smd_adj = `abs_smd_a'
+                        if missing(`max_smd_adj') | `abs_smd_a' > `max_smd_adj' scalar `max_smd_adj' = `abs_smd_a'
                         if `abs_smd_a' > `threshold' local cov_imbalanced = 1
                     }
                     else {
@@ -452,12 +473,12 @@ program define _psdash_balance_multigroup, rclass
                     * RB-08: read the ADJUSTED VR contrast (weighted verdict scale).
                     local col_vr_adj = `ncols_raw' + (`cnum' - 1) * 5 + 4
                     if !`_isbin_`i'' & (!missing(`balance_mat'[`i', `col_vr_adj']) | `balance_mat'[`i', `col_vr_adj'] == .a) {
-                        local vr_a_i = `balance_mat'[`i', `col_vr_adj']
-                        local dev_adj = cond(`vr_a_i' == 0 | `vr_a_i' == .a, .a, ///
+                        scalar `vr_a_i' = `balance_mat'[`i', `col_vr_adj']
+                        scalar `dev_adj' = cond(`vr_a_i' == 0 | `vr_a_i' == .a, .a, ///
                         max(abs(`vr_a_i' - 1), abs(1/`vr_a_i' - 1)))
                         if `dev_adj' > `max_vr_adj_dev' {
-                            local max_vr_adj = `vr_a_i'
-                            local max_vr_adj_dev = `dev_adj'
+                            scalar `max_vr_adj' = `vr_a_i'
+                            scalar `max_vr_adj_dev' = `dev_adj'
                         }
                         if `vr_a_i' < `vrlo' | `vr_a_i' > `vrhi' {
                             local cov_vr_adj_i = 1

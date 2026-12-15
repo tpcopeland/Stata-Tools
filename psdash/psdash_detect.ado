@@ -1,4 +1,4 @@
-*! psdash_detect Version 1.9.4  2026/11/29
+*! psdash_detect Version 1.9.5  2026/12/14
 *! Report propensity-score auto-detection without running diagnostics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -38,12 +38,14 @@ program define psdash_detect, rclass
     version 16.0
     local _vao = c(varabbrev)
     set varabbrev off
+    local _psd_owned_ps ""
 
     capture noisily {
+    _psdash_check_tempvars
 
     syntax [anything] [if] [in], ///
         [COVariates(varlist numeric fv) ///
-         Wvar(varname) ///
+         Wvar(varname numeric) ///
          ESTImand(string) ///
          REFerence(string) ///
          PSVars(varlist numeric)]
@@ -127,6 +129,20 @@ program define psdash_detect, rclass
         display as error "  detected levels: `levels'"
         display as error "  usable levels: `detect_levels'"
         exit 2001
+    }
+    if "`wvar'" != "" {
+        quietly count if `detect_usable' & `wvar' < 0
+        if r(N) {
+            display as error "weights must be nonnegative"
+            exit 198
+        }
+        foreach lev of local detect_levels {
+            quietly count if `detect_usable' & `treatment' == `lev' & `wvar' > 0
+            if r(N) == 0 {
+                display as error "no positive weights in treatment group `lev'"
+                exit 198
+            }
+        }
     }
 
     * Use detected covariates/weights if not explicitly provided
@@ -227,8 +243,9 @@ program define psdash_detect, rclass
 
     }
     local rc = _rc
-    * Multi-valued teffects PS columns are named <psout>_<level>.
-    if "`ps_auto'" != "" capture drop `ps_auto'_*
+    foreach _owned_ps of local _psd_owned_ps {
+        capture drop `_owned_ps'
+    }
     set varabbrev `_vao'
     if `rc' exit `rc'
 end

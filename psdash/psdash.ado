@@ -1,4 +1,4 @@
-*! psdash Version 1.9.4  2026/11/29
+*! psdash Version 1.9.5  2026/12/14
 *! Propensity score diagnostics dashboard
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -25,7 +25,7 @@ program define psdash, rclass
 
         gettoken subcmd 0 : 0, parse(" ,")
 
-        if "`subcmd'" == "" | ("`subcmd'" == "," & strtrim(`"`0'"') == "") {
+        if "`subcmd'" == "" | ("`subcmd'" == "," & strtrim(`"`macval(0)'"') == "") {
             _psdash_overview
         }
         else if "`subcmd'" == "," {
@@ -43,7 +43,7 @@ program define psdash, rclass
 
             if `is_subcmd' {
                 return clear
-                capture noisily psdash_`subcmd' `0'
+                capture noisily psdash_`subcmd' `macval(0)'
                 local _psdash_side_rc = _rc
                 local _psdash_return_add = 1
                 if "`subcmd'" == "detect" & `_psdash_side_rc' == 0 {

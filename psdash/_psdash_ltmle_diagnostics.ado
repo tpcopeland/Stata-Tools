@@ -1,4 +1,4 @@
-*! _psdash_ltmle_diagnostics Version 1.9.4  2026/11/29
+*! _psdash_ltmle_diagnostics Version 1.9.5  2026/12/14
 *! Longitudinal propensity score diagnostics engine (ltmle, msm, tte sources)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -209,9 +209,9 @@ program define _psdash_ltmle_diagnostics, rclass
             if `p_Nt' > 0 {
                 quietly summarize `psvar' ///
                     if `period_idx' == `i' & `treatment' == 1, meanonly
-                local mean_t = r(mean)
-                local min_t = r(min)
-                local max_t = r(max)
+                local mean_t : display %21x r(mean)
+                local min_t : display %21x r(min)
+                local max_t : display %21x r(max)
                 scalar `ov_min_t' = r(min)
                 scalar `ov_max_t' = r(max)
             }
@@ -222,9 +222,9 @@ program define _psdash_ltmle_diagnostics, rclass
             if `p_Nc' > 0 {
                 quietly summarize `psvar' ///
                     if `period_idx' == `i' & `treatment' == 0, meanonly
-                local mean_c = r(mean)
-                local min_c = r(min)
-                local max_c = r(max)
+                local mean_c : display %21x r(mean)
+                local min_c : display %21x r(min)
+                local max_c : display %21x r(max)
                 scalar `ov_min_c' = r(min)
                 scalar `ov_max_c' = r(max)
             }
@@ -242,9 +242,9 @@ program define _psdash_ltmle_diagnostics, rclass
                 quietly count if `period_idx' == `i' ///
                     & (`psvar' < `ov_lo' | `psvar' > `ov_hi')
                 local n_outside = r(N)
-                local pct_outside = 100 * `n_outside' / `p_N'
+                local pct_outside : display %21x (100 * `n_outside') / `p_N'
                 if missing(`max_pct_outside') | `pct_outside' > `max_pct_outside' {
-                    local max_pct_outside = `pct_outside'
+                    local max_pct_outside `pct_outside'
                 }
             }
 
@@ -266,19 +266,19 @@ program define _psdash_ltmle_diagnostics, rclass
             quietly replace `period_sample' = `period_idx' == `i'
             _psdash_weights_stats, wvar(`wvar') treatment(`treatment') ///
                 samplevar(`period_sample') n(`p_N')
-            local wt_mean = r(mean_wt)
+            local wt_mean : display %21x r(mean_wt)
             local wt_sd = r(sd_wt)
-            local wt_p95 = r(p95)
-            local wt_p99 = r(p99)
-            local wt_max = r(max_wt)
-            local ess_pct = r(ess_pct)
-            local ess_treated_pct = r(ess_pct_t)
-            local ess_control_pct = r(ess_pct_c)
+            local wt_p95 : display %21x r(p95)
+            local wt_p99 : display %21x r(p99)
+            local wt_max : display %21x r(max_wt)
+            local ess_pct : display %21x r(ess_pct)
+            local ess_treated_pct : display %21x r(ess_pct_t)
+            local ess_control_pct : display %21x r(ess_pct_c)
             if missing(`max_weight_p99') | `wt_p99' > `max_weight_p99' {
                 local max_weight_p99 = `wt_p99'
             }
-            if `ess_pct' < `min_period_ess' local min_period_ess = `ess_pct'
-            local min_period_arm_ess = min(`min_period_arm_ess', ///
+            if `ess_pct' < `min_period_ess' local min_period_ess `ess_pct'
+            local min_period_arm_ess : display %21x min(`min_period_arm_ess', ///
                 `ess_treated_pct', `ess_control_pct')
 
             matrix `wtperiod'[`i', 1] = `p_N'
@@ -296,26 +296,26 @@ program define _psdash_ltmle_diagnostics, rclass
 
         _psdash_weights_stats, wvar(`wvar') treatment(`treatment') ///
             samplevar(`samplevar') n(`N')
-        local mean_wt = r(mean_wt)
+        local mean_wt : display %21x r(mean_wt)
         local sd_wt = r(sd_wt)
-        local min_wt = r(min_wt)
-        local max_wt = r(max_wt)
+        local min_wt : display %21x r(min_wt)
+        local max_wt : display %21x r(max_wt)
         local cv = r(cv)
-        local ess = r(ess)
-        local ess_pct = r(ess_pct)
-        local p1 = r(p1)
-        local p5 = r(p5)
-        local p50 = r(p50)
-        local p95 = r(p95)
-        local p99 = r(p99)
+        local ess : display %21x r(ess)
+        local ess_pct : display %21x r(ess_pct)
+        local p1 : display %21x r(p1)
+        local p5 : display %21x r(p5)
+        local p50 : display %21x r(p50)
+        local p95 : display %21x r(p95)
+        local p99 : display %21x r(p99)
         local n_extreme = r(n_extreme)
-        local pct_extreme = r(pct_extreme)
+        local pct_extreme : display %21x r(pct_extreme)
 
-        if `"`title'"' == "" {
+        if `"`macval(title)'"' == "" {
             local title "Longitudinal Propensity Score Diagnostics"
         }
 
-        display as text _n as result `"`title'"'
+        display as text _n as result `"`macval(title)'"'
         display as text "Source:        " as result "`source'"
         if "`method'" != "" {
             display as text "Method:        " as result "`method'"

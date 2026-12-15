@@ -160,7 +160,7 @@ program define _mtct_msm_post_event
     * one legitimate post-event row for every subject whose last row has the event
     bysort id (period): generate byte _ev = outcome[_N] == 1 & _n == _N
     quietly count if _ev
-    assert r(N) > 0
+    assert !missing(r(N)) & r(N) > 0
     expand 2 if _ev, generate(_dup)
     replace period = period + 1 if _dup
     replace outcome = 0 if _dup
@@ -219,7 +219,9 @@ if `msm_installed' {
         assert "`r(riskvar)'" == "_msm_decision_risk"
         assert "`r(wvar)'" == "_msm_weight"
         assert "`r(weight_role)'" == "analysis"
+        assert !missing(r(max_wt), `wmax')
         assert reldif(r(max_wt), `wmax') < 1e-12
+        assert !missing(r(mean_wt), `wmean')
         assert reldif(r(mean_wt), `wmean') < 1e-12
         * psdash detect reports the same weight role and risk set
         psdash detect
@@ -237,6 +239,7 @@ if `msm_installed' {
         psdash combined, wvar(_msm_tw_weight)
         assert "`r(wvar)'" == "_msm_tw_weight"
         assert "`r(weight_role)'" == "treatment"
+        assert !missing(r(max_wt), `twmax')
         assert reldif(r(max_wt), `twmax') < 1e-12
         assert r(N) == `n_risk'
     }

@@ -1,4 +1,4 @@
-*! psdash_combined Version 1.9.4  2026/11/29
+*! psdash_combined Version 1.9.5  2026/12/14
 *! Combined propensity score diagnostics dashboard
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -33,6 +33,10 @@ program define psdash_combined, rclass
     version 16.0
     local _vao = c(varabbrev)
     set varabbrev off
+    * Stata's graph, density and ROC commands write legacy globals.
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        local _saved_`_g' : copy global `_g'
+    }
     local _psdash_side_rc = 0
     * report() workbook failure, kept apart from graph failures so that an
     * unwritable workbook neither blocks saving() nor posts r(report).
@@ -40,17 +44,20 @@ program define psdash_combined, rclass
     * An existing report() workbook is backed up before it is replaced and is
     * restored when the run ends in an error, so a failed run never destroys it.
     local _rep_restore = 0
+    local _rep_new = 0
+    local _psd_owned_ps ""
     tempfile _rep_bak
 
     capture noisily {
+    _psdash_check_tempvars
 
     * SYNTAX PARSING
     syntax [anything] [if] [in], ///
         [COVariates(varlist numeric fv) ///
          Wvar(varname) ///
-         THReshold(real 0.1) ///
-         OVERLAPmax(real 10) ///
-         ESSmin(real 50) ///
+         THReshold(string) ///
+         OVERLAPmax(string) ///
+         ESSmin(string) ///
          IMBALmax(integer 0) ///
          NOOverlap ///
          NOBalance ///
@@ -64,7 +71,7 @@ program define psdash_combined, rclass
          TItle(string) ///
          ESTImand(string) ///
          REFerence(string) ///
-         GPSFLOOR(real 0.01) ///
+         GPSFLOOR(string) ///
          PSVars(varlist numeric)]
     * v1.9.2: estimand() is case-insensitive. Lowercase once here so every
     * downstream comparison (weight formula, stabilize guard) sees one form;
@@ -77,13 +84,30 @@ program define psdash_combined, rclass
     * RB-12: the multi-arm practical-positivity floor is now used by BOTH the
     * overlap and support panels, so the dashboard has to be able to set it;
     * previously it was reachable only by calling psdash support directly.
+    * Keep all digits when the floor is passed to the two panels.
+    if "`gpsfloor'" == "" local gpsfloor "0.01"
+    capture confirm number `gpsfloor'
+    if _rc {
+        display as error "gpsfloor() must be a number"
+        exit 198
+    }
     if `gpsfloor' <= 0 | `gpsfloor' >= 1 {
         display as error "gpsfloor() must be strictly between 0 and 1"
         exit 198
     }
     local gpsfloor_subcmd_opt "gpsfloor(`gpsfloor')"
 
-    * Validate verdict-threshold options (U2)
+    * Retain the supplied cutoffs through the comparison and return.
+    * syntax real may round a value when formatting the resulting local.
+    if "`overlapmax'" == "" local overlapmax "10"
+    if "`essmin'" == "" local essmin "50"
+    foreach opt in overlapmax essmin {
+        capture confirm number ``opt''
+        if _rc {
+            display as error "`opt'() must be a number"
+            exit 198
+        }
+    }
     if `overlapmax' < 0 | `overlapmax' > 100 {
         display as error "overlapmax() must be between 0 and 100"
         exit 198
@@ -99,6 +123,12 @@ program define psdash_combined, rclass
     * threshold() belongs to the balance panel, but it is validated here so an
     * invalid value is refused even when that panel is skipped (nobalance, or
     * no covariates detected) rather than accepted silently.
+    if "`threshold'" == "" local threshold "0.1"
+    capture confirm number `threshold'
+    if _rc {
+        display as error "threshold() must be a number"
+        exit 198
+    }
     if missing(`threshold') | `threshold' <= 0 {
         display as error "threshold() must be positive"
         exit 198
@@ -288,7 +318,7 @@ program define psdash_combined, rclass
             * report the producer's spelling, not the case the user typed
             local estimand "`_prod_est'"
         }
-        if `"`title'"' == "" local title "Longitudinal Propensity Score Diagnostics"
+        if `"`macval(title)'"' == "" local title "Longitudinal Propensity Score Diagnostics"
         local id_opt ""
         if "`idvar'" != "" local id_opt `"id("`idvar'")"'
         local method_opt ""
@@ -310,7 +340,7 @@ program define psdash_combined, rclass
             samplevar(`touse') `id_opt' ///
             estimand(`"`estimand'"') `regime_opt' ///
             `method_opt' `contract_opt' `source_opt' ///
-            `risk_opt' `wrole_opt' title(`"`title'"')
+            `risk_opt' `wrole_opt' title(`"`macval(title)'"')
         return add
         return local treatment "`treatment'"
         return local psvar "`psvar'"
@@ -386,7 +416,7 @@ program define psdash_combined, rclass
     local N_common_excluded = `N_requested' - `N_analysis'
 
     * Set defaults
-    if `"`title'"' == "" local title "Propensity Score Diagnostics Dashboard"
+    if `"`macval(title)'"' == "" local title "Propensity Score Diagnostics Dashboard"
 
     * Build scheme option for subcommands
     local scheme_opt ""
@@ -441,7 +471,8 @@ program define psdash_combined, rclass
         * Replace it; a workbook that cannot be backed up or removed is a
         * write failure. The backup is restored if the run fails.
         capture confirm file `"`report'"'
-        if !_rc {
+        if _rc local _rep_new = 1
+        else {
             capture copy `"`report'"' `"`_rep_bak'"', replace
             local _erase_rc = _rc
             if !`_erase_rc' {
@@ -464,7 +495,9 @@ program define psdash_combined, rclass
     * (pass treatment and psvar explicitly so subcommands don't re-detect)
 
     * DISPLAY HEADER
-    display as text _n as result `"`title'"'
+    mata: st_local("_graph_title", subinstr(subinstr(subinstr(st_local("title"), ///
+        char(96), "{c 96}"), char(36), "{c 36}"), char(34), "{c 34}"))
+    display as text _n as result `"`macval(title)'"'
     display as text "Treatment:     " as result "`treatment'"
     if "`multigroup'" != "0" {
         display as text "Groups:        " as result "`K'" as text " (levels: `levels')"
@@ -514,6 +547,28 @@ program define psdash_combined, rclass
     local _sc_support_graph = 1
     if `_sc_show' & "`nooverlap'" == "" local _sc_support_graph = 0
 
+    * Individual panels see only complete rows. Attribute exclusions to
+    * the consuming panel before building its scorecard and verdict.
+    local _drop_panel = cond("`noweights'" == "", "weights", "balance")
+    local _drop_count = 0
+    local _drop_text ""
+    local _n_wtmiss = `n_wt_dropped' - `n_ps_dropped'
+    if `_n_wtmiss' > 0 {
+        display as text "{err}Warning: `_n_wtmiss' observation(s) dropped for a missing weight.{txt}"
+        local _drop_text "`_n_wtmiss' obs dropped (missing weight)"
+        local ++_drop_count
+    }
+    if `n_ps_dropped' > 0 {
+        display as text "{err}Warning: `n_ps_dropped' observation(s) with a supplied weight dropped for a missing propensity score.{txt}"
+        if `_drop_count' local _drop_text "`_drop_text' | "
+        local _drop_text "`_drop_text'`n_ps_dropped' obs dropped (missing PS)"
+        local ++_drop_count
+    }
+
+    * The card has one row per panel. The returned ledger identifies
+    * the consuming panel on each separate exclusion, even when both occur.
+    local _drop_ledger = subinstr("`_drop_text'", " | ", " [`_drop_panel'] ", .)
+
     * OVERLAP PANEL
     if "`nooverlap'" == "" {
         local _nf0 = `_total_nfind'
@@ -540,7 +595,7 @@ program define psdash_combined, rclass
         local graph_list "`graph_list' psdash_c_overlap"
         local _pw = r(n_warnings)
         local _pwt `"`r(warnings)'"'
-        local _pct = r(pct_outside)
+        local _pct : display %21x r(pct_outside)
         local _sc_nout = r(n_outside)
         local _sc_n = r(N)
         if "`_pw'" == "" local _pw = 0
@@ -614,7 +669,7 @@ program define psdash_combined, rclass
         * imbalmax() replaces the panel's default zero-tolerance SMD rule;
         * variance-ratio and exact-boundary findings remain non-overridable.
         if `_nimb' > 0 {
-            local _needle `"`_nimb' of `_nvars' covariate(s) exceed the SMD threshold"'
+            local _needle `"`_nimb' of `_nvars' covariate(s) exceed the SMD threshold or have undefined SMD"'
             local _pw = max(0, `_pw' - 1)
             if `"`_pwt'"' == `"`_needle'"' local _pwt ""
             else {
@@ -627,6 +682,13 @@ program define psdash_combined, rclass
             local _all_findings `"`_all_findings' [balance] `_pwt'"'
             local _total_nfind = `_total_nfind' + `_pw'
             local _sc_ft `"`_pwt'"'
+        }
+        if "`_drop_panel'" == "balance" & `_drop_count' {
+            local verdict_warnings "`verdict_warnings' balance"
+            local _all_findings `"`_all_findings' [balance] `_drop_ledger'"'
+            local _total_nfind = `_total_nfind' + `_drop_count'
+            if `_pw' local _sc_ft `"`_sc_ft' | "'
+            local _sc_ft `"`_sc_ft'`_drop_text'"'
         }
         if `_nimb' > `imbalmax' {
             local verdict_warnings "`verdict_warnings' balance"
@@ -645,7 +707,14 @@ program define psdash_combined, rclass
             * zero, the user's decimals kept (0.1, 0.125).
             local _sc_thr = strtrim(string(abs(`threshold'), "%10.0g"))
             if substr("`_sc_thr'", 1, 1) == "." local _sc_thr "0`_sc_thr'"
-            local _sc_l2 "`_nimb' of `_nvars' covariates > `_sc_thr' (imbalmax `imbalmax')"
+            local _sc_rule "> `_sc_thr'"
+            forvalues _i = 1/`_nvars' {
+                if missing(el(r(smd), `_i', colsof(r(smd)))) {
+                    local _sc_rule "> `_sc_thr' or undefined"
+                    continue, break
+                }
+            }
+            local _sc_l2 "`_nimb' of `_nvars' covariates `_sc_rule' (imbalmax `imbalmax')"
             local _sc_rows `"`_sc_rows' row`=`_panels_run''(`"Balance"' `"`=`_total_nfind' - `_nf0''"' `"`_sc_l1'"' `"`_sc_l2'"' `"`_sc_ft'"')"'
         }
         return add
@@ -682,7 +751,7 @@ program define psdash_combined, rclass
         local graph_list "`graph_list' psdash_c_weights"
         local _pw = r(n_warnings)
         local _pwt `"`r(warnings)'"'
-        local _ess = r(ess_pct)
+        local _ess : display %21x r(ess_pct)
         local _sc_essn = r(ess)
         local _sc_ess_t = r(ess_pct_treated)
         local _sc_ess_c = r(ess_pct_control)
@@ -704,6 +773,13 @@ program define psdash_combined, rclass
             local _all_findings `"`_all_findings' [weights] `_pwt'"'
             local _total_nfind = `_total_nfind' + `_pw'
             local _sc_ft `"`_pwt'"'
+        }
+        if "`_drop_panel'" == "weights" & `_drop_count' {
+            local verdict_warnings "`verdict_warnings' weights"
+            local _all_findings `"`_all_findings' [weights] `_drop_ledger'"'
+            local _total_nfind = `_total_nfind' + `_drop_count'
+            if `_pw' local _sc_ft `"`_sc_ft' | "'
+            local _sc_ft `"`_sc_ft'`_drop_text'"'
         }
         if `_ess' < `essmin' {
             local verdict_warnings "`verdict_warnings' weights"
@@ -759,7 +835,7 @@ program define psdash_combined, rclass
         }
         local _pw = r(n_warnings)
         local _pwt `"`r(warnings)'"'
-        local _pct = r(pct_outside)
+        local _pct : display %21x r(pct_outside)
         local _sc_nout = r(n_outside)
         local _sc_n = r(N)
         local _sc_lb = r(lower_bound)
@@ -796,25 +872,6 @@ program define psdash_combined, rclass
             local _sc_rows `"`_sc_rows' row`=`_panels_run''(`"Support"' `"`=`_total_nfind' - `_nf0''"' `"`_sc_l1'"' `"`_sc_l2'"' `"`_sc_ft'"')"'
         }
         return add
-    }
-
-    * RB-09: supplied-weight rows dropped from the common sample are findings
-    * of the panel that consumes the weight (weights, else balance).
-    if `_cmb_wt_used' {
-        local _wt_panel = cond("`noweights'" == "", "weights", "balance")
-        local _n_wtmiss = `n_wt_dropped' - `n_ps_dropped'
-        if `_n_wtmiss' > 0 {
-            display as text "{err}Warning: `_n_wtmiss' observation(s) dropped for a missing weight.{txt}"
-            local verdict_warnings "`verdict_warnings' `_wt_panel'"
-            local _all_findings `"`_all_findings' [`_wt_panel'] `_n_wtmiss' obs dropped (missing weight)"'
-            local _total_nfind = `_total_nfind' + 1
-        }
-        if `n_ps_dropped' > 0 {
-            display as text "{err}Warning: `n_ps_dropped' observation(s) with a supplied weight dropped for a missing propensity score.{txt}"
-            local verdict_warnings "`verdict_warnings' `_wt_panel'"
-            local _all_findings `"`_all_findings' [`_wt_panel'] `n_ps_dropped' obs dropped (missing PS)"'
-            local _total_nfind = `_total_nfind' + 1
-        }
     }
 
     * Overall verdict (RB-01 binary policy: ANY finding across any panel -> FAIL;
@@ -857,7 +914,7 @@ program define psdash_combined, rclass
 
             graph combine `graph_list', ///
                 `layout' ///
-                title(`"`title'"') ///
+                title(`"`_graph_title'"') ///
                 name(psdash_combined, replace) ///
                 `combine_scheme'
 
@@ -892,7 +949,7 @@ program define psdash_combined, rclass
     }
 
     * REPORT WORKBOOK summary sheet (O2)
-    if `"`report'"' != "" & `_rep_rc' == 0 {
+    if `"`report'"' != "" & !`_rep_rc' & !`_psdash_side_rc' {
         capture noisily {
             local _rk `""Treatment" "PS variable" "Estimand" "Source" "Verdict" "Warnings (N)" "Warnings" "overlapmax" "essmin" "imbalmax""'
             local _rv `""`treatment'" "`psvar_label'" "`=strupper("`estimand'")'" "`source'" "`verdict'" "`n_warnings'" "`verdict_warnings'" "`overlapmax'" "`essmin'" "`imbalmax'""'
@@ -917,7 +974,7 @@ program define psdash_combined, rclass
     return scalar n_panels = `_panels_run'
     return local warning_panels "`verdict_warnings'"
     * Posted only for a workbook that every sheet was written to.
-    if `"`report'"' != "" & `_rep_rc' == 0 {
+    if `"`report'"' != "" & !`_rep_rc' & !`_psdash_side_rc' {
         return local report `"`report'"'
     }
     return scalar overlapmax = `overlapmax'
@@ -928,6 +985,7 @@ program define psdash_combined, rclass
     return local wvar "`wvar_label'"
     return local estimand "`estimand'"
     return local source "`source'"
+    return scalar longitudinal = 0
     return scalar N_requested = `N_requested'
     return scalar N_analysis = `N_analysis'
     return scalar n_common_excluded = `N_common_excluded'
@@ -948,14 +1006,22 @@ program define psdash_combined, rclass
 
     }
     local rc = _rc
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        global `_g' : copy local _saved_`_g'
+    }
     * Multi-valued teffects PS columns are named <psout>_<level>.
-    if "`ps_auto'" != "" capture drop `ps_auto'_*
+    foreach _owned_ps of local _psd_owned_ps {
+        capture drop `_owned_ps'
+    }
     set varabbrev `_vao'
     if `rc' == 0 & `_psdash_side_rc' {
         local rc = `_psdash_side_rc'
     }
     if `rc' == 0 & `_rep_rc' {
         local rc = `_rep_rc'
+    }
+    if `rc' & `_rep_new' {
+        capture erase `"`report'"'
     }
     if `_rep_restore' {
         if `rc' {
@@ -993,7 +1059,7 @@ program define _psdash_c_summary_graph, nclass
             display as error "_psdash_c_summary_graph: verdict() must be PASS or FAIL"
             exit 198
         }
-        if `"`title'"' == "" local title `""Diagnostic Summary""'
+        if `"`macval(title)'"' == "" local title `""Diagnostic Summary""'
 
         * Accessible status colours on a white background (WCAG contrast
         * >= 4.5:1); the words PASS/FAIL and OK/Flag carry the meaning too.

@@ -90,7 +90,8 @@ name is {cmd:"Overlap"}.
 
 {phang}
 {opt sheet(string)} sets the Excel sheet name: at most 31 bytes (a multibyte
-character counts each byte), none of {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote, no
+character counts each byte), none of {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]}
+or a double quote, backtick or dollar sign, no
 leading or trailing apostrophe, and not the reserved name {cmd:History} (in any
 case). It is checked before any computation; an invalid name is an error
 ({cmd:r(198)}).
@@ -116,6 +117,10 @@ one grouped box-plot region containing every GPS component. Its treatment-group
 legend uses one row, wrapping to two rows when the arm labels are long; boxes
 use the same arm colours as the density graphs, and a note names the
 dashed red positivity floor line. It has no effect for binary treatments.
+
+{pstd}
+{opt _panel} is reserved for calls from {cmd:psdash combined}. It selects
+dashboard display settings and leaves the diagnostic calculations unchanged.
 
 {marker examples}{...}
 {title:Examples}

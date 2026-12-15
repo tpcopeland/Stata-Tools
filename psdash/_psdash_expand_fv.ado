@@ -1,4 +1,4 @@
-*! _psdash_expand_fv Version 1.9.4  2026/11/29
+*! _psdash_expand_fv Version 1.9.5  2026/12/14
 *! Expand factor-variable / interaction covariate terms into design-column labels
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -46,15 +46,6 @@ program define _psdash_expand_fv, rclass
         local allterms `r(varlist)'
         local nall : word count `allterms'
 
-        * Underlying base variables (used for distribution()/membership checks).
-        capture fvrevar `spec' `ifq', list
-        if _rc {
-            display as error ///
-                "psdash: covariates(`spec') references variables that are unavailable"
-            exit 459
-        }
-        local basevars `r(varlist)'
-
         * Keep every non-base, non-omitted design term and record its position.
         * fvrevar materializes a base-marked component inside an interaction
         * as its indicator (1b.cat#c.x == (cat==1)*x), so kept cells are real.
@@ -89,6 +80,16 @@ program define _psdash_expand_fv, rclass
                 "psdash: covariates(`spec') expands to no assessable design columns"
             exit 459
         }
+
+        * A variable named only in an omitted term has no assessed column.
+        * distribution() checks membership in the retained design.
+        capture fvrevar `labels' `ifq', list
+        if _rc {
+            display as error ///
+                "psdash: covariates(`spec') references variables that are unavailable"
+            exit 459
+        }
+        local basevars `r(varlist)'
 
         return local labels `"`labels'"'
         return local keepidx "`keepidx'"

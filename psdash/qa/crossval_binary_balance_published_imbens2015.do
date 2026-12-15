@@ -72,7 +72,7 @@ if _rc {
 }
 if `"$PSDASH_BBP_NSW"' == "" | `"$PSDASH_BBP_CPS"' == "" {
     display as text "SKIP: NSW/CPS data unavailable (no STATA_QA_DATA copy and the public download failed)"
-    display as text "RESULT: crossval_binary_balance_published_imbens2015 tests=0 pass=0 fail=0 skip=1 skipped=dependency_unavailable"
+    display as text "RESULT: crossval_binary_balance_published_imbens2015 tests=0 pass=0 fail=0 skip=0 skipped=dependency_unavailable"
     _psdash_qa_cleanup
     macro drop PSDASH_BBP_NSW PSDASH_BBP_CPS PSDASH_BBP_NSWSRC PSDASH_BBP_CPSSRC
     capture log close _all

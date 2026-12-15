@@ -1,4 +1,4 @@
-*! psdash_balance Version 1.9.4  2026/11/29
+*! psdash_balance Version 1.9.5  2026/12/14
 *! Covariate balance diagnostics with standardized mean differences
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -61,17 +61,23 @@ program define psdash_balance, rclass
     version 16.0
     local _vao = c(varabbrev)
     set varabbrev off
+    local _psd_owned_ps ""
+    * Stata's graph, density and ROC commands write legacy globals.
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        local _saved_`_g' : copy global `_g'
+    }
     local _psdash_side_rc = 0
     local _psdash_return_mode ""
 
     capture noisily {
+    _psdash_check_tempvars
 
     * SYNTAX PARSING
     syntax [anything] [if] [in], ///
         [COVariates(varlist numeric fv) ///
          Wvar(varname) ///
          MATCHed ///
-         THReshold(real 0.1) ///
+         THReshold(string) ///
          NOWvar ///
          NOWeights ///
          REFerence(string) ///
@@ -91,15 +97,28 @@ program define psdash_balance, rclass
          SMDMatrix(name) ///
          STRATegies(string) ///
          DISTribution(varlist numeric) ///
-         VRBounds(numlist min=2 max=2 >0 ascending) ///
+         VRBounds(string) ///
          PSVars(varlist numeric) ///
          _PANEL]
+    * syntax real rounds some thresholds to a different double. Keep the
+    * validated literal for every comparison and for r(threshold).
+    if `"`threshold'"' == "" local threshold "0.1"
+    capture confirm number `threshold'
+    if _rc {
+        display as error "threshold() must be a positive number"
+        exit 198
+    }
+    if missing(`threshold') | `threshold' <= 0 {
+        display as error "threshold() must be positive"
+        exit 198
+    }
+
     * v1.9.2: estimand() is case-insensitive. Lowercase once here so every
     * downstream comparison (weight formula, stabilize guard) sees one form;
     * estimand(ATT) used to reach a 2000 on binary data and bypass the
     * multi-group stabilize guard.
     local estimand = strlower(strtrim(`"`estimand'"'))
-    if `"`sheet'"' != "" _psdash_validate_sheet, sheet(`"`sheet'"')
+    if `"`macval(sheet)'"' != "" _psdash_validate_sheet, sheet(`"`macval(sheet)'"')
 
     * _panel (undocumented, set by psdash combined): the graph is drawn as a
     * 2x2 dashboard panel, which fixes text sizes and keeps scale 1.
@@ -139,15 +158,35 @@ program define psdash_balance, rclass
     * Variance-ratio imbalance bounds (default [0.5, 2.0]); configurable via vrbounds()
     local vrlo 0.5
     local vrhi 2
-    if "`vrbounds'" != "" {
+    if `"`vrbounds'"' != "" {
+        * numlist expands sequences, but rounds some decimal bounds when
+        * returning the expanded list. Keep two explicit numbers verbatim.
+        local _literal = (`: word count `vrbounds'' == 2)
+        foreach _vb of local vrbounds {
+            capture confirm number `_vb'
+            if _rc local _literal = 0
+        }
+        if !`_literal' {
+            capture numlist `"`vrbounds'"', min(2) max(2) range(>0) ascending
+            if _rc {
+                display as error "vrbounds() requires two increasing positive numbers"
+                exit 198
+            }
+            local vrbounds "`r(numlist)'"
+        }
         gettoken vrlo vrhi : vrbounds
         local vrhi = strtrim("`vrhi'")
+        if missing(`vrlo', `vrhi') | `vrlo' <= 0 | `vrlo' >= `vrhi' {
+            display as error "vrbounds() requires two increasing positive numbers"
+            exit 198
+        }
     }
     * Display text for the bounds: every significant digit the user gave (0.45
     * is not shown as 0.5), at least one decimal, a leading zero.
     local _vrb ""
     foreach _vb in `vrlo' `vrhi' {
         local _vbs = strtrim(string(`_vb', "%12.0g"))
+        if real("`_vbs'") != `_vb' local _vbs "`_vb'"
         if !strpos("`_vbs'", ".") & !strpos("`_vbs'", "e") local _vbs "`_vbs'.0"
         if substr("`_vbs'", 1, 1) == "." local _vbs "0`_vbs'"
         local _vrb = cond("`_vrb'" == "", "[`_vbs'", "`_vrb', `_vbs']")
@@ -250,6 +289,8 @@ program define psdash_balance, rclass
     local n_wt_dropped = 0
     local n_ps_dropped = 0
 
+    tempname _verdict_smd max_smd_adj max_smd_raw smd_adj smd_adj_v
+    tempname smd_check smd_raw smd_raw_v max_vr_raw max_vr_adj
     * BRANCH: BINARY vs MULTI-GROUP
     if "`multigroup'" == "0" {
     * BINARY PATH (unchanged from v1.1.9)
@@ -316,6 +357,14 @@ program define psdash_balance, rclass
             display as error "  because the propensity score is at an exact 0 or 1 boundary."
             display as error "  Trim the boundary observations or supply valid weights explicitly;"
             display as error "  balance diagnostics cannot silently change the analysis sample."
+            exit 459
+        }
+        * A positive propensity can overflow when inverted. The score is
+        * observed, so excluding the row would silently change the sample.
+        quietly count if `touse' & missing(`wvar')
+        if r(N) > 0 {
+            display as error "`r(N)' automatic weight(s) are missing despite nonmissing propensity scores"
+            display as error "  check for very small probabilities or supply valid weights explicitly"
             exit 459
         }
     }
@@ -412,12 +461,6 @@ program define psdash_balance, rclass
         }
     }
 
-    * Validate threshold
-    if missing(`threshold') | `threshold' <= 0 {
-        display as error "threshold() must be positive"
-        exit 198
-    }
-
     * Validate Excel options
     if "`xlsx'" != "" {
         _psdash_validate_path, path(`"`xlsx'"') option(xlsx) extension(xlsx)
@@ -471,9 +514,9 @@ program define psdash_balance, rclass
         display as error "format() must be a numeric display format"
         exit 198
     }
-    if `"`sheet'"' == "" local sheet "Balance"
-    local _title_user = (`"`title'"' != "")
-    if `"`title'"' == "" local title "Covariate Balance Assessment"
+    if `"`macval(sheet)'"' == "" local sheet "Balance"
+    local _title_user = (`"`macval(title)'"' != "")
+    if `"`macval(title)'"' == "" local title "Covariate Balance Assessment"
     if "`name'" == "" local name "psdash_balance"
     local _graphopts0 "`graphoptions'"
 
@@ -492,10 +535,10 @@ program define psdash_balance, rclass
     matrix `balance_mat' = r(balance)
     local n_treated = r(n_treated)
     local n_control = r(n_control)
-    local max_smd_raw = r(max_smd_raw)
-    local max_smd_adj = r(max_smd_adj)
-    local max_vr_raw = r(max_vr_raw)
-    local max_vr_adj = r(max_vr_adj)
+    scalar `max_smd_raw' = r(max_smd_raw)
+    scalar `max_smd_adj' = r(max_smd_adj)
+    scalar `max_vr_raw' = r(max_vr_raw)
+    scalar `max_vr_adj' = r(max_vr_adj)
     local max_ks_raw = r(max_ks_raw)
     local max_ks_adj = r(max_ks_adj)
     local n_imbalanced = r(n_imbalanced)
@@ -518,7 +561,9 @@ program define psdash_balance, rclass
         local smd_label "SMD Raw"
     }
 
-    display as text _n `"`title'"'
+    mata: st_local("_graph_title", subinstr(subinstr(subinstr(st_local("title"), ///
+        char(96), "{c 96}"), char(36), "{c 36}"), char(34), "{c 34}"))
+    display as text _n `"`macval(title)'"'
     display as text "Treatment:     " as result "`treatment'"
     display as text "Estimand:      " as result strupper("`estimand'")
     display as text "N (treated):   " as result %10.0fc `n_treated'
@@ -578,17 +623,17 @@ program define psdash_balance, rclass
     * Display each covariate
     local i = 1
     foreach var of local varlist {
-        local smd_raw = `balance_mat'[`i', 3]
+        scalar `smd_raw' = `balance_mat'[`i', 3]
         local vr_raw_i = `balance_mat'[`i', 4]
         local ks_raw_i = `balance_mat'[`i', 5]
 
         if `has_adj' {
-            local smd_adj = `balance_mat'[`i', 8]
+            scalar `smd_adj' = `balance_mat'[`i', 8]
             local vr_adj_i = `balance_mat'[`i', 9]
-            local smd_check = `smd_adj'
+            scalar `smd_check' = `smd_adj'
         }
         else {
-            local smd_check = `smd_raw'
+            scalar `smd_check' = `smd_raw'
         }
 
         * Determine balance status
@@ -658,7 +703,7 @@ program define psdash_balance, rclass
         display as text "Maximum |SMD| (raw):      " as result `format' `max_smd_raw'
         display as text "Maximum VR (raw):         " as result `vr_fmt' `max_vr_raw'
     }
-    display as text "Covariates > SMD threshold:  " as result %3.0f `n_imbalanced' " of " %3.0f `nvars'
+    display as text "Covariates > SMD threshold or undefined:  " as result %3.0f `n_imbalanced' " of " %3.0f `nvars'
     if `n_vr_imbalanced' > 0 {
         display as text "VR outside `_vrb':       " as result %3.0f `n_vr_imbalanced' " of " %3.0f `nvars'
     }
@@ -670,9 +715,7 @@ program define psdash_balance, rclass
     }
     display as text "{hline `_hline_w'}"
     if "`vr_na_vars'" != "" {
-        display as text "Note: variance ratio is not a meaningful balance diagnostic for" ///
-            " binary covariate(s): `vr_na_vars'"
-        display as text "      (VR for a two-level covariate is determined by the SMD; excluded from the VR count)."
+        display as text "Note: Two-level covariates excluded from the VR count: `vr_na_vars'"
     }
     * RB-12: rows computed on different N are not comparable at face value; say so
     * rather than presenting one table as if every row shared the panel N.
@@ -687,10 +730,10 @@ program define psdash_balance, rclass
     * IMBALANCED verdict and enters r(warnings). KS remains informational -- it
     * has no accepted universal threshold -- pending the RB-08 status rule.)
     if `has_adj' {
-        local _verdict_smd = `max_smd_adj'
+        scalar `_verdict_smd' = `max_smd_adj'
     }
     else {
-        local _verdict_smd = `max_smd_raw'
+        scalar `_verdict_smd' = `max_smd_raw'
     }
     local _pf ""
     local _pfn = 0
@@ -714,7 +757,7 @@ program define psdash_balance, rclass
         local ++_pfn
     }
     if `n_imbalanced' > 0 {
-        local _pf `"`_pf' | `n_imbalanced' of `nvars' covariate(s) exceed the SMD threshold"'
+        local _pf `"`_pf' | `n_imbalanced' of `nvars' covariate(s) exceed the SMD threshold or have undefined SMD"'
         local ++_pfn
     }
     if `n_vr_imbalanced' > 0 {
@@ -806,27 +849,27 @@ program define psdash_balance, rclass
                 label values band_y orderlab
 
                 local plotopts "xline(0, lcolor(gs8) lpattern(solid))"
-                local plotopts "`plotopts' ylabel(1(1)`nvars', valuelabel angle(0) labsize(small)) yscale(range(0.5 `=`nvars'+0.5'))"
-                local plotopts `"`plotopts' xlabel(`_xlab'`_pxlsz') xscale(`_xscl')"'
-                local plotopts `"`plotopts' ytitle("") xtitle("Standardized Mean Difference"`_ptsz')"'
-                local plotopts `"`plotopts' title(`"`title'"')"'
-                if !regexm(lower(`"`graphoptions'"'), "`_usershape_re'") local plotopts "`plotopts' ysize(`_ysz') scale(`_gscl')"
+                local plotopts "`macval(plotopts)' ylabel(1(1)`nvars', valuelabel angle(0) labsize(small)) yscale(range(0.5 `=`nvars'+0.5'))"
+                local plotopts `"`macval(plotopts)' xlabel(`_xlab'`_pxlsz') xscale(`_xscl')"'
+                local plotopts `"`macval(plotopts)' ytitle("") xtitle("Standardized Mean Difference"`_ptsz')"'
+                local plotopts `"`macval(plotopts)' title(`"`_graph_title'"')"'
+                if !regexm(lower(`"`graphoptions'"'), "`_usershape_re'") local plotopts "`macval(plotopts)' ysize(`_ysz') scale(`_gscl')"
 
                 local _band_plot "(rarea band_lo band_hi band_y, horizontal fcolor(gs12%45) lwidth(none))"
                 _psdash_pstyles, scheme(`scheme') graphopts(`graphoptions')
                 local _ps2 : word 2 of `s(order)'
                 if `has_adj' {
-                    local plotopts `"`plotopts' legend(order(2 "Unadjusted" 3 "Adjusted" 1 `"`_band_key'"') rows(`=cond("`_panel'" != "", 2, 1)') position(6) `_plgsz')"'
+                    local plotopts `"`macval(plotopts)' legend(order(2 "Unadjusted" 3 "Adjusted" 1 `"`_band_key'"') rows(`=cond("`_panel'" != "", 2, 1)') position(6) `_plgsz')"'
                     noisily twoway `_band_plot' ///
                            (scatter order smd_raw, msymbol(circle) pstyle(p1)) ///
                            (scatter order smd_adj, msymbol(diamond) pstyle(p`_ps2')), ///
-                           `plotopts' `graphoptions' name(`name', replace)
+                           `macval(plotopts)' `graphoptions' name(`name', replace)
                 }
                 else {
-                    local plotopts `"`plotopts' legend(order(2 "Unadjusted" 1 `"`_band_key'"') rows(1) position(6) `_plgsz')"'
+                    local plotopts `"`macval(plotopts)' legend(order(2 "Unadjusted" 1 `"`_band_key'"') rows(1) position(6) `_plgsz')"'
                     noisily twoway `_band_plot' ///
                            (scatter order smd_raw, msymbol(circle) pstyle(p1)), ///
-                           `plotopts' `graphoptions' name(`name', replace)
+                           `macval(plotopts)' `graphoptions' name(`name', replace)
                 }
 
                 if "`saving'" != "" {
@@ -976,15 +1019,15 @@ program define psdash_balance, rclass
                 }
 
                 local plotopts "xline(0, lcolor(gs8) lpattern(solid))"
-                local plotopts "`plotopts' ylabel(1(1)`nvars', valuelabel angle(0) labsize(small)) yscale(range(0.5 `=`nvars'+0.5'))"
-                local plotopts `"`plotopts' xlabel(`_xlab'`_pxlsz') xscale(`_xscl')"'
-                local plotopts `"`plotopts' ytitle("") xtitle("Standardized Mean Difference"`_ptsz')"'
-                local plotopts `"`plotopts' title(`"`title'"')"'
-                if !regexm(lower(`"`_go'"'), "`_usershape_re'") local plotopts "`plotopts' ysize(`_ysz') scale(`_gscl')"
-                local plotopts `"`plotopts' legend(order(`strat_labels' 1 `"`_band_key'"') rows(1) position(6) `_plgsz')"'
+                local plotopts "`macval(plotopts)' ylabel(1(1)`nvars', valuelabel angle(0) labsize(small)) yscale(range(0.5 `=`nvars'+0.5'))"
+                local plotopts `"`macval(plotopts)' xlabel(`_xlab'`_pxlsz') xscale(`_xscl')"'
+                local plotopts `"`macval(plotopts)' ytitle("") xtitle("Standardized Mean Difference"`_ptsz')"'
+                local plotopts `"`macval(plotopts)' title(`"`_graph_title'"')"'
+                if !regexm(lower(`"`_go'"'), "`_usershape_re'") local plotopts "`macval(plotopts)' ysize(`_ysz') scale(`_gscl')"
+                local plotopts `"`macval(plotopts)' legend(order(`strat_labels' 1 `"`_band_key'"') rows(1) position(6) `_plgsz')"'
 
                 noisily twoway (rarea band_lo band_hi band_y, horizontal fcolor(gs12%45) lwidth(none)) ///
-                    `plot_cmd', `plotopts' `_go' name(`name', replace)
+                    `plot_cmd', `macval(plotopts)' `_go' name(`name', replace)
 
                 if "`saving'" != "" {
                     _psdash_graph_export, saving("`saving'")
@@ -1022,7 +1065,7 @@ program define psdash_balance, rclass
                     * figure's name (<name>_dist) and a user title().
                     if `_ndv' == 1 {
                         local _gname "`name'_dist"
-                        if `_title_user' local _dvtitle `"title(`"`title'"', size(medium))"'
+                        if `_title_user' local _dvtitle `"title(`"`_graph_title'"', size(medium))"'
                     }
                     * Weighted = solid, full colour, thicker; raw = lighter dashed,
                     * same hue per arm. Several panels share one legend (below);
@@ -1037,7 +1080,7 @@ program define psdash_balance, rclass
                             (kdensity `dv' [aw=`wvar'] if `treatment'==0 & `touse', pstyle(p`_ps2') lpattern(solid) lwidth(medthick)), ///
                             `_plegend' ///
                             xtitle("`_dvlab'") ytitle("Density") ylabel(, angle(horizontal)) ///
-                            `_dvtitle' ///
+                            `macval(_dvtitle)' ///
                             name(`_gname', replace) `_go'
                     }
                     else {
@@ -1047,7 +1090,7 @@ program define psdash_balance, rclass
                             (kdensity `dv' if `treatment'==0 & `touse', pstyle(p`_ps2') lwidth(medthick)), ///
                             `_plegend' ///
                             xtitle("`_dvlab'") ytitle("Density") ylabel(, angle(horizontal)) ///
-                            `_dvtitle' ///
+                            `macval(_dvtitle)' ///
                             name(`_gname', replace) `_go'
                     }
                     local _dist_names "`_dist_names' `_gname'"
@@ -1091,7 +1134,7 @@ program define psdash_balance, rclass
                     }
                     local _dcols = cond(`_ndist' + 1 <= 3, `_ndist' + 1, cond(`_ndist' + 1 == 4, 2, 3))
                     if `_title_user' {
-                        local _dtitle `"`title'"'
+                        local _dtitle `"`_graph_title'"'
                     }
                     else if `has_adj' {
                         local _dtitle "Covariate Distributions: Raw vs Weighted"
@@ -1100,7 +1143,7 @@ program define psdash_balance, rclass
                         local _dtitle "Covariate Distributions: Treated vs Control"
                     }
                     graph combine `_dist_names' `_lgname', cols(`_dcols') name(`name'_dist, replace) ///
-                        title(`"`_dtitle'"') `_lgsch'
+                        title(`"`macval(_dtitle)'"') `_lgsch'
                 }
                 if "`saving'" != "" & !`_other_graph' {
                     _psdash_graph_export, saving("`saving'")
@@ -1124,8 +1167,8 @@ program define psdash_balance, rclass
         capture noisily {
             local _adjopt ""
             if `has_adj' local _adjopt "hasadj"
-            _psdash_export_balance, xlsx("`xlsx'") sheet("`sheet'") ///
-                title(`"`title'"') matrix(`balance_mat') ///
+            _psdash_export_balance, xlsx("`xlsx'") sheet("`macval(sheet)'") ///
+                title(`"`macval(title)'"') matrix(`balance_mat') ///
                 labels(`_cov_labels') `_adjopt'
             noisily display as text _n "Balance table exported to: " as result "`xlsx'"
         }
@@ -1214,6 +1257,14 @@ program define psdash_balance, rclass
             display as error "  balance diagnostics cannot silently change the analysis sample."
             exit 459
         }
+        * A positive propensity can overflow when inverted. The score is
+        * observed, so excluding the row would silently change the sample.
+        quietly count if `touse' & missing(`wvar')
+        if r(N) > 0 {
+            display as error "`r(N)' automatic weight(s) are missing despite nonmissing propensity scores"
+            display as error "  check for very small probabilities or supply valid weights explicitly"
+            exit 459
+        }
     }
     else if "`wvar'" != "" {
         quietly count if `touse' & missing(`wvar')
@@ -1257,12 +1308,6 @@ program define psdash_balance, rclass
         exit 198
     }
 
-    * Validate threshold
-    if missing(`threshold') | `threshold' <= 0 {
-        display as error "threshold() must be positive"
-        exit 198
-    }
-
     * Validate Excel options
     if "`xlsx'" != "" {
         _psdash_validate_path, path(`"`xlsx'"') option(xlsx) extension(xlsx)
@@ -1280,8 +1325,8 @@ program define psdash_balance, rclass
         display as error "format() must be a numeric display format"
         exit 198
     }
-    if `"`sheet'"' == "" local sheet "Balance"
-    if `"`title'"' == "" local title "Covariate Balance Assessment (Multi-Group)"
+    if `"`macval(sheet)'"' == "" local sheet "Balance"
+    if `"`macval(title)'"' == "" local title "Covariate Balance Assessment (Multi-Group)"
     if "`name'" == "" local name "psdash_balance"
 
     * strategies()/distribution() overlays are defined for 0/1 treatment only
@@ -1335,8 +1380,8 @@ program define psdash_balance, rclass
     foreach lev of local levels {
         local n_group_`lev' = r(n_group_`lev')
     }
-    local max_smd_raw = r(max_smd_raw)
-    local max_smd_adj = r(max_smd_adj)
+    scalar `max_smd_raw' = r(max_smd_raw)
+    scalar `max_smd_adj' = r(max_smd_adj)
     local max_ks_raw = r(max_ks_raw)
     local max_ks_adj = r(max_ks_adj)
     local n_binary_vr = r(n_binary_vr)
@@ -1350,8 +1395,8 @@ program define psdash_balance, rclass
     * RB-08: the engine now returns the worst VR on each scale and the underlying
     * contrast tally; the verdict/display below read them (the multi-group verdict
     * previously referenced max_vr_adj/max_vr_raw that the engine never returned).
-    local max_vr_raw = r(max_vr_raw)
-    local max_vr_adj = r(max_vr_adj)
+    scalar `max_vr_raw' = r(max_vr_raw)
+    scalar `max_vr_adj' = r(max_vr_adj)
     local n_vr_imbalanced_raw = r(n_vr_imbalanced_raw)
     local n_vr_imbalanced_adj = r(n_vr_imbalanced_adj)
     local n_vr_contrasts_imbalanced = r(n_vr_contrasts_imbalanced)
@@ -1361,7 +1406,9 @@ program define psdash_balance, rclass
     local vr_fmt "%6.2f"
     local ks_fmt "%6.3f"
 
-    display as text _n `"`title'"'
+    mata: st_local("_graph_title", subinstr(subinstr(subinstr(st_local("title"), ///
+        char(96), "{c 96}"), char(36), "{c 36}"), char(34), "{c 34}"))
+    display as text _n `"`macval(title)'"'
     display as text "Treatment:     " as result "`treatment'" as text " (`K' groups, ref = `mg_reference')"
     display as text "Estimand:      " as result strupper("`estimand'")
     foreach lev of local levels {
@@ -1390,12 +1437,14 @@ program define psdash_balance, rclass
     * Plus Status column
     local hdr_width = 20 + 2  // covariate + " |" separator
     foreach clev of local contrasts {
-        local hdr_width = `hdr_width' + 9 + 8  // SMD + VR per contrast
+        * Leave a separator before the SMD/Adj header even for long arm codes.
+        local sw_`clev' = max(9, 1 + strlen("SMD `clev'v`mg_reference'"))
+        local hdr_width = `hdr_width' + `sw_`clev'' + 8
         if `show_ks' local hdr_width = `hdr_width' + 8
     }
     if `has_adj' {
         foreach clev of local contrasts {
-            local hdr_width = `hdr_width' + 9 + 8
+            local hdr_width = `hdr_width' + `sw_`clev'' + 8
             if `show_ks' local hdr_width = `hdr_width' + 8
         }
     }
@@ -1408,18 +1457,12 @@ program define psdash_balance, rclass
     local hdr_line `"`hdr_line'%20s "Covariate" " {c |}""'
 
     foreach clev of local contrasts {
-        if `has_adj' {
-            local hdr_line `"`hdr_line' %9s "SMD `clev'v`mg_reference'" %8s "VR""'
-            if `show_ks' local hdr_line `"`hdr_line' %8s "KS""'
-        }
-        else {
-            local hdr_line `"`hdr_line' %9s "SMD `clev'v`mg_reference'" %8s "VR""'
-            if `show_ks' local hdr_line `"`hdr_line' %8s "KS""'
-        }
+        local hdr_line `"`hdr_line' %`sw_`clev''s "SMD `clev'v`mg_reference'" %8s "VR""'
+        if `show_ks' local hdr_line `"`hdr_line' %8s "KS""'
     }
     if `has_adj' {
         foreach clev of local contrasts {
-            local hdr_line `"`hdr_line' %9s "Adj `clev'v`mg_reference'" %8s "VR""'
+            local hdr_line `"`hdr_line' %`sw_`clev''s "Adj `clev'v`mg_reference'" %8s "VR""'
             if `show_ks' local hdr_line `"`hdr_line' %8s "KS""'
         }
     }
@@ -1445,7 +1488,7 @@ program define psdash_balance, rclass
             local col_vr_raw = (`cnum' - 1) * 5 + 4
             local col_ks_raw = (`cnum' - 1) * 5 + 5
 
-            local smd_raw_v = `balance_mat'[`i', `col_smd_raw']
+            scalar `smd_raw_v' = `balance_mat'[`i', `col_smd_raw']
             local vr_raw_v = `balance_mat'[`i', `col_vr_raw']
             local ks_raw_v = `balance_mat'[`i', `col_ks_raw']
 
@@ -1453,7 +1496,7 @@ program define psdash_balance, rclass
             * guaranteed leading blank (see the binary table).
             local c_smd = strtrim(string(`smd_raw_v', "`format'"))
             local c_vr = strtrim(string(`vr_raw_v', "`vr_fmt'"))
-            local row_line `"`row_line' as result %9s " `c_smd'" %8s " `c_vr'""'
+            local row_line `"`row_line' as result %`sw_`clev''s " `c_smd'" %8s " `c_vr'""'
             if `show_ks' {
                 local c_ks = strtrim(string(`ks_raw_v', "`ks_fmt'"))
                 local row_line `"`row_line' %8s " `c_ks'""'
@@ -1486,11 +1529,11 @@ program define psdash_balance, rclass
                 local cnum = `cnum' + 1
                 local adj_smd_col = `ncols_raw' + (`cnum' - 1) * 5 + 3
                 local adj_vr_col = `ncols_raw' + (`cnum' - 1) * 5 + 4
-                local smd_adj_v = `balance_mat'[`i', `adj_smd_col']
+                scalar `smd_adj_v' = `balance_mat'[`i', `adj_smd_col']
                 local vr_adj_v = `balance_mat'[`i', `adj_vr_col']
                 local c_smd = strtrim(string(`smd_adj_v', "`format'"))
                 local c_vr = strtrim(string(`vr_adj_v', "`vr_fmt'"))
-                local row_line `"`row_line' as result %9s " `c_smd'" %8s " `c_vr'""'
+                local row_line `"`row_line' as result %`sw_`clev''s " `c_smd'" %8s " `c_vr'""'
                 if `show_ks' {
                     local c_ks = strtrim(string(`balance_mat'[`i', `ncols_raw' + (`cnum' - 1) * 5 + 5], "`ks_fmt'"))
                     local row_line `"`row_line' %8s " `c_ks'""'
@@ -1526,7 +1569,7 @@ program define psdash_balance, rclass
     else {
         display as text "Maximum |SMD| (raw):      " as result `format' `max_smd_raw'
     }
-    display as text "Covariates > SMD threshold:  " as result %3.0f `n_imbalanced' " of " %3.0f `nvars'
+    display as text "Covariates > SMD threshold or undefined:  " as result %3.0f `n_imbalanced' " of " %3.0f `nvars'
     if `n_vr_imbalanced' > 0 {
         * RB-08: report the covariate count (the documented unit) and, when a
         * covariate is imbalanced in more than one contrast, the contrast tally.
@@ -1545,8 +1588,7 @@ program define psdash_balance, rclass
     }
     display as text "{hline `hdr_width'}"
     if "`vr_na_vars'" != "" {
-        display as text "Note: variance ratio is not a meaningful balance diagnostic for" ///
-            " binary covariate(s): `vr_na_vars'"
+        display as text "Note: Two-level covariates excluded from the VR count: `vr_na_vars'"
     }
     * RB-12: see the binary branch.
     if `n_cov_incomplete' > 0 {
@@ -1560,10 +1602,10 @@ program define psdash_balance, rclass
     * IMBALANCED verdict and enters r(warnings). KS remains informational -- it
     * has no accepted universal threshold -- pending the RB-08 status rule.)
     if `has_adj' {
-        local _verdict_smd = `max_smd_adj'
+        scalar `_verdict_smd' = `max_smd_adj'
     }
     else {
-        local _verdict_smd = `max_smd_raw'
+        scalar `_verdict_smd' = `max_smd_raw'
     }
     local _pf ""
     local _pfn = 0
@@ -1576,7 +1618,7 @@ program define psdash_balance, rclass
         display as text "Note: `n_ps_near' additional observation(s) have PS < 0.01 or > 0.99."
     }
     if `n_imbalanced' > 0 {
-        local _pf `"`_pf' | `n_imbalanced' of `nvars' covariate(s) exceed the SMD threshold"'
+        local _pf `"`_pf' | `n_imbalanced' of `nvars' covariate(s) exceed the SMD threshold or have undefined SMD"'
         local ++_pfn
     }
     local _n_wtmiss = `n_wt_dropped' - `n_ps_dropped'
@@ -1789,15 +1831,15 @@ program define psdash_balance, rclass
                 * than four rows need smaller labels to stay apart.
                 local _ylsz "small"
                 if "`_panel'" != "" & `nvars' > 4 local _ylsz "vsmall"
-                local plotopts "`plotopts' ylabel(1(1)`nvars', valuelabel angle(0) labsize(`_ylsz')) yscale(range(0.5 `=`nvars'+0.5'))"
-                local plotopts `"`plotopts' xlabel(`_xlab'`_pxlsz') xscale(`_xscl')"'
-                local plotopts `"`plotopts' ytitle("") xtitle("Standardized Mean Difference"`_ptsz')"'
-                local plotopts `"`plotopts' title(`"`title'"')"'
-                if !regexm(lower(`"`graphoptions'"'), "`_usershape_re'") local plotopts "`plotopts' ysize(`_ysz') scale(`_gscl')"
+                local plotopts "`macval(plotopts)' ylabel(1(1)`nvars', valuelabel angle(0) labsize(`_ylsz')) yscale(range(0.5 `=`nvars'+0.5'))"
+                local plotopts `"`macval(plotopts)' xlabel(`_xlab'`_pxlsz') xscale(`_xscl')"'
+                local plotopts `"`macval(plotopts)' ytitle("") xtitle("Standardized Mean Difference"`_ptsz')"'
+                local plotopts `"`macval(plotopts)' title(`"`_graph_title'"')"'
+                if !regexm(lower(`"`graphoptions'"'), "`_usershape_re'") local plotopts "`macval(plotopts)' ysize(`_ysz') scale(`_gscl')"
 
                 noisily twoway (rarea band_lo band_hi band_y, horizontal fcolor(gs12%45) lwidth(none)) ///
                     `plot_cmd', ///
-                    `plotopts' ///
+                    `macval(plotopts)' ///
                     legend(order(`macval(legend_order)') `legend_layout' position(6)) ///
                     `raw_adj_note' ///
                     `graphoptions' name(`name', replace)
@@ -1823,8 +1865,8 @@ program define psdash_balance, rclass
         capture noisily {
             local _adjopt ""
             if `has_adj' local _adjopt "hasadj"
-            _psdash_export_balance, xlsx("`xlsx'") sheet("`sheet'") ///
-                title(`"`title'"') matrix(`balance_mat') ///
+            _psdash_export_balance, xlsx("`xlsx'") sheet("`macval(sheet)'") ///
+                title(`"`macval(title)'"') matrix(`balance_mat') ///
                 labels(`_cov_labels') contrasts(`contrasts') ///
                 reference(`mg_reference') `_adjopt'
             noisily display as text _n "Balance table exported to: " as result "`xlsx'"
@@ -1843,8 +1885,13 @@ program define psdash_balance, rclass
     } // end capture noisily
 
     local rc = _rc
-    * Multi-valued teffects PS columns are named <psout>_<level>.
-    if "`ps_auto'" != "" capture drop `ps_auto'_*
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        global `_g' : copy local _saved_`_g'
+    }
+    * Detection records each GPS column it created, including partial fits.
+    foreach _owned_ps of local _psd_owned_ps {
+        capture drop `_owned_ps'
+    }
     set varabbrev `_vao'
     if `rc' == 0 & "`_psdash_return_mode'" != "" {
         if `_psdash_side_rc' {
@@ -2006,7 +2053,7 @@ end
 capture program drop _psdash_balance_axis
 program define _psdash_balance_axis, rclass
     version 16.0
-    syntax varlist(numeric), THReshold(real) NVars(integer) [PANEL SCHeme(string)]
+    syntax varlist(numeric), THReshold(string) NVars(integer) [PANEL SCHeme(string)]
     * Range = 0, +/-threshold and every plotted SMD (all series), no fixed floor
     tempname lo hi
     scalar `lo' = -abs(`threshold')
@@ -2075,7 +2122,7 @@ end
 capture program drop _psdash_balance_band
 program define _psdash_balance_band, rclass
     version 16.0
-    syntax , THReshold(real) NVars(integer)
+    syntax , THReshold(string) NVars(integer)
     * Appends two rows holding the |SMD| < threshold band (x from -t to t, y from
     * 0.5 to nvars + 0.5) to the plot dataset; they carry no SMD, so no marker
     * is drawn for them.

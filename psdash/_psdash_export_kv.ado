@@ -1,4 +1,4 @@
-*! _psdash_export_kv Version 1.9.4  2026/11/29
+*! _psdash_export_kv Version 1.9.5  2026/12/14
 *! Write a two-column (Metric, Value) summary sheet to an Excel workbook
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper
@@ -24,11 +24,11 @@ program define _psdash_export_kv, nclass
             exit 498
         }
 
-        putexcel set "`xlsx'", sheet(`"`sheet'"', replace) modify
+        putexcel set "`xlsx'", sheet(`"`macval(sheet)'"', replace) modify
         local _putexcel_open = 1
         * Merging can clear the anchor cell on later workbook sheets.
         putexcel A1:B1, merge
-        putexcel A1 = (`"`title'"'), bold
+        putexcel A1 = (`"`macval(title)'"'), bold
         putexcel A2 = ("Metric") B2 = ("Value"), bold border(bottom)
         forvalues i = 1/`nk' {
             local k : word `i' of `keys'
@@ -45,7 +45,7 @@ program define _psdash_export_kv, nclass
         mata: `xlbook' = xl()
         local _xl_open = 1
         mata: `xlbook'.load_book(`"`xlsx'"')
-        mata: `xlbook'.set_sheet(`"`sheet'"')
+        mata: `xlbook'.set_sheet(`"`macval(sheet)'"')
         mata: `xlbook'.set_column_width(1, 1, 32)
         mata: `xlbook'.set_column_width(2, 2, 28)
         mata: `xlbook'.close_book()

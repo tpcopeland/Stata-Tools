@@ -11,18 +11,19 @@ cd psdash/qa
 stata-mp -b do run_all.do             # full lane (default release gate)
 stata-mp -b do run_all.do quick       # Stata functional and validation lane
 stata-mp -b do test_psdash.do         # one suite, standalone
-python3 -m _devkit.stata_dev_cli run qa psdash --repo tools --mode full --isolated
+stata-mp -b do run_all.do external    # independent reference comparisons
 ```
 
-The legacy `external` lane runs only the external-oracle suites; `full` is `quick` plus `external`. Gate on the final `RESULT:` sentinel, not the process exit code alone.
+The full lane runs both quick and external suites. Check the final `RESULT:` line in `run_all.log`. A successful suite must write exactly one matching result in its own log, report at least one passing check, and reconcile the pass, fail and skip counts with its total.
 
 ## Isolation
 
-`run_all.do` writes suite logs in the current `qa/` directory, so concurrent runs of the same lane can corrupt one another. For release evidence use the isolated CLI command above, which creates a scratch tree, removes copied logs and `run_all_status.txt`, and preserves the repository layout; disagreement between `run_all.log` and a suite log is evidence of a collision.
+`run_all.do` writes suite logs in the current `qa/` directory, so concurrent runs of the same lane can corrupt one another. Use a separate scratch copy for each run. Copy `psdash` and the siblings below into one directory, remove any old logs and `run_all_status.txt` from the copied QA directory, then run the commands above from that copy.
 
 | Sibling | Required by | Behavior if absent |
 |---|---|---|
 | `iivw`, `msm`, `tte`, `targetlearn` | Producer-contract and real-integration suites; `targetlearn` supplies both `tmle` and `ltmle` | The unavailable producer case is recorded as a skip; the isolated release tree must include every available sibling. |
+| `tc_schemes` | Graph colour checks | Required for the four sequential schemes in `test_v180_regressions.do`. The overlap and support graph suite also tests the built-in `s2color` scheme. |
 | `_data`, `tabtools` | Documentation/install and shared release-surface checks | Missing siblings are a hard failure in the isolated release tree. |
 
 ## Conventions
@@ -121,6 +122,16 @@ The legacy `external` lane runs only the external-oracle suites; `full` is `quic
 | `test_review_20261128_c.do` | 2026-11-28 overlap/combined review: multi-group `graphoptions()` with compound quotes, legend and combine scheme from `graphoptions()`, exact `r(min_ps_*)`/`r(max_ps_*)`/`r(mean_ps_*)`, `report()` replacing stale panel sheets; quick/full. |
 | `test_review_20261128_d.do` | 2026-11-28 detect review: `teffects atet` reference from `e(treated)`, binary positional PS plus `psvars()` slot validation, `ltmle` estimand conflicts, persisted contract vs active fit, sampling weights folded into auto-detected weights, `psvars()` without positional args, binary PS range check; quick/full (exit 77 when a producer is unavailable). |
 | `test_review_20261128_f.do` | 2026-11-28 follow-up: `combined` forwards the detected multi-group reference to its panels, missing-PS rows under a supplied weight ledgered in `balance` and `combined`, documented `fweight` route split, `support compare` keeps base-marked interaction cells; quick/full. |
+| `test_review_balance.do` | Weighted moments, shifted covariates, extreme weights, exact cutoffs, factor terms and undefined SMDs. Included in quick and full. |
+| `test_review_combined.do` | Scorecard and verdict agreement, panel cutoffs, caller columns and workbook rollback. Included in quick and full. |
+| `test_review_detection.do` | Postestimation treatment and covariate mapping, score validation, producer metadata and stale fits. Included in quick and full. |
+| `test_review_external.do` | External data integrity, script failures and reference availability. Included in quick and full. |
+| `test_review_help.do` | Rendered installed help, literal markup control and paths containing spaces. Included in quick and full. |
+| `test_review_runner.do` | Malformed, duplicate, inconsistent, missing and wrapped suite results. Included in quick and full. |
+| `test_review_support.do` | Support boundaries, Crump trimming, multigroup positivity and generated variables. Included in quick and full. |
+| `test_review_surfaces.do` | Caller state on success and failure, repeat calls, parity and literal user strings. Included in quick and full. |
+| `test_review_titles.do` | Rendered SVG titles across individual panels and the dashboard. Included in quick and full. |
+| `test_review_weights.do` | Generated variables, overflow handling, precision, counts and longitudinal weights. Included in quick and full. |
 
 ### Validation
 
@@ -152,6 +163,9 @@ The legacy `external` lane runs only the external-oracle suites; `full` is `quic
 | Path | Contents |
 |---|---|
 | `run_all.do` | Explicit quick, external, and full lane membership and final sentinel. |
+| `_psdash_qa_result.do` | Reads the suite log, joins wrapped result lines and verifies the totals. |
+| `_qa_lifecycle.do` | Caller-state and repeated-call checks. |
+| `_qa_parity.do` | Comparisons across equivalent calls. |
 | `_psdash_bootstrap.do` | Relocatable PLUS/PERSONAL sandbox, local install, and cleanup. |
 | `_cobalt_reference_psdash.R` | R `cobalt` oracle writer. |
 | `_external_reference_psdash.py` | NumPy/pandas/statsmodels/scikit-learn reference generator. |
@@ -194,7 +208,7 @@ Canonical fixture adoption is in progress. `3` cases in `validation_fixture_trut
 
 Fixture coverage still owed: A3 producer/manual period routes, modified/overlap estimands, A1 outcome separation and remaining A3 minima. A1 `separate` changes only y, which no manual PS diagnostic consumes; it is not credited by a dummy mutation. Automatic PS-estimation separation requires a treatment-model fixture, separately adjudicated. Archetype declarations retain these obligations; a green runtime subset does not meet the full census.
 
-Canonical direct route extension: `validation_fixture_routes.do` ran12/12 with zero failures. Every public command consumes F plus unsorted, collinear, single-level covariate, absent factor base, multi-digit codes, missing subgroup/whole column, zero/extreme weights, near positivity and shifted covariates. Mathematical oracles use supplied-weight means/ESS, raw and unbiased weighted moments, Bernoulli variance and complete weighted ECDF supremum distances. The dashboard uses its documented common complete-case sample; standalone balance reports incomplete covariates. A wholly missing common covariate refuses2000 with its actual message and unchanged caller data/e/settings fingerprint. The shift SMD uses the inherited qa_shift_invariance tolerance1e-6; ordinary cells use1e-10.
+Canonical direct route extension: `validation_fixture_routes.do` ran 12/12 with zero failures. Every public command consumes F plus unsorted, collinear, single-level covariate, absent factor base, multi-digit codes, missing subgroup/whole column, zero/extreme weights, near positivity and shifted covariates. Mathematical oracles use supplied-weight means/ESS, raw and unbiased weighted moments, Bernoulli variance and complete weighted ECDF supremum distances. The dashboard uses its documented common complete-case sample; standalone balance reports incomplete covariates. A wholly missing common covariate returns error 2000 with its actual message and unchanged caller data/e/settings fingerprint. The shift SMD uses the inherited qa_shift_invariance tolerance 1e-6; ordinary cells use 1e-10.
 
 | File | Coverage |
 |---|---|
@@ -221,4 +235,3 @@ Canonical direct route extension: `validation_fixture_routes.do` ran12/12 with z
 - Multi-group published reproduction covers pairwise weighted means and KS only; SMD and VR have no published target whose definition matches psdash (twang pools the SD over all arms).
 - `crossval_multigroup_published_twang.do` gives a full receipt only on a host with `Rscript` and twang 2.6.2; with the weights from `STATA_QA_DATA` but without them its regeneration guard is skipped and the receipt is partial.
 - `crossval_longitudinal_cobalt_weightit.do` runs its tte scenario only when a sibling `tte` package is present; ltmle producers are not exercised by the parity suite.
-- The `.sthlp` render axis is checked by `artifact help` / `check package`, not by this lane.

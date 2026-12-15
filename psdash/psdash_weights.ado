@@ -1,4 +1,4 @@
-*! psdash_weights Version 1.9.4  2026/11/29
+*! psdash_weights Version 1.9.5  2026/12/14
 *! IPTW weight diagnostics - distribution, ESS, extreme weights, trimming
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -67,10 +67,16 @@ program define psdash_weights, rclass
     version 16.0
     local _vao = c(varabbrev)
     set varabbrev off
+    * Stata's graph, density and ROC commands write legacy globals.
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        local _saved_`_g' : copy global `_g'
+    }
     local _psdash_side_rc = 0
     local _psdash_return_mode ""
+    local _psd_owned_ps ""
 
     capture noisily {
+    _psdash_check_tempvars
 
     * SYNTAX PARSING
     syntax [anything] [if] [in], ///
@@ -92,7 +98,7 @@ program define psdash_weights, rclass
          xlsx(string) ///
          sheet(string) ///
          ESTImand(string) ///
-         EXTreme(numlist min=2 max=2 >0 ascending) ///
+         EXTreme(string) ///
          PSVars(varlist numeric) ///
          IIVWComponent(string) ///
          _PANEL]
@@ -102,11 +108,22 @@ program define psdash_weights, rclass
     * multi-group stabilize guard.
     local estimand = strlower(strtrim(`"`estimand'"'))
 
+    * Stata accepts _all as a name but treats it as every column in drop.
+    if "`generate'" == "_all" {
+        display as error "generate() cannot be _all"
+        exit 198
+    }
+
+    if ustrregexm("`generate'", "^__[0-9A-Z]{6}") {
+        display as error "generate() cannot use Stata's temporary variable prefix"
+        exit 198
+    }
+
     if "`xlsx'" != "" {
         _psdash_validate_path, path(`"`xlsx'"') option(xlsx) extension(xlsx)
     }
-    if `"`sheet'"' != "" _psdash_validate_sheet, sheet(`"`sheet'"')
-    if "`sheet'" == "" local sheet "Weights"
+    if `"`macval(sheet)'"' != "" _psdash_validate_sheet, sheet(`"`macval(sheet)'"')
+    if `"`macval(sheet)'"' == "" local sheet "Weights"
 
     * trim()/truncate(): 0 is the internal "omitted" value, so an explicit
     * value is range-checked here before it can collide with that sentinel
@@ -123,12 +140,10 @@ program define psdash_weights, rclass
     else local trim 0
     if `"`truncate'"' != "" {
         capture confirm number `truncate'
-        local _trunc_num = real(`"`truncate'"')
-        if _rc | missing(`_trunc_num') | `_trunc_num' <= 0 {
+        if _rc | missing(real(`"`truncate'"')) | real(`"`truncate'"') <= 0 {
             display as error "truncate() must be positive"
             exit 198
         }
-        local truncate = `_trunc_num'
     }
     else local truncate 0
     * generate() names a modified weight; without a modification it is an
@@ -143,8 +158,16 @@ program define psdash_weights, rclass
     local exthi 10
     local extvhi 20
     if "`extreme'" != "" {
+        * numlist validates and expands ranges but rounds its result. For a
+        * pair of literals, keep their exact values for the > comparisons.
+        numlist "`extreme'", min(2) max(2) range(>0) ascending
+        local expanded "`r(numlist)'"
         gettoken exthi extvhi : extreme
         local extvhi = strtrim("`extvhi'")
+        if missing(real("`exthi'"), real("`extvhi'")) {
+            gettoken exthi extvhi : expanded
+            local extvhi = strtrim("`extvhi'")
+        }
     }
 
     * The user-supplied wvar() has to be remembered before any auto-detection
@@ -408,10 +431,10 @@ program define psdash_weights, rclass
     *    finding rather than dropped without a word.
     local n_wt_undefined = 0
     local n_wt_dropped = 0
-    if "`psvar'" != "" & "`multigroup'" == "0" {
+    if "`psvar'" != "" & "`multigroup'" == "0" & "`wvar_auto'" == "1" {
         quietly count if `touse' & missing(`wvar') & (`psvar' == 0 | `psvar' == 1)
         local n_wt_undefined = r(N)
-        if `n_wt_undefined' > 0 & "`wvar_auto'" == "1" {
+        if `n_wt_undefined' > 0 {
             display as error "`n_wt_undefined' observation(s) have an undefined propensity-based weight"
             display as error "  (propensity score at an exact 0 or 1 boundary). The weight for the"
             display as error "  requested estimand does not exist at these values, so a diagnostic"
@@ -440,10 +463,15 @@ program define psdash_weights, rclass
             exit 459
         }
     }
-    if "`wvar_auto'" != "1" {
-        quietly count if `touse' & missing(`wvar')
-        local n_wt_dropped = r(N)
+    * A positive propensity can still overflow on inversion. Once all
+    * required scores are present, an auto weight must exist on every row.
+    quietly count if `touse' & missing(`wvar')
+    if "`wvar_auto'" == "1" & r(N) > 0 {
+        display as error "`r(N)' automatic weight(s) are missing despite nonmissing propensity scores"
+        display as error "  check for very small probabilities or supply valid weights explicitly"
+        exit 459
     }
+    if "`wvar_auto'" != "1" local n_wt_dropped = r(N)
     * n_wt_dropped is the whole supplied-weight exclusion ledger: missing
     * weight (n_wt_dropped - n_ps_dropped) plus missing PS (n_ps_dropped).
     local n_wt_dropped = `n_wt_dropped' + `n_ps_dropped'
@@ -618,19 +646,19 @@ program define psdash_weights, rclass
     * CALCULATE WEIGHT STATISTICS (binary)
     _psdash_weights_stats, wvar(`wvar') treatment(`treatment') ///
         samplevar(`touse') n(`N') exthi(`exthi') extvhi(`extvhi')
-    local mean_wt = r(mean_wt)
+    local mean_wt : display %21x r(mean_wt)
     local sd_wt = r(sd_wt)
-    local min_wt = r(min_wt)
-    local max_wt = r(max_wt)
-    local p1 = r(p1)
-    local p5 = r(p5)
-    local p10 = r(p10)
-    local p25 = r(p25)
-    local p50 = r(p50)
-    local p75 = r(p75)
-    local p90 = r(p90)
-    local p95 = r(p95)
-    local p99 = r(p99)
+    local min_wt : display %21x r(min_wt)
+    local max_wt : display %21x r(max_wt)
+    local p1 : display %21x r(p1)
+    local p5 : display %21x r(p5)
+    local p10 : display %21x r(p10)
+    local p25 : display %21x r(p25)
+    local p50 : display %21x r(p50)
+    local p75 : display %21x r(p75)
+    local p90 : display %21x r(p90)
+    local p95 : display %21x r(p95)
+    local p99 : display %21x r(p99)
     local cv = r(cv)
     local n_treated = r(n_treated)
     local n_control = r(n_control)
@@ -642,14 +670,14 @@ program define psdash_weights, rclass
     local sd_wt_c = r(sd_wt_c)
     local min_wt_c = r(min_wt_c)
     local max_wt_c = r(max_wt_c)
-    local ess = r(ess)
-    local ess_pct = r(ess_pct)
-    local ess_t = r(ess_t)
-    local ess_pct_t = r(ess_pct_t)
-    local ess_c = r(ess_c)
-    local ess_pct_c = r(ess_pct_c)
+    local ess : display %21x r(ess)
+    local ess_pct : display %21x r(ess_pct)
+    local ess_t : display %21x r(ess_t)
+    local ess_pct_t : display %21x r(ess_pct_t)
+    local ess_c : display %21x r(ess_c)
+    local ess_pct_c : display %21x r(ess_pct_c)
     local n_extreme = r(n_extreme)
-    local pct_extreme = r(pct_extreme)
+    local pct_extreme : display %21x r(pct_extreme)
     local n_very_extreme = r(n_very_extreme)
     local max_ratio = r(max_ratio)
 
@@ -725,8 +753,8 @@ program define psdash_weights, rclass
     display as text "{hline 50}"
     display as text "Extreme Weight Detection"
     display as text "{hline 50}"
-    local _eh = string(`exthi')
-    local _evh = string(`extvhi')
+    local _eh `exthi'
+    local _evh `extvhi'
     display as text "Coefficient of Variation: " as result %8.3f `cv'
     display as text "Max / mean weight ratio:  " as result %8.2f `max_ratio'
     display as text "Weights > `_eh':             " as result %8.0f `n_extreme' ///
@@ -745,7 +773,7 @@ program define psdash_weights, rclass
         local ++_pfn
     }
     * Per-arm ESS collapse: an aggregate ESS can mask one destroyed arm (B5).
-    local _min_arm_ess = min(`ess_pct_t', `ess_pct_c')
+    local _min_arm_ess : display %21x min(`ess_pct_t', `ess_pct_c')
     if `_min_arm_ess' < 50 & `_min_arm_ess' < . {
         display as text "{err}Warning: minimum per-arm ESS is `=string(`_min_arm_ess',"%4.1f")'% of N (arm collapse).{txt}"
         local _pf `"`_pf' | min per-arm ESS `=string(`_min_arm_ess',"%4.1f")'% < 50%"'
@@ -761,9 +789,9 @@ program define psdash_weights, rclass
         local _pf `"`_pf' | `n_extreme' extreme weights > `_eh'"'
         local ++_pfn
     }
-    if `max_wt' > `extvhi' {
+    if `n_very_extreme' > 0 {
         display as text "{err}Warning: Maximum weight exceeds `_evh'. Consider truncation.{txt}"
-        local _pf `"`_pf' | max weight `=string(`max_wt',"%6.2f")' > `_evh'"'
+        local _pf `"`_pf' | max weight exceeds `_evh'"'
         local ++_pfn
     }
     * RB-09: a max/mean weight ratio at or above 20 means a single observation
@@ -831,13 +859,13 @@ program define psdash_weights, rclass
             samplevar(`touse') n(`N') generate(`generate') ///
             wvarlabel("`wvar_label'") trim(`trim') truncate(`truncate') ///
             `stabilize' `replace'
-        local new_mean = r(new_mean)
+        local new_mean : display %21x r(new_mean)
         local new_sd = r(new_sd)
-        local new_min = r(new_min)
-        local new_max = r(new_max)
+        local new_min : display %21x r(new_min)
+        local new_max : display %21x r(new_max)
         local new_cv = r(new_cv)
-        local new_ess = r(new_ess)
-        local new_ess_pct = r(new_ess_pct)
+        local new_ess : display %21x r(new_ess)
+        local new_ess_pct : display %21x r(new_ess_pct)
         local action "`r(action)'"
 
         display ""
@@ -908,7 +936,7 @@ program define psdash_weights, rclass
                 local _xk `"`_xk' "Modified weight" "Modified mean" "Modified SD" "Modified max" "Modified CV" "Modified ESS" "Modified ESS % of N""'
                 local _xv `"`_xv' "`generate'" "`=string(`new_mean',"%8.4f")'" "`=string(`new_sd',"%8.4f")'" "`=string(`new_max',"%8.4f")'" "`=string(`new_cv',"%6.3f")'" "`=string(`new_ess',"%8.1f")'" "`=string(`new_ess_pct',"%5.1f")'""'
             }
-            _psdash_export_kv, xlsx("`xlsx'") sheet("`sheet'") ///
+            _psdash_export_kv, xlsx("`xlsx'") sheet("`macval(sheet)'") ///
                 title("Weight Diagnostics") keys(`_xk') vals(`_xv')
             noisily display as text _n "Weights table exported to: " as result "`xlsx'"
         }
@@ -1056,24 +1084,24 @@ program define psdash_weights, rclass
     _psdash_weights_stats, wvar(`wvar') treatment(`treatment') ///
         samplevar(`touse') n(`N') levels(`levels') multigroup(`multigroup') ///
         exthi(`exthi') extvhi(`extvhi')
-    local mean_wt = r(mean_wt)
+    local mean_wt : display %21x r(mean_wt)
     local sd_wt = r(sd_wt)
-    local min_wt = r(min_wt)
-    local max_wt = r(max_wt)
-    local p1 = r(p1)
-    local p5 = r(p5)
-    local p10 = r(p10)
-    local p25 = r(p25)
-    local p50 = r(p50)
-    local p75 = r(p75)
-    local p90 = r(p90)
-    local p95 = r(p95)
-    local p99 = r(p99)
+    local min_wt : display %21x r(min_wt)
+    local max_wt : display %21x r(max_wt)
+    local p1 : display %21x r(p1)
+    local p5 : display %21x r(p5)
+    local p10 : display %21x r(p10)
+    local p25 : display %21x r(p25)
+    local p50 : display %21x r(p50)
+    local p75 : display %21x r(p75)
+    local p90 : display %21x r(p90)
+    local p95 : display %21x r(p95)
+    local p99 : display %21x r(p99)
     local cv = r(cv)
-    local ess = r(ess)
-    local ess_pct = r(ess_pct)
+    local ess : display %21x r(ess)
+    local ess_pct : display %21x r(ess_pct)
     local n_extreme = r(n_extreme)
-    local pct_extreme = r(pct_extreme)
+    local pct_extreme : display %21x r(pct_extreme)
     local n_very_extreme = r(n_very_extreme)
     local max_ratio = r(max_ratio)
     foreach lev of local levels {
@@ -1082,8 +1110,8 @@ program define psdash_weights, rclass
         local sd_wt_`lev' = r(sd_wt_`lev')
         local min_wt_`lev' = r(min_wt_`lev')
         local max_wt_`lev' = r(max_wt_`lev')
-        local ess_`lev' = r(ess_`lev')
-        local ess_pct_`lev' = r(ess_pct_`lev')
+        local ess_`lev' : display %21x r(ess_`lev')
+        local ess_pct_`lev' : display %21x r(ess_pct_`lev')
     }
 
     * DISPLAY (multi-group)
@@ -1214,8 +1242,8 @@ program define psdash_weights, rclass
     display as text "{hline 50}"
     display as text "Extreme Weight Detection"
     display as text "{hline 50}"
-    local _eh = string(`exthi')
-    local _evh = string(`extvhi')
+    local _eh `exthi'
+    local _evh `extvhi'
     display as text "Coefficient of Variation: " as result %8.3f `cv'
     display as text "Max / mean weight ratio:  " as result %8.2f `max_ratio'
     display as text "Weights > `_eh':             " as result %8.0f `n_extreme' ///
@@ -1237,7 +1265,7 @@ program define psdash_weights, rclass
     * exactly as in the binary path (B5). Flag the minimum per-group ESS.
     local _min_grp_ess = .
     foreach lev of local levels {
-        if `ess_pct_`lev'' < `_min_grp_ess' local _min_grp_ess = `ess_pct_`lev''
+        if `ess_pct_`lev'' < `_min_grp_ess' local _min_grp_ess `ess_pct_`lev''
     }
     if `_min_grp_ess' < 50 & `_min_grp_ess' < . {
         display as text "{err}Warning: minimum per-group ESS is `=string(`_min_grp_ess',"%4.1f")'% of N (group collapse).{txt}"
@@ -1271,9 +1299,9 @@ program define psdash_weights, rclass
         local _pf `"`_pf' | max/mean weight ratio `=string(`max_ratio',"%5.1f")' >= 20"'
         local ++_pfn
     }
-    if `max_wt' > `extvhi' {
+    if `n_very_extreme' > 0 {
         display as text "{err}Warning: Maximum weight exceeds `_evh'. Consider truncation.{txt}"
-        local _pf `"`_pf' | max weight `=string(`max_wt',"%6.2f")' > `_evh'"'
+        local _pf `"`_pf' | max weight exceeds `_evh'"'
         local ++_pfn
     }
     * K=2 with non-0/1 codes: the same positivity finding as the binary path.
@@ -1314,13 +1342,13 @@ program define psdash_weights, rclass
             samplevar(`touse') n(`N') generate(`generate') ///
             wvarlabel("`wvar_label'") trim(`trim') truncate(`truncate') ///
             `stabilize' `replace' levels(`levels') multigroup(`multigroup')
-        local new_mean = r(new_mean)
+        local new_mean : display %21x r(new_mean)
         local new_sd = r(new_sd)
-        local new_min = r(new_min)
-        local new_max = r(new_max)
+        local new_min : display %21x r(new_min)
+        local new_max : display %21x r(new_max)
         local new_cv = r(new_cv)
-        local new_ess = r(new_ess)
-        local new_ess_pct = r(new_ess_pct)
+        local new_ess : display %21x r(new_ess)
+        local new_ess_pct : display %21x r(new_ess_pct)
         local action "`r(action)'"
 
         display ""
@@ -1402,7 +1430,7 @@ program define psdash_weights, rclass
             }
             local _xk `"`_xk' "Weights > extreme (N)" "Weights > extreme (%)" "Weights > very-extreme (N)""'
             local _xv `"`_xv' "`n_extreme'" "`=string(`pct_extreme',"%5.2f")'" "`n_very_extreme'""'
-            _psdash_export_kv, xlsx("`xlsx'") sheet("`sheet'") ///
+            _psdash_export_kv, xlsx("`xlsx'") sheet("`macval(sheet)'") ///
                 title("Weight Diagnostics (Multi-Group)") keys(`_xk') vals(`_xv')
             noisily display as text _n "Weights table exported to: " as result "`xlsx'"
         }
@@ -1416,8 +1444,13 @@ program define psdash_weights, rclass
 
     }
     local rc = _rc
-    * Multi-valued teffects PS columns are named <psout>_<level>.
-    if "`ps_auto'" != "" capture drop `ps_auto'_*
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        global `_g' : copy local _saved_`_g'
+    }
+    * Only the detector can identify the columns this invocation created.
+    foreach _v of local _psd_owned_ps {
+        capture drop `_v'
+    }
     set varabbrev `_vao'
     if `rc' == 0 & "`_psdash_return_mode'" != "" {
         if `_psdash_side_rc' {
@@ -1770,7 +1803,7 @@ program define _psdash_weights_graph, rclass
             xtitle(`"`xtitle'"'`tsz') ///
             ytitle("Fraction"`tsz') ///
             `ylab' ///
-            title(`"`title'"') ///
+            title(`"`macval(title)'"') ///
             `xlabel_opt' ///
             `xscale_opt' `note_opt' ///
             `xline_opt' ///

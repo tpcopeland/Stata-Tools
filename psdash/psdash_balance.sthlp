@@ -83,7 +83,8 @@ numeric cells; an infinite variance ratio ({cmd:.a}) is written as the text
 
 {phang}
 {opt sheet(string)} sets the Excel sheet name: at most 31 bytes (a multibyte
-character counts each byte), none of {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote, no
+character counts each byte), none of {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]}
+or a double quote, backtick or dollar sign, no
 leading or trailing apostrophe, and not the reserved name {cmd:History} (in any
 case). It is checked before any computation; an invalid name is an error
 ({cmd:r(198)}).
@@ -174,6 +175,10 @@ used. A positional propensity score must then be one of the {opt psvars()}
 variables, or it is an error. On the treatment-plus-{opt wvar()} route, where no
 propensity score is read, {opt psvars()} is not used and a note says so.
 
+{pstd}
+{opt _panel} is reserved for calls from {cmd:psdash combined}. It selects
+dashboard display settings and leaves the diagnostic calculations unchanged.
+
 {marker examples}{...}
 {title:Examples}
 
@@ -195,7 +200,7 @@ propensity score is read, {opt psvars()} is not used and a note says so.
 {synopt:{cmd:r(max_smd_adj)}}maximum adjusted |SMD| (weighted){p_end}
 {synopt:{cmd:r(max_vr_raw)}}most deviant raw variance ratio{p_end}
 {synopt:{cmd:r(max_vr_adj)}}most deviant adjusted VR, weighted{p_end}
-{synopt:{cmd:r(n_imbalanced)}}covariates above the SMD cutoff{p_end}
+{synopt:{cmd:r(n_imbalanced)}}SMD above cutoff or undefined{p_end}
 {synopt:{cmd:r(n_vr_imbalanced)}}variance-ratio findings{p_end}
 {synopt:{cmd:r(n_vr_imbalanced_raw)}}raw variance-ratio findings{p_end}
 {synopt:{cmd:r(n_vr_imbalanced_adj)}}adjusted VR findings, weighted{p_end}
@@ -206,7 +211,7 @@ propensity score is read, {opt psvars()} is not used and a note says so.
 {synopt:{cmd:r(n_ps_boundary)}}PS values exactly 0 or 1{p_end}
 {synopt:{cmd:r(n_ps_near_boundary)}}PS values near 0 or 1{p_end}
 {synopt:{cmd:r(n_wt_undefined)}}undefined generated-weight count{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}rows dropped for missing weight or PS{p_end}
 {synopt:{cmd:r(n_cov_incomplete)}}covariates with incomplete data{p_end}
 {synopt:{cmd:r(n_cov_min)}}smallest covariate-specific sample{p_end}
 {synopt:{cmd:r(K)}}number of treatment groups{p_end}

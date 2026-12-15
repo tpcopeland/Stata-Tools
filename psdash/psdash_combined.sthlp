@@ -152,7 +152,9 @@ treatments, whose dashboards always show the support panel; a note says so.
 {phang}
 {opt rep:ort(filename)} writes the combined report workbook. An existing
 file of that name is replaced, so the workbook holds only the sheets of
-this run; if the run ends in an error, the previous workbook is restored. If the workbook cannot be written, the remaining panels still run and print once,
+this run. On error, psdash restores the previous workbook or removes a new
+partial file. If the workbook cannot be written, the remaining panels
+still run and print once,
 {opt saving()} still runs, {cmd:r(report)} is not set, and the command exits
 with the write error.
 
@@ -192,7 +194,7 @@ only {cmd:reference(0)} is allowed.
 
 {synoptset 32 tabbed}{...}
 {p2col 5 32 34 2: Scalars}{p_end}
-{synopt:{cmd:r(longitudinal)}}longitudinal-contract indicator{p_end}
+{synopt:{cmd:r(longitudinal)}}1 longitudinal, 0 cross-sectional{p_end}
 {synopt:{cmd:r(n_warnings)}}total machine-readable findings{p_end}
 {synopt:{cmd:r(n_panels)}}diagnostic panels run{p_end}
 {synopt:{cmd:r(overlapmax)}}overlap threshold used{p_end}
@@ -201,7 +203,7 @@ only {cmd:reference(0)} is allowed.
 {synopt:{cmd:r(N_requested)}}observations requested{p_end}
 {synopt:{cmd:r(N_analysis)}}common analysis observations{p_end}
 {synopt:{cmd:r(n_common_excluded)}}observations excluded from all panels{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}rows dropped for missing weight or PS{p_end}
 {synopt:{cmd:r(n_excluded)}}observations excluded{p_end}
 {synopt:{cmd:r(n_estimation)}}estimation-sample observations assessed{p_end}
 {synopt:{cmd:r(K)}}number of treatment groups{p_end}

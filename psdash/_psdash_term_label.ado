@@ -1,4 +1,4 @@
-*! _psdash_term_label Version 1.9.4  2026/11/29
+*! _psdash_term_label Version 1.9.5  2026/12/14
 *! Readable Love-plot labels for covariate design terms
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -30,12 +30,14 @@ program define _psdash_term_label, rclass
             if "`varnames'" == "" {
                 local vname ""
                 local level ""
-                if regexm("`t'", "^(c\.)?([A-Za-z_][A-Za-z0-9_]*)$") {
-                    local vname = regexs(2)
+                * Let confirm variable decide which names are legal, including
+                * Unicode. A # denotes an interaction and keeps the full term.
+                if ustrregexm("`t'", "^(c\.)?([^.#]+)$") {
+                    local vname = ustrregexs(2)
                 }
-                else if regexm("`t'", "^([0-9]+)[a-z]*\.([A-Za-z_][A-Za-z0-9_]*)$") {
-                    local level = regexs(1)
-                    local vname = regexs(2)
+                else if ustrregexm("`t'", "^([0-9]+)[a-z]*\.([^.#]+)$") {
+                    local level = ustrregexs(1)
+                    local vname = ustrregexs(2)
                 }
                 if "`vname'" != "" {
                     capture confirm variable `vname', exact

@@ -54,6 +54,9 @@ local suites_quick validation_fixture_truth.do validation_fixture_routes.do test
     test_review_20261128_a.do test_review_20261128_b.do ///
     test_review_20261128_c.do test_review_20261128_d.do ///
     test_review_20261128_f.do ///
+    test_review_detection.do test_review_balance.do test_review_weights.do ///
+    test_review_support.do test_review_combined.do test_review_surfaces.do ///
+    test_review_runner.do test_review_external.do test_review_help.do test_review_titles.do ///
     test_release_detect.do test_release_numeric.do test_release_combined.do ///
     test_producer_contracts.do ///
     test_real_producer_integrations.do ///
@@ -73,8 +76,16 @@ else local suite_files "`suites_quick' `suites_external'"
 display as text "psdash QA lane: `mode'"
 
 foreach f of local suite_files {
+    local suite = substr("`f'", 1, strlen("`f'") - 3)
+    local logfile "`qa_dir'/`suite'.log"
+    if fileexists("`logfile'") erase "`logfile'"
     capture noisily do "`qa_dir'/`f'"
     local rc = _rc
+    if !`rc' {
+        capture quietly do "`qa_dir'/_psdash_qa_result.do" "`logfile'" "`suite'"
+        local rc = _rc
+        if `rc' display as error "Missing or inconsistent RESULT for `f'"
+    }
     if `rc' == 77 {
         local ++skip
         display as text "SKIPPED: `f' (dependency unavailable)"

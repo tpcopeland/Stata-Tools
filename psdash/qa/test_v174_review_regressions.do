@@ -130,6 +130,7 @@ capture noisily {
     generate double inv = 1/(ps*(1-ps))
     quietly summarize inv if inrange(ps,.065,.935), meanonly
     assert r(N)==30
+    assert !missing(r(mean))
     assert 1/(.065*.935)<=2*r(mean)
     forvalues a=1/64 {
         local alpha=`a'/1000

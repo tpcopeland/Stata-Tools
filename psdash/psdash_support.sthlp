@@ -125,7 +125,8 @@ note reports how many were excluded.
 
 {phang}
 {opt sheet(string)} sets the Excel sheet name: at most 31 bytes (a multibyte
-character counts each byte), none of {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote, no
+character counts each byte), none of {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]}
+or a double quote, backtick or dollar sign, no
 leading or trailing apostrophe, and not the reserved name {cmd:History} (in any
 case). It is checked before any computation; an invalid name is an error
 ({cmd:r(198)}).
@@ -146,6 +147,14 @@ one box-plot region of the minimum GPS component by observed treatment arm, with
 one box colour per arm (the same colours as the density graphs) and a note that
 names the dashed red positivity floor line. It has no effect for binary
 treatments.
+
+{pstd}
+{opt _panel} is reserved for calls from {cmd:psdash combined}. It selects
+dashboard display settings and leaves the diagnostic calculations unchanged.
+
+{pstd}
+{opt generate()} rejects {cmd:_all} and names with Stata's temporary variable
+prefix, even with {opt replace} ({cmd:r(198)}).
 
 {marker examples}{...}
 {title:Examples}

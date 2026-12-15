@@ -4,6 +4,8 @@
 version 16.0
 clear all
 
+capture log close _all
+log using "test_multigroup_balance_weights.log", replace nomsg
 do "`c(pwd)'/_psdash_bootstrap.do"
 
 * -------------------------------------------------------------------------
@@ -543,6 +545,7 @@ display as text "Multi-Group Balance + Weights: " as result "`n_passed'/`n_tests
 display as text "{hline 50}"
 local n_failed = `n_tests' - `n_passed'
 display as text "RESULT: test_multigroup_balance_weights tests=`n_tests' pass=`n_passed' fail=`n_failed' skip=0"
+log close
 
 if `n_passed' < `n_tests' {
     _psdash_qa_cleanup

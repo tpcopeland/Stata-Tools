@@ -1,4 +1,4 @@
-*! _psdash_detect Version 1.9.4  2026/11/29
+*! _psdash_detect Version 1.9.5  2026/12/14
 *! Auto-detect propensity score components from estimation context
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -48,7 +48,7 @@ program define _psdash_detect, nclass
             _psd_longitudinal _psd_id _psd_period _psd_regime ///
             _psd_multigroup _psd_K _psd_levels _psd_reference ///
             _psd_n_estimation _psd_n_excluded _psd_ps_0 _psd_ps_1 ///
-            _psd_riskvar _psd_weight_role {
+            _psd_riskvar _psd_weight_role _psd_owned_ps {
         c_local `_psdash_out' ""
     }
 
@@ -57,6 +57,15 @@ program define _psdash_detect, nclass
         [COVariates(varlist numeric fv) Wvar(varname) SAMPLEvar(varname) ///
          ESTImand(string) PSOUT(name) WOUT(name) GETWvar CONSUMEWvar ///
          REFerence(string) PSVars(varlist numeric) ALLOWLongitudinal]
+
+    * Named output slots must be fresh. Otherwise preparing one prediction
+    * can replace a caller's variable or an earlier prediction in this call.
+    if "`psout'" != "" confirm new variable `psout'
+    if "`wout'" != "" confirm new variable `wout'
+    if "`psout'" != "" & "`psout'" == "`wout'" {
+        display as error "psout() and wout() must name different variables"
+        exit 110
+    }
 
     * Track whether estimand was explicitly provided; validate if so.
     * We don't default here — teffects auto-detection sets it from e(stat);
@@ -1110,7 +1119,6 @@ program define _psdash_detect, nclass
         local cmdline "`e(cmdline)'"
 
         * Find the treatment model equation (second parenthesized group)
-        * future: prefer e(tvar)/e(treat_varlist) accessors once teffects populates them
         * Count parens to find second group
         local paren_depth = 0
         local group_num = 0
@@ -1137,13 +1145,21 @@ program define _psdash_detect, nclass
             }
         }
 
-        if `tmodel_start' > 0 & `tmodel_end' > `tmodel_start' {
+        if `tmodel_start' > 0 & `tmodel_end' >= `tmodel_start' {
             local tmodel_len = `tmodel_end' - `tmodel_start' + 1
             local tmodel_contents = substr("`cmdline'", `tmodel_start', `tmodel_len')
 
             * First token is treatment variable. Parse on the comma too, so a
             * constant-only model "(treat, logit)" does not glue it to the name.
-            gettoken te_treatment te_covars : tmodel_contents, parse(" ,")
+            gettoken typed_treatment te_covars : tmodel_contents, parse(" ,")
+            * e(cmdline) retains abbreviations. A new column may now have
+            * that exact name, even though a different treatment was fitted.
+            local te_treatment "`e(tvar)'"
+            if "`te_treatment'" == "" {
+                display as error "teffects did not identify its fitted treatment"
+                exit 198
+            }
+            confirm numeric variable `te_treatment', exact
             c_local _psd_treatment "`te_treatment'"
             * A lone positional variable cannot redirect auto-detection; one
             * that is not the fitted treatment would be silently ignored.
@@ -1167,7 +1183,8 @@ program define _psdash_detect, nclass
             }
             else if "`te_covars'" != "" {
                 * RB-03: raw factor-variable treatment-model terms; balance expands.
-                c_local _psd_covariates "`te_covars'"
+                _psdash_detect_rhs `"`te_covars'"' teffects
+                c_local _psd_covariates "`_psd_rhs'"
             }
 
             * Guard: only predict PS for teffects subcommands that produce one
@@ -1208,6 +1225,14 @@ program define _psdash_detect, nclass
             if `_K' >= 2 & !missing(e(k_levels)) & `_K' != e(k_levels) {
                 display as error "the diagnostic sample has `_K' treatment levels (`_trt_levels'), but teffects fitted `=e(k_levels)'"
                 display as error "  diagnostics on a reduced-arm teffects sample are not supported;"
+                display as error "  refit teffects on the arms to diagnose"
+                exit 198
+            }
+            * Recoding 1/2 to 0/1 leaves tlevel(1) valid but reverses
+            * which observations receive that fitted probability.
+            local _te_levels "`e(tlevels)'"
+            if `_K' >= 2 & !(`: list _trt_levels === _te_levels') {
+                display as error "treatment levels differ from the fitted teffects levels"
                 display as error "  refit teffects on the arms to diagnose"
                 exit 198
             }
@@ -1310,14 +1335,18 @@ program define _psdash_detect, nclass
                 * Use predict with tlevel() in a loop
                 local _ps_first ""
                 foreach _lv of local _trt_levels {
-                    * Name the columns after the caller's tempvar so the caller
-                    * can drop them (<psout>_*); fixed names only without psout().
+                    * A tempvar prefix does not reserve the suffixed names.
+                    * Only a prior fixed-name output is eligible for reuse.
                     local _ps_name "_psdash_ps_`_lv'"
                     if "`psout'" != "" local _ps_name "`psout'_`_lv'"
+                    if "`_ps_name'" == "`wout'" {
+                        display as error "wout() conflicts with the prediction for level `_lv'"
+                        exit 110
+                    }
                     capture confirm variable `_ps_name'
                     if _rc == 0 {
                         local _ps_auto_chk : char `_ps_name'[_psdash_auto]
-                        if "`_ps_auto_chk'" != "1" {
+                        if "`psout'" != "" | "`_ps_auto_chk'" != "1" {
                             display as error "variable `_ps_name' already exists"
                             display as error "  drop or rename it before using psdash"
                             exit 110
@@ -1330,10 +1359,13 @@ program define _psdash_detect, nclass
                     else {
                         quietly predict double `_ps_name', ps tlevel(`_lv')
                     }
-                    if "`psout'" == "" char `_ps_name'[_psdash_auto] 1
+                    local _te_pslist "`_te_pslist' `_ps_name'"
+                    * Publish each successful prediction immediately so the
+                    * caller can clean up even if a later arm fails.
+                    if "`psout'" != "" c_local _psd_owned_ps "`_te_pslist'"
+                    else char `_ps_name'[_psdash_auto] 1
                     c_local _psd_ps_`_lv' "`_ps_name'"
                     if "`_ps_first'" == "" local _ps_first "`_ps_name'"
-                    local _te_pslist "`_te_pslist' `_ps_name'"
                 }
                 c_local _psd_psvar "`_ps_first'"
                 c_local _psd_psvar_auto "1"
@@ -1555,6 +1587,16 @@ program define _psdash_detect, nclass
             c_local _psd_treatment "`est_treatment'"
             c_local _psd_psvar "`arg_treatment'"
             c_local _psd_psvar_auto "0"
+            * The one positional argument is the user's predicted score.
+            * Validate it on the requested part of the estimation sample.
+            local _sv_cond "1"
+            if "`samplevar'" != "" local _sv_cond "`samplevar'"
+            quietly count if `_sv_cond' & !missing(`arg_treatment') ///
+                & !inrange(`arg_treatment', 0, 1)
+            if r(N) > 0 {
+                display as error "propensity scores must be in [0,1]"
+                exit 198
+            }
         }
         else {
             display as error "after logit/probit, specify the propensity score variable"
@@ -1691,6 +1733,17 @@ program define _psdash_detect, nclass
         quietly levelsof `_trt_var' `_sv_levelsof', local(_trt_levels)
 
         _psdash_validate_levels, levels(`_trt_levels')
+        * A recode can preserve the group count while changing which arm
+        * receives each predicted probability. Check the fitted codes too.
+        local _idx = 0
+        foreach _lv of local _trt_levels {
+            local ++_idx
+            if `_lv' != el(e(out), 1, `_idx') {
+                display as error "treatment levels differ from the fitted mlogit outcomes"
+                display as error "  refit mlogit on the arms to diagnose"
+                exit 198
+            }
+        }
         * An mlogit treatment coded 0/1 follows the same reference() rule as
         * every other 0/1 route.
         if "`_trt_levels'" == "0 1" & `_K' == 2 {
@@ -1986,22 +2039,79 @@ end
 * followed by a blank ("if(x>1)"), so option or qualifier text never lands in
 * the covariate list. Returns the RHS in the caller's local _psd_rhs.
 capture program drop _psdash_detect_rhs
-program define _psdash_detect_rhs
+program define _psdash_detect_rhs, nclass
     version 16.0
-    gettoken cmdline : 0
-    gettoken cmd cmdline : cmdline, parse(" ,")
-    gettoken depvar rhs : cmdline, parse(" ,")
-    local out ""
-    local stop = 0
-    while !`stop' {
-        gettoken tok rhs : rhs, parse(" ,[") bind
-        if `"`tok'"' == "" | inlist(`"`tok'"', ",", "[") local stop = 1
-        else if substr(`"`tok'"', 1, 1) == "[" local stop = 1
-        else if inlist(`"`tok'"', "if", "in") local stop = 1
-        else if regexm(`"`tok'"', "^(if|in)[(]") local stop = 1
-        else local out `"`out' `tok'"'
+    local _vao = c(varabbrev)
+    set varabbrev off
+    capture noisily {
+        args cmdline mode
+        if "`mode'" == "teffects" local out "`cmdline'"
+        else {
+            gettoken cmd cmdline : cmdline, parse(" ,")
+            gettoken depvar rhs : cmdline, parse(" ,")
+            local out ""
+            local stop = 0
+            while !`stop' {
+                gettoken tok rhs : rhs, parse(" ,[") bind
+                if `"`tok'"' == "" | inlist(`"`tok'"', ",", "[") local stop = 1
+                else if substr(`"`tok'"', 1, 1) == "[" local stop = 1
+                else if inlist(`"`tok'"', "if", "in") local stop = 1
+                else if regexm(`"`tok'"', "^(if|in)[(]") local stop = 1
+                else local out `"`out' `tok'"'
+            }
+        }
+
+        * A wildcard, range or abbreviation in e(cmdline) belongs to the
+        * data at fit time. Recover its expansion from the fitted treatment
+        * equation, never from columns added or reordered since estimation.
+        if "`out'" != "" {
+            local cols : colnames e(b)
+            if "`mode'" == "teffects" local eqs : coleq e(b)
+            local terms ""
+            local j = 0
+            foreach term of local cols {
+                local ++j
+                if "`mode'" == "teffects" {
+                    local eq : word `j' of `eqs'
+                    if !regexm("`eq'", "^TME[0-9]+$") continue
+                }
+                if "`term'" == "_cons" | regexm("`term'", "(^|#|[0-9]|[bc])o[.]") continue
+                * In mlogit's reference equation, stand-alone base
+                * indicators survive even when other terms are omitted.
+                * They must not move a factor ahead of earlier covariates.
+                if regexm("`term'", "^[0-9]+b[.]") & !strpos("`term'", "#") continue
+                local terms "`terms' `term'"
+            }
+            local terms : list uniq terms
+            local recover = regexm("`out'", "[*?-]") | strpos(" `out' ", " _all ")
+            if !`recover' & "`terms'" != "" {
+                * Keep the original factor specification when it resolves
+                * to the fitted variables. Test both name sets because an
+                * abbreviated name may now resolve to an unrelated column.
+                quietly fvrevar `terms', list
+                local fitted "`r(varlist)'"
+                capture quietly fvrevar `out', list
+                if _rc local recover = 1
+                else {
+                    local typed "`r(varlist)'"
+                    local recover = !(`: list fitted === typed')
+                }
+            }
+            if `recover' {
+                if "`terms'" == "" {
+                    display as error "cannot identify the fitted treatment-model terms"
+                    display as error "  specify covariates() explicitly"
+                    exit 198
+                }
+                local out "`terms'"
+            }
+        }
+        c_local _psd_rhs = strtrim(`"`out'"')
     }
-    c_local _psd_rhs = strtrim(`"`out'"')
+    local rc = _rc
+    set varabbrev `_vao'
+    if `rc' == 0 return clear
+    if `rc' exit `rc'
 end
 
 * File-private helper: reference() on a treatment coded 0/1. Every binary

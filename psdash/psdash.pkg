@@ -10,7 +10,7 @@ d propensity scores.
 d
 d Author: Timothy P Copeland, Karolinska Institutet
 d
-d Distribution-Date: 20261129
+d Distribution-Date: 20261214
 d License: MIT
 d
 d Requires: Stata version 16.0 or higher
@@ -28,6 +28,7 @@ f psdash_support.sthlp
 f psdash_weights.sthlp
 f _psdash_balance_binary.ado
 f _psdash_balance_multigroup.ado
+f _psdash_check_tempvars.ado
 f _psdash_contract_info.ado
 f _psdash_crump_alpha.ado
 f _psdash_detect.ado

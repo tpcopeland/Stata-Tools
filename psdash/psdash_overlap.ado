@@ -1,4 +1,4 @@
-*! psdash_overlap Version 1.9.4  2026/11/29
+*! psdash_overlap Version 1.9.5  2026/12/14
 *! Propensity score overlap diagnostics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -64,10 +64,16 @@ program define psdash_overlap, rclass
     version 16.0
     local _vao = c(varabbrev)
     set varabbrev off
+    local _psd_owned_ps ""
+    * Stata's graph, density and ROC commands write legacy globals.
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        local _saved_`_g' : copy global `_g'
+    }
     local _psdash_side_rc = 0
     local _psdash_return_mode ""
 
     capture noisily {
+    _psdash_check_tempvars
 
     * SYNTAX PARSING
     syntax [anything] [if] [in], ///
@@ -85,13 +91,20 @@ program define psdash_overlap, rclass
          sheet(string) ///
          ESTImand(string) ///
          REFerence(string) ///
-         GPSFLOOR(real 0.01) ///
+         GPSFLOOR(string) ///
          PSVars(varlist numeric) ///
          COMPACT ///
          _PANEL]
 
     * Validate gpsfloor() (multi-arm practical positivity floor on min_j e_j(X));
     * mirrors psdash support so the two panels are configured the same way.
+    * syntax real rounds a decimal close to a score before the comparison.
+    if `"`gpsfloor'"' == "" local gpsfloor "0.01"
+    capture confirm number `gpsfloor'
+    if _rc {
+        display as error "gpsfloor() must be a number"
+        exit 198
+    }
     if `gpsfloor' <= 0 | `gpsfloor' >= 1 {
         display as error "gpsfloor() must be strictly between 0 and 1"
         exit 198
@@ -100,8 +113,8 @@ program define psdash_overlap, rclass
     if "`xlsx'" != "" {
         _psdash_validate_path, path(`"`xlsx'"') option(xlsx) extension(xlsx)
     }
-    if `"`sheet'"' != "" _psdash_validate_sheet, sheet(`"`sheet'"')
-    if `"`sheet'"' == "" local sheet "Overlap"
+    if `"`macval(sheet)'"' != "" _psdash_validate_sheet, sheet(`"`macval(sheet)'"')
+    if `"`macval(sheet)'"' == "" local sheet "Overlap"
     if "`bwidth'" != "" {
         capture confirm number `bwidth'
         if _rc | missing(real("`bwidth'")) | real("`bwidth'") <= 0 {
@@ -240,7 +253,7 @@ program define psdash_overlap, rclass
     local n_ps_near = r(n_ps_near)
 
     * Set defaults
-    if "`title'" == "" local title "Propensity Score Overlap"
+    if `"`macval(title)'"' == "" local title "Propensity Score Overlap"
     if "`name'" == "" local name "psdash_overlap"
 
     * CALCULATE OVERLAP STATISTICS
@@ -271,7 +284,7 @@ program define psdash_overlap, rclass
     scalar `x_max_t' = r(max_ps_t)
     scalar `x_max_c' = r(max_ps_c)
     local n_outside = r(n_outside)
-    local pct_outside = r(pct_outside)
+    local pct_outside : display %21x r(pct_outside)
     local n_outside_t = r(n_outside_t)
     local n_outside_c = r(n_outside_c)
 
@@ -283,7 +296,9 @@ program define psdash_overlap, rclass
     }
 
     * DISPLAY OUTPUT
-    display as text _n `"`title'"'
+    mata: st_local("_graph_title", subinstr(subinstr(subinstr(st_local("title"), ///
+        char(96), "{c 96}"), char(36), "{c 36}"), char(34), "{c 34}"))
+    display as text _n `"`macval(title)'"'
     display as text "Treatment:         " as result "`treatment'"
     display as text "PS variable:       " as result "`psvar_label'"
     if "`source'" != "manual" {
@@ -431,7 +446,7 @@ program define psdash_overlap, rclass
                         legend(order(`legend_keys') `legend_opt') ///
                         xtitle("Propensity Score"`tsz') ytitle("Frequency"`tsz') ///
                         `ylab_opt' `xlab_opt' ///
-                        title(`"`title'"') ///
+                        title(`"`_graph_title'"') ///
                         `xlines' ///
                         name(`name', replace) ///
                         `graphoptions'
@@ -454,7 +469,7 @@ program define psdash_overlap, rclass
                         legend(order(`legend_keys') `legend_opt') ///
                         xtitle("Propensity Score"`tsz') ytitle("Density"`tsz') ///
                         `ylab_opt' `xlab_opt' ///
-                        title(`"`title'"') ///
+                        title(`"`_graph_title'"') ///
                         `xlines' ///
                         name(`name', replace) ///
                         `graphoptions'
@@ -482,8 +497,8 @@ program define psdash_overlap, rclass
                 local _xk `"`_xk' "C-statistic (AUC)""'
                 local _xv `"`_xv' "`=string(`auc',"%6.4f")'""'
             }
-            _psdash_export_kv, xlsx("`xlsx'") sheet(`"`sheet'"') ///
-                title(`"`title'"') keys(`_xk') vals(`_xv')
+            _psdash_export_kv, xlsx("`xlsx'") sheet(`"`macval(sheet)'"') ///
+                title(`"`macval(title)'"') keys(`_xk') vals(`_xv')
             noisily display as text _n "Overlap table exported to: " as result "`xlsx'"
         }
         local xlsx_rc = _rc
@@ -528,7 +543,7 @@ program define psdash_overlap, rclass
     }
 
     * Set defaults
-    if "`title'" == "" local title "Propensity Score Overlap"
+    if `"`macval(title)'"' == "" local title "Propensity Score Overlap"
     if "`name'" == "" local name "psdash_overlap"
 
     * Get group labels
@@ -572,7 +587,7 @@ program define psdash_overlap, rclass
         scalar `x_mgps_`lev'' = r(min_gps_`lev')
     }
     local n_outside = r(n_outside)
-    local pct_outside = r(pct_outside)
+    local pct_outside : display %21x r(pct_outside)
     * RB-12: full-vector GPS positivity. The engine has always computed these,
     * but this panel discarded them and judged multi-arm overlap on the
     * observed-arm min-max rule alone -- so a unit with a healthy observed-arm
@@ -591,7 +606,9 @@ program define psdash_overlap, rclass
     local auc = .
 
     * DISPLAY OUTPUT
-    display as text _n `"`title'"'
+    mata: st_local("_graph_title", subinstr(subinstr(subinstr(st_local("title"), ///
+        char(96), "{c 96}"), char(36), "{c 36}"), char(34), "{c 34}"))
+    display as text _n `"`macval(title)'"'
     display as text "Treatment:         " as result "`treatment'" as text " (`K' groups)"
     display as text "PS variable:       " as result "`psvar_label'"
     display as text "Reference group:   " as result "`reference_grp'"
@@ -720,7 +737,7 @@ program define psdash_overlap, rclass
         capture noisily _psdash_mgps_graph, treatment(`treatment') ///
             samplevar(`touse') psvars(`_mg_group_psvars') levels(`levels') ///
             name(`name') gpsfloor(`gpsfloor') bins(`bins') ///
-            title(`"`title'"') `_hist_opt' `_bwidth_opt' `_saving_opt' ///
+            title(`"`_graph_title'"') `_hist_opt' `_bwidth_opt' `_saving_opt' ///
             `_scheme_opt' `_graphoptions_opt' `_compact_opt' `_panel'
         local graph_rc = _rc
         if `graph_rc' {
@@ -753,8 +770,8 @@ program define psdash_overlap, rclass
             local _xv `"`_xv' "`=string(`min_gps',"%6.4f")'" "`=string(`gpsfloor',"%6.4f")'" "`n_gps_violate'" "`=string(`pct_gps_violate',"%5.2f")'""'
             local _xk `"`_xk' "Observed-arm overlap lower" "Observed-arm overlap upper" "Outside observed-arm overlap (N)" "Outside observed-arm overlap (%)""'
             local _xv `"`_xv' "`=string(`overlap_lower',"%6.4f")'" "`=string(`overlap_upper',"%6.4f")'" "`n_outside'" "`=string(`pct_outside',"%5.2f")'""'
-            _psdash_export_kv, xlsx("`xlsx'") sheet(`"`sheet'"') ///
-                title(`"`title'"') keys(`_xk') vals(`_xv')
+            _psdash_export_kv, xlsx("`xlsx'") sheet(`"`macval(sheet)'"') ///
+                title(`"`macval(title)'"') keys(`_xk') vals(`_xv')
             noisily display as text _n "Overlap table exported to: " as result "`xlsx'"
         }
         local xlsx_rc = _rc
@@ -767,8 +784,13 @@ program define psdash_overlap, rclass
 
     }
     local rc = _rc
-    * Multi-valued teffects PS columns are named <psout>_<level>.
-    if "`ps_auto'" != "" capture drop `ps_auto'_*
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        global `_g' : copy local _saved_`_g'
+    }
+    * Only remove columns actually created by the detector.
+    foreach _owned_ps of local _psd_owned_ps {
+        capture drop `_owned_ps'
+    }
     set varabbrev `_vao'
     if `rc' == 0 & "`_psdash_return_mode'" != "" {
         if `_psdash_side_rc' {

@@ -47,7 +47,7 @@ if _rc == 0 local sch "white_tableau"
 display "test scheme: `sch'"
 
 capture mata: mata drop _v190_count_text() _v190_min_fs_ratio() ///
-    _v190_key_dashes() _v190_fills() _v190_ref_strokes() _v190_lab() ///
+    _v190_key_dashes() _v190_canvas() _v190_fills() _v190_ref_strokes() _v190_lab() ///
     _v190_nearest_set() _v190_hist_offset() _v190_hex2num()
 mata:
 // Number of <text> elements whose content matches the regular expression re.
@@ -138,20 +138,35 @@ real rowvector _v190_lab(string scalar hex)
     Z = (Z > .008856 ? Z^(1/3) : 7.787*Z + 16/116)
     return((116*Y - 16, 500*(X - Y), 200*(Y - Z)))
 }
+// The built-in s2color scheme uses the tinted canvas colour for grid
+// lines, too. Read the canvas from the origin rectangle before comparing
+// plot colours. Neither the canvas nor a grid line is an arm.
+string scalar _v190_canvas(string colvector L)
+{
+    real scalar i
+    for (i = 1; i <= rows(L); i++) {
+        if (regexm(L[i], "<rect x=.0([.]0+)?. y=.0([.]0+)?. .*fill:#([0-9A-Fa-f]+)")) {
+            return(strupper(regexs(3)))
+        }
+    }
+    return("")
+}
 // Distinct non-grey, non-red fill colours of an SVG (box fills, markers).
 string colvector _v190_fills(string scalar f)
 {
     string colvector L, cols
-    string scalar s, hex
+    string scalar s, hex, canvas
     real scalar i, p
     L = cat(f)
+    canvas = _v190_canvas(L)
     cols = J(0, 1, "")
     for (i = 1; i <= rows(L); i++) {
+        if (strpos(L[i], "<text ")) continue
         s = L[i]
         while ((p = strpos(s, "fill:#")) > 0) {
             hex = strupper(substr(s, p + 6, 6))
             s = substr(s, p + 12, .)
-            if (strlen(hex) < 6 | hex == "FF0000") continue
+            if (strlen(hex) < 6 | hex == "FF0000" | hex == canvas) continue
             if (substr(hex, 1, 2) == substr(hex, 3, 2) & ///
                 substr(hex, 3, 2) == substr(hex, 5, 2)) continue
             cols = cols \ hex
@@ -164,9 +179,10 @@ string colvector _v190_fills(string scalar f)
 string colvector _v190_ref_strokes(string scalar f)
 {
     string colvector L, cols
-    string scalar s, hex
+    string scalar s, hex, canvas
     real scalar i, p, j, dup
     L = cat(f)
+    canvas = _v190_canvas(L)
     cols = J(0, 1, "")
     for (i = 1; i <= rows(L); i++) {
         if (!strpos(L[i], "<path") & !strpos(L[i], "<line")) continue
@@ -174,7 +190,7 @@ string colvector _v190_ref_strokes(string scalar f)
         while ((p = strpos(s, "stroke:#")) > 0) {
             hex = strupper(substr(s, p + 8, 6))
             s = substr(s, p + 14, .)
-            if (hex == "FF0000") continue
+            if (hex == "FF0000" | hex == canvas) continue
             if (substr(hex, 1, 2) == substr(hex, 3, 2) & ///
                 substr(hex, 3, 2) == substr(hex, 5, 2)) continue
             dup = 0
@@ -369,70 +385,75 @@ else local ++pass
 * returns for the test scheme gives the colour of each style. Box fills are
 * those colours at reduced intensity, so each fill is matched to its nearest
 * reference colour; the canonical mapping is exactly reference indexes 1, 2, 3.
-capture noisily {
-    clear
-    set obs 20
-    generate double x = _n
-    generate double y1 = _n
-    generate double y2 = _n + 1
-    generate double y3 = _n + 2
-    generate double y4 = _n + 3
-    graph drop _all
-    _psdash_pstyles, scheme(`sch')
-    tokenize "`s(order)'"
-    quietly twoway (line y1 x, pstyle(p`1')) (line y2 x, pstyle(p`2')) ///
-        (line y3 x, pstyle(p`3')) (line y4 x, pstyle(p`4')), ///
-        scheme(`sch') name(v190_ref)
-    quietly graph export "`svg'", name(v190_ref) replace
-    mata: v190_refs = _v190_ref_strokes("`svg'")
-    mata: st_numscalar("v190_nref", rows(v190_refs))
-    assert scalar(v190_nref) == 4
-}
-local rc = _rc
-local ++tests
-if `rc' {
-    local ++fail
-    local failed "`failed' mg_colour_reference"
-}
-else local ++pass
+* Exercise the built-in fallback even on machines with tc_schemes.
+local schemes "s2color `sch'"
+local schemes : list uniq schemes
+foreach colours of local schemes {
+    capture noisily {
+        clear
+        set obs 20
+        generate double x = _n
+        generate double y1 = _n
+        generate double y2 = _n + 1
+        generate double y3 = _n + 2
+        generate double y4 = _n + 3
+        graph drop _all
+        _psdash_pstyles, scheme(`colours')
+        tokenize "`s(order)'"
+        quietly twoway (line y1 x, pstyle(p`1')) (line y2 x, pstyle(p`2')) ///
+            (line y3 x, pstyle(p`3')) (line y4 x, pstyle(p`4')), ///
+            scheme(`colours') name(v190_ref)
+        quietly graph export "`svg'", name(v190_ref) replace
+        mata: v190_refs = _v190_ref_strokes("`svg'")
+        mata: st_numscalar("v190_nref", rows(v190_refs))
+        assert scalar(v190_nref) == 4
+    }
+    local rc = _rc
+    local ++tests
+    if `rc' {
+        local ++fail
+        local failed "`failed' mg_colour_reference_`colours'"
+    }
+    else local ++pass
 
-capture noisily {
-    _v190_multigroup
-    graph drop _all
-    quietly psdash overlap arm, psvars(p1 p2 p3) compact scheme(`sch')
-    quietly graph export "`svg'", replace
-    mata: v190_fl = _v190_fills("`svg'")
-    mata: st_matrix("v190_set", _v190_nearest_set(v190_fl, v190_refs))
-    matrix list v190_set
-    assert colsof(v190_set) == 3
-    assert v190_set[1,1] == 1 & v190_set[1,2] == 2 & v190_set[1,3] == 3
-}
-local rc = _rc
-local ++tests
-if `rc' {
-    local ++fail
-    local failed "`failed' mg_box_overlap_canonical"
-}
-else local ++pass
+    capture noisily {
+        _v190_multigroup
+        graph drop _all
+        quietly psdash overlap arm, psvars(p1 p2 p3) compact scheme(`colours')
+        quietly graph export "`svg'", replace
+        mata: v190_fl = _v190_fills("`svg'")
+        mata: st_matrix("v190_set", _v190_nearest_set(v190_fl, v190_refs))
+        matrix list v190_set
+        assert colsof(v190_set) == 3
+        assert v190_set[1,1] == 1 & v190_set[1,2] == 2 & v190_set[1,3] == 3
+    }
+    local rc = _rc
+    local ++tests
+    if `rc' {
+        local ++fail
+        local failed "`failed' mg_box_overlap_canonical_`colours'"
+    }
+    else local ++pass
 
-capture noisily {
-    _v190_multigroup
-    graph drop _all
-    quietly psdash support arm, psvars(p1 p2 p3) compact scheme(`sch')
-    quietly graph export "`svg'", replace
-    mata: v190_fl = _v190_fills("`svg'")
-    mata: st_matrix("v190_set", _v190_nearest_set(v190_fl, v190_refs))
-    matrix list v190_set
-    assert colsof(v190_set) == 3
-    assert v190_set[1,1] == 1 & v190_set[1,2] == 2 & v190_set[1,3] == 3
+    capture noisily {
+        _v190_multigroup
+        graph drop _all
+        quietly psdash support arm, psvars(p1 p2 p3) compact scheme(`colours')
+        quietly graph export "`svg'", replace
+        mata: v190_fl = _v190_fills("`svg'")
+        mata: st_matrix("v190_set", _v190_nearest_set(v190_fl, v190_refs))
+        matrix list v190_set
+        assert colsof(v190_set) == 3
+        assert v190_set[1,1] == 1 & v190_set[1,2] == 2 & v190_set[1,3] == 3
+    }
+    local rc = _rc
+    local ++tests
+    if `rc' {
+        local ++fail
+        local failed "`failed' mg_box_support_canonical_`colours'"
+    }
+    else local ++pass
 }
-local rc = _rc
-local ++tests
-if `rc' {
-    local ++fail
-    local failed "`failed' mg_box_support_canonical"
-}
-else local ++pass
 
 **# 5. The multi-group gpsfloor line is explained
 * box plots: a note names the line and the actual floor value
@@ -758,6 +779,7 @@ if `rc' {
 else local ++pass
 
 graph drop _all
+capture erase "`svg'"
 display "RESULT: test_v190_overlap_support_graphs tests=`tests' pass=`pass' fail=`fail' skip=0"
 if `fail' display as error "Failed:`failed'"
 _psdash_qa_cleanup

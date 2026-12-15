@@ -54,8 +54,9 @@ capture noisily {
     generate double w = cond(t, 1, cond(_n <= 200, 1, 0))
     capture psdash weights t, wvar(w) trim(80) generate(newv)
     assert _rc != 0
-    capture confirm variable newv
-    assert _rc != 0
+    capture confirm variable newv, exact
+    assert _rc == 111
+    assert _N == 1100 & w == (_n <= 200)
 }
 local rc = _rc
 local ++tests
@@ -99,7 +100,7 @@ capture noisily {
     assert r(N) == 360
     assert r(n_wt_dropped) == 40
     * the missing-PS rows are a finding, not only a count
-    assert r(n_warnings) >= 1
+    assert !missing(r(n_warnings)) & r(n_warnings) >= 1
     assert strpos(`"`r(warnings)'"', "40 obs dropped (missing PS)") > 0
     assert strpos(`"`r(warnings)'"', "(missing weight)") == 0
 }

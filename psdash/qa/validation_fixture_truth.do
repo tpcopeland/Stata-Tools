@@ -23,7 +23,7 @@ capture noisily {
     matrix cells=r(truth_cells)
     if "`op'"=="unsorted" {
         quietly count if id!=_n
-        assert r(N)>0
+        assert !missing(r(N)) & r(N) >0
     }
     if "`op'"=="codes_multidigit" {
         assert inlist(xcat,1,11,111)
@@ -67,7 +67,7 @@ capture noisily {
     matrix cells=r(truth_cells)
     if "`op'"=="unsorted" {
         quietly count if id!=_n
-        assert r(N)>0
+        assert !missing(r(N)) & r(N) >0
     }
     if "`op'"=="codes_multidigit" {
         assert inlist(xcat,1,11,111)
@@ -111,7 +111,7 @@ capture noisily {
     matrix cells=r(truth_cells)
     if "`op'"=="unsorted" {
         quietly count if id!=_n
-        assert r(N)>0
+        assert !missing(r(N)) & r(N) >0
     }
     if "`op'"=="codes_multidigit" {
         assert inlist(xcat,1,11,111)

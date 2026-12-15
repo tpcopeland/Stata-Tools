@@ -1,4 +1,4 @@
-*! _psdash_support_stats Version 1.9.4  2026/11/29
+*! _psdash_support_stats Version 1.9.5  2026/12/14
 *! Common support bounds and outside-count statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper
@@ -11,9 +11,11 @@ program define _psdash_support_stats, rclass
         syntax , TREATment(varname numeric) SAMPLEvar(varname) N(real) ///
             [PSVar(varname numeric) OBSps(varname numeric) ///
              LEVELS(string asis) GROUPPSVars(varlist numeric) ///
-             MULTIgroup(string) QTRIM(real -1) GPSFLOOR(real 0.01)]
+             MULTIgroup(string) QTRIM(string) GPSFLOOR(string)]
 
         return clear
+        if `"`qtrim'"' == "" local qtrim "-1"
+        if `"`gpsfloor'"' == "" local gpsfloor "0.01"
 
         * Bounds are data values (group minima/maxima or quantiles). They are
         * kept in scalars, never in decimal locals: a double does not survive
@@ -25,22 +27,24 @@ program define _psdash_support_stats, rclass
             quietly {
                 summarize `psvar' if `treatment' == 1 & `samplevar'
                 local n_treated = r(N)
-                local mean_ps_t = r(mean)
+                local mean_ps_t : display %21x r(mean)
                 scalar `min_t' = r(min)
                 scalar `max_t' = r(max)
                 local sd_ps_t = r(sd)
 
                 summarize `psvar' if `treatment' == 0 & `samplevar'
                 local n_control = r(N)
-                local mean_ps_c = r(mean)
+                local mean_ps_c : display %21x r(mean)
                 scalar `min_c' = r(min)
                 scalar `max_c' = r(max)
                 local sd_ps_c = r(sd)
 
-                if `qtrim' >= 0 {
+                * If 100 - q rounds to 100, both empirical percentiles
+                * are the group extrema. _pctile rejects an endpoint of 100.
+                if `qtrim' > 0 & 100 - `qtrim' < 100 {
                     * Quantile-based common support: robust to single-observation
                     * tails that drag the raw min/max overlap region.
-                    local _qhi = 100 - `qtrim'
+                    local _qhi : display %21x 100 - `qtrim'
                     _pctile `psvar' if `treatment' == 1 & `samplevar', p(`qtrim' `_qhi')
                     scalar `q_lo' = r(r1)
                     scalar `q_hi' = r(r2)
@@ -55,7 +59,7 @@ program define _psdash_support_stats, rclass
 
                 count if (`psvar' < `lb' | `psvar' > `ub') & `samplevar'
                 local n_outside = r(N)
-                local pct_outside = 100 * `n_outside' / `n'
+                local pct_outside : display %21x ((100 * `n_outside') / `n')
 
                 count if (`psvar' < `lb' | `psvar' > `ub') ///
                     & `treatment' == 1 & `samplevar'
@@ -127,7 +131,7 @@ program define _psdash_support_stats, rclass
                     local lev_ps : word `idx' of `grouppsvars'
                     summarize `lev_ps' if `treatment' == `lev' & `samplevar'
                     local n_group_`lev' = r(N)
-                    local mean_ps_`lev' = r(mean)
+                    local mean_ps_`lev' : display %21x r(mean)
                     tempname min_ps_`lev' max_ps_`lev'
                     scalar `min_ps_`lev'' = r(min)
                     scalar `max_ps_`lev'' = r(max)
@@ -145,7 +149,7 @@ program define _psdash_support_stats, rclass
 
                 count if (`obsps' < `lb' | `obsps' > `ub') & `samplevar'
                 local n_outside = r(N)
-                local pct_outside = 100 * `n_outside' / `n'
+                local pct_outside : display %21x ((100 * `n_outside') / `n')
 
                 foreach lev of local levels {
                     count if (`obsps' < `lb' | `obsps' > `ub') ///
@@ -167,7 +171,7 @@ program define _psdash_support_stats, rclass
                 egen double `_min_gps' = rowmin(`grouppsvars') if `samplevar'
                 egen double `_max_gps' = rowmax(`grouppsvars') if `samplevar'
                 summarize `_min_gps' if `samplevar'
-                local min_gps = r(min)
+                local min_gps : display %21x r(min)
                 count if `_min_gps' < `gpsfloor' & `samplevar'
                 local n_gps_violate = r(N)
                 local pct_gps_violate = 100 * `n_gps_violate' / `n'
@@ -183,7 +187,7 @@ program define _psdash_support_stats, rclass
                 foreach lev of local levels {
                     local lev_ps : word `gidx' of `grouppsvars'
                     summarize `lev_ps' if `samplevar'
-                    local min_gps_`lev' = r(min)
+                    local min_gps_`lev' : display %21x r(min)
                     local gidx = `gidx' + 1
                 }
             }

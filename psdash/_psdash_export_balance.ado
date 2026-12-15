@@ -1,4 +1,4 @@
-*! _psdash_export_balance Version 1.9.4  2026/11/29
+*! _psdash_export_balance Version 1.9.5  2026/12/14
 *! Write typed, complete balance tables to Excel
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -62,11 +62,11 @@ program define _psdash_export_balance, nclass
     * Quietly: putexcel prints "file ... saved" per call; the caller reports
     * the export path once.
     quietly {
-        putexcel set "`xlsx'", sheet(`"`sheet'"', replace) modify
+        putexcel set "`xlsx'", sheet(`"`macval(sheet)'"', replace) modify
         local _putexcel_open = 1
         * Merging can clear the anchor cell on later workbook sheets.
         if `ncols' > 1 putexcel A1:`last_col'1, merge
-        putexcel A1 = (`"`title'"'), bold
+        putexcel A1 = (`"`macval(title)'"'), bold
 
         forvalues c = 1/`ncols' {
             local col ""
@@ -111,7 +111,7 @@ program define _psdash_export_balance, nclass
     mata: `xlbook' = xl()
     local _xl_open = 1
     mata: `xlbook'.load_book(`"`xlsx'"')
-    mata: `xlbook'.set_sheet(`"`sheet'"')
+    mata: `xlbook'.set_sheet(`"`macval(sheet)'"')
     mata: `xlbook'.set_column_width(1, 1, 28)
     if `ncols' > 1 mata: `xlbook'.set_column_width(2, `ncols', 16)
     mata: `xlbook'.close_book()

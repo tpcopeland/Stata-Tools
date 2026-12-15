@@ -46,6 +46,11 @@ If the dataset carries a saved {cmd:tmle} or {cmd:ltmle} contract while a
 propensity models are ambiguous and detection without variables is an error; name the
 treatment and propensity-score variables explicitly.
 
+{pstd}
+After {cmd:teffects} or {cmd:mlogit}, detection checks the treatment codes
+against the fitted levels. If you recode the treatment, refit the model
+before requesting predictions.
+
 {marker options}{...}
 {title:Options}
 
@@ -75,15 +80,22 @@ producer's estimand is an error, because the producer's weight targets its own e
 {opt ref:erence(#)} selects the multi-group reference arm; it takes one level. For a
 treatment coded 0/1 only {cmd:reference(0)} is allowed. After {cmd:teffects ..., atet} on a
 treatment not coded 0/1, the default reference is the fit's control arm {cmd:e(control)}
-when there are two levels and its ATET target arm {cmd:e(treated)} when there are more;
-a {opt reference()} that disagrees is an error unless {opt estimand()} is also given.
+when there are two levels and its ATET target arm {cmd:e(treated)} when there are
+more. A conflicting {opt reference()} requires an explicit {opt estimand()}.
 
 {phang}
 {opt psv:ars(varlist)} supplies generalized propensity-score components, one per
 treatment level in ascending order. For a treatment coded 0/1 with two variables, they
-are P(A=0|X) then P(A=1|X), and a positional propensity score must be the second.
-After {cmd:teffects}, {cmd:tmle}, or {cmd:ltmle}, which supply their own scores,
+are P(A=0|X) then P(A=1|X), and a positional propensity score must be the
+second. After {cmd:teffects}, {cmd:tmle}, or {cmd:ltmle}, which supply their own scores,
 {opt psvars()} without a treatment variable is an error.
+
+{pstd}
+Each score component must have a distinct variable name. Detection checks
+the score range in the analysis sample and requires nonnegative supplied
+weights with positive weight in each arm. These checks also apply to
+{cmd:combined, dryrun}. An active producer must supply its own contract
+version. Saved dataset metadata cannot substitute for a missing fit version.
 
 {marker examples}{...}
 {title:Examples}

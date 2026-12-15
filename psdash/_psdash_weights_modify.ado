@@ -1,4 +1,4 @@
-*! _psdash_weights_modify Version 1.9.4  2026/11/29
+*! _psdash_weights_modify Version 1.9.5  2026/12/14
 *! Create trimmed, truncated, or stabilized weights
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper
@@ -10,9 +10,10 @@ program define _psdash_weights_modify, rclass
     capture noisily {
         syntax , Wvar(varname numeric) TREATment(varname numeric) ///
             SAMPLEvar(varname) N(real) GENerate(name) WVARLabel(string) ///
-            [TRIM(real 0) TRUNCate(real 0) STABilize replace ///
+            [TRIM(real 0) TRUNCate(string) STABilize replace ///
              LEVELS(string asis) MULTIgroup(string)]
 
+        if "`truncate'" == "" local truncate 0
         return clear
 
         quietly {
@@ -25,7 +26,7 @@ program define _psdash_weights_modify, rclass
 
             if `trim' != 0 {
                 _pctile `wvar' if `samplevar', p(`trim')
-                local trim_val = r(r1)
+                local trim_val : display %21x r(r1)
                 gen double `generate' = min(`wvar', `trim_val') if `samplevar'
                 label variable `generate' `"`wvarlabel' trimmed at p`trim'"'
                 local action "Trimmed at p`trim' (cutoff: `=string(`trim_val', "%6.3f")')"
@@ -70,9 +71,9 @@ program define _psdash_weights_modify, rclass
             }
 
             summarize `generate' if `samplevar', detail
-            local new_min = r(min)
-            local new_max = r(max)
-            local new_scale = `new_max'
+            local new_min : display %21x r(min)
+            local new_max : display %21x r(max)
+            local new_scale `new_max'
             if missing(`new_scale') | `new_scale' <= 0 {
                 noisily display as error "modified weights must have positive total weight"
                 exit 198
@@ -80,19 +81,20 @@ program define _psdash_weights_modify, rclass
             tempvar new_wt_scaled new_wt_scaled_sq
             gen double `new_wt_scaled' = `generate' / `new_scale' if `samplevar'
             summarize `new_wt_scaled' if `samplevar'
-            local new_mean = r(mean) * `new_scale'
+            local new_mean : display %21x r(mean) * `new_scale'
             local new_sd = r(sd) * `new_scale'
             local new_cv = r(sd) / r(mean)
-            local new_sum_wt = r(sum)
+            local new_sum_wt : display %21x r(sum)
             gen double `new_wt_scaled_sq' = `new_wt_scaled'^2 if `samplevar'
             summarize `new_wt_scaled_sq' if `samplevar'
-            local new_sum_wt_sq = r(sum)
-            local new_ess = (`new_sum_wt'^2) / `new_sum_wt_sq'
-            local new_ess_pct = 100 * `new_ess' / `n'
+            local new_sum_wt_sq : display %21x r(sum)
+            local new_ess : display %21x (`new_sum_wt'^2) / `new_sum_wt_sq'
+            local new_ess_pct : display %21x (100 * (`new_sum_wt'^2)) / (`n' * `new_sum_wt_sq')
             drop `new_wt_scaled' `new_wt_scaled_sq'
 
             if "`replace'" != "" {
-                capture drop `_target'
+                capture confirm variable `_target', exact
+                if !_rc drop `_target'
             }
             rename `generate' `_target'
         }

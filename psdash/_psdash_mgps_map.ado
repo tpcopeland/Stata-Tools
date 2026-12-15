@@ -1,4 +1,4 @@
-*! _psdash_mgps_map Version 1.9.4  2026/11/29
+*! _psdash_mgps_map Version 1.9.5  2026/12/14
 *! Build multi-group propensity score mapping
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper

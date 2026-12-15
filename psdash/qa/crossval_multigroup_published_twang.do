@@ -61,7 +61,7 @@ capture noisily _psdash_qa_extfile multigroup aod_twang_ate_weights.csv, ///
     len(58045) crc(3078753458) regen("`qa_dir'/_multigroup_reference_twang.R")
 local ext_rc = _rc
 if `ext_rc' {
-    display as error "FAIL: aod_twang_ate_weights.csv integrity check (rc=`ext_rc')"
+    display as error "FAIL: aod_twang_ate_weights.csv acquisition or integrity check (rc=`ext_rc')"
     display as text "RESULT: crossval_multigroup_published_twang tests=1 pass=0 fail=1 skip=0"
     macro drop PSDASH_MGP_TESTS PSDASH_MGP_PASS PSDASH_MGP_FAIL PSDASH_MGP_SKIP PSDASH_MGP_FAILED
     _psdash_qa_cleanup
@@ -73,7 +73,7 @@ local fixsrc "`r(source)'"
 local regen_dir `"`r(regen_dir)'"'
 if `"`fixture'"' == "" {
     display as text "SKIP: aod_twang_ate_weights.csv unavailable (no STATA_QA_DATA copy; Rscript with twang 2.6.2 not available)"
-    display as text "RESULT: crossval_multigroup_published_twang tests=0 pass=0 fail=0 skip=1 skipped=dependency_unavailable"
+    display as text "RESULT: crossval_multigroup_published_twang tests=0 pass=0 fail=0 skip=0 skipped=dependency_unavailable"
     macro drop PSDASH_MGP_TESTS PSDASH_MGP_PASS PSDASH_MGP_FAIL PSDASH_MGP_SKIP PSDASH_MGP_FAILED
     _psdash_qa_cleanup
     capture log close _all
@@ -443,6 +443,19 @@ if `r_ok' {
             display as text "twang `rv_twang_version' != 2.6.2: regeneration pin not applicable"
             exit 77
         }
+        * Once the pinned dependency is available, a script error must fail
+        * the acquisition instead of being reported as a missing dependency.
+        tempfile broken
+        tempname fh
+        file open `fh' using "`broken'", write text replace
+        file write `fh' "stop('intentional regeneration failure')" _n
+        file close `fh'
+        capture _psdash_qa_extfile probe qa_fixture.csv, ///
+            len(1) crc(1) regen("`broken'")
+        local broken_rc = _rc
+        display as text "Intentional regeneration failure rc=`broken_rc'"
+        assert `broken_rc' == 459
+
         * regenerated summary() equals the printed vignette values (8 digits)
         assert abs(real("`rv_msd_unw'") - 0.20266446) <= 1e-8
         assert abs(real("`rv_msd_es'") - 0.06494694) <= 1e-8

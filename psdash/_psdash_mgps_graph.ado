@@ -1,4 +1,4 @@
-*! _psdash_mgps_graph Version 1.9.4  2026/11/29
+*! _psdash_mgps_graph Version 1.9.5  2026/12/14
 *! Component-by-treatment generalized propensity score graph
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -16,7 +16,7 @@ program define _psdash_mgps_graph, rclass
     capture noisily {
         syntax , TREATment(varname numeric) SAMPLEvar(varname) ///
             PSVars(varlist numeric) LEVELS(string asis) NAME(name) ///
-            GPSFLOOR(real) [HISTogram BINS(integer 30) BWidth(real -1) ///
+            GPSFLOOR(string) [HISTogram BINS(integer 30) BWidth(real -1) ///
             SAVing(string asis) SCHeme(string) GRAPHOPTions(string asis) ///
             TItle(string) COMPACT(string) _PANEL]
 
@@ -65,7 +65,7 @@ program define _psdash_mgps_graph, rclass
         * returns: p1, p2, p3, ...; in sequential schemes, where p2 sits next to
         * p1, the order is p1, p6, p2, p3, ... See psdash.sthlp.
         local title_opt ""
-        if `"`title'"' != "" local title_opt `"title(`"`title'"')"'
+        if `"`macval(title)'"' != "" local title_opt `"title(`"`macval(title)'"')"'
         * The gpsfloor reference line has no legend key of its own, so every
         * graph that draws it says what it is.
         local floor_txt = strtrim(string(`gpsfloor', "%9.0g"))
@@ -148,7 +148,7 @@ program define _psdash_mgps_graph, rclass
                 ytitle("Generalized propensity score"`tsz') ///
                 yline(`gpsfloor', lcolor(red) lpattern(shortdash)) ///
                 note(`"`floor_note'"'`note_size') ///
-                `title_opt' name(`name', replace) `scheme_opt' `graphoptions'
+                `macval(title_opt)' name(`name', replace) `scheme_opt' `graphoptions'
 
             if `"`saving'"' != "" {
                 _psdash_graph_export, saving(`saving')
@@ -204,7 +204,7 @@ program define _psdash_mgps_graph, rclass
                 ytitle("Minimum GPS component"`tsz') ///
                 yline(`gpsfloor', lcolor(red) lpattern(shortdash)) ///
                 note(`"`floor_note'"'`note_size') ///
-                `title_opt' name(`name', replace) `scheme_opt' `graphoptions'
+                `macval(title_opt)' name(`name', replace) `scheme_opt' `graphoptions'
 
             if `"`saving'"' != "" {
                 _psdash_graph_export, saving(`saving')
@@ -227,8 +227,8 @@ program define _psdash_mgps_graph, rclass
                 local score_label `"`r(text)'"'
 
                 quietly summarize `score_var' if `samplevar', meanonly
-                local score_min = r(min)
-                local score_max = r(max)
+                local score_min : display %21x r(min)
+                local score_max : display %21x r(max)
                 local score_range = `score_max' - `score_min'
                 local hist_width = `score_range' / `bins'
                 if `hist_width' <= 0 local hist_width = 1 / `bins'
@@ -304,9 +304,9 @@ program define _psdash_mgps_graph, rclass
             local combine_rows = ceil(`K' / `combine_cols')
             local combine_iscale = 1 / `combine_rows'
             local outer_title_opt ""
-            if `"`title'"' != "" {
+            if `"`macval(title)'"' != "" {
                 local outer_title_opt ///
-                    `"title(`"`title'"', size(*`combine_iscale'))"'
+                    `"title(`"`macval(title)'"', size(*`combine_iscale'))"'
             }
             local leg_rows = cond(`K' <= 3 | (`K' <= 4 & !`any_floor'), 1, 2)
             local leg_height = cond(`leg_rows' == 1, 8, 12)
@@ -329,7 +329,7 @@ program define _psdash_mgps_graph, rclass
             local outer_ysize = `combine_ysize' * 1.09 + 0.5
             noisily graph combine `panel_row' `legend_panel', cols(1) ///
                 xsize(`combine_xsize') ysize(`outer_ysize') iscale(1) ///
-                `outer_title_opt' name(`name', replace) `eff_scheme_opt'
+                `macval(outer_title_opt)' name(`name', replace) `eff_scheme_opt'
 
             if `"`saving'"' != "" {
                 _psdash_graph_export, saving(`saving')

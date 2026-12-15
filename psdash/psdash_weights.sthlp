@@ -73,8 +73,8 @@ propensity-score or {opt psvars()} variable, even with {opt replace}.
 only {cmd:reference(0)} is allowed.
 
 {phang}
-{opt det:ail} adds the overall weight percentile distribution.
-The per-arm N, mean, SD, minimum, maximum, and ESS are always displayed.
+{opt det:ail} adds the overall weight percentile distribution. The
+per-arm N, mean, SD, minimum, maximum, and ESS are always displayed.
 
 {phang}
 {opt gr:aph} requests a weight-distribution graph. Histograms show each treatment
@@ -120,7 +120,8 @@ arm, and, when {opt generate()} is used, the modified-weight statistics.
 
 {phang}
 {opt sheet(string)} sets the Excel sheet name: at most 31 bytes (a multibyte
-character counts each byte), none of {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote, no
+character counts each byte), none of {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]}
+or a double quote, backtick or dollar sign, no
 leading or trailing apostrophe, and not the reserved name {cmd:History} (in any
 case). It is checked before any computation; an invalid name is an error
 ({cmd:r(198)}).
@@ -145,6 +146,14 @@ propensity score is read, {opt psvars()} is not used and a note says so.
 {opt iivwc:omponent(string)} selects the iivw weight component: {cmd:treatment},
 {cmd:final}, or {cmd:visit}. It requires verified iivw metadata and cannot be
 combined with {opt wvar()}.
+
+{pstd}
+{opt _panel} is reserved for calls from {cmd:psdash combined}. It selects
+dashboard display settings and leaves the diagnostic calculations unchanged.
+
+{pstd}
+{opt generate()} rejects {cmd:_all} and names with Stata's temporary variable
+prefix, even with {opt replace} ({cmd:r(198)}).
 
 {marker examples}{...}
 {title:Examples}
@@ -187,7 +196,7 @@ combined with {opt wvar()}.
 {synopt:{cmd:r(n_ps_boundary)}}PS values at 0 or 1, if available{p_end}
 {synopt:{cmd:r(n_ps_near_boundary)}}PS near boundaries, if available{p_end}
 {synopt:{cmd:r(n_wt_undefined)}}undefined generated weights{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}rows dropped for missing weight or PS{p_end}
 {synopt:{cmd:r(new_mean)}}modified-weight mean, when generated{p_end}
 {synopt:{cmd:r(new_sd)}}modified-weight SD, when generated{p_end}
 {synopt:{cmd:r(new_min)}}modified-weight minimum, when generated{p_end}

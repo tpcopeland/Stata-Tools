@@ -385,20 +385,21 @@ scalar drop psdash_lw_worst
 
 **# Summary
 
+if $PSDASH_LW_PASS + $PSDASH_LW_FAIL == 0 {
+    display as error "no producer scenario ran (no sibling msm or tte package); zero parity checks is a failure"
+    _psdash_lw_record no_scenario_ran 9
+}
+if !`worst_ok' _psdash_lw_record tolerance_exceeded 9
+
 display as text "RESULT: crossval_longitudinal_cobalt_weightit tests=$PSDASH_LW_TESTS pass=$PSDASH_LW_PASS fail=$PSDASH_LW_FAIL skip=$PSDASH_LW_SKIP"
 
 local final_fail = $PSDASH_LW_FAIL
-if $PSDASH_LW_PASS + $PSDASH_LW_FAIL == 0 {
-    display as error "no producer scenario ran (no sibling msm or tte package); zero parity checks is a failure"
-    local final_fail = 1
-    global PSDASH_LW_FAILED "$PSDASH_LW_FAILED no_scenario_ran"
-}
 local failed "$PSDASH_LW_FAILED"
 macro drop PSDASH_LW_TESTS PSDASH_LW_PASS PSDASH_LW_FAIL PSDASH_LW_SKIP PSDASH_LW_FAILED
 _psdash_qa_cleanup
 capture log close _all
 
-if `final_fail' | !`worst_ok' {
+if `final_fail' {
     display as error "Failed tests:`failed'"
     exit 9
 }

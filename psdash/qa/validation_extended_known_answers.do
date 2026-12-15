@@ -36,6 +36,9 @@ if `install_rc' {
     capture shell rm -rf "`_qa_sysroot'"
     exit `install_rc'
 }
+capture log close _all
+log using "validation_extended_known_answers.log", replace nomsg
+
 
 global cv_pass = 0
 global cv_fail = 0
@@ -933,6 +936,7 @@ display "Tests run:    " $cv_n
 display "Passed:       " $cv_pass
 display "Failed:       " $cv_fail
 display "RESULT: validation_extended_known_answers tests=$cv_n pass=$cv_pass fail=$cv_fail skip=0"
+log close
 
 if $cv_fail > 0 {
     display as error "SOME TESTS FAILED"

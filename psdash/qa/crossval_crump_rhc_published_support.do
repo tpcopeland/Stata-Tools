@@ -134,7 +134,7 @@ local rhc_csv `"`r(path)'"'
 local rhc_source "`r(source)'"
 if `"`rhc_csv'"' == "" {
     display as text "SKIP: rhc.csv unavailable (no STATA_QA_DATA copy and the public download failed)"
-    display as text "RESULT: crossval_crump_rhc_published_support tests=0 pass=0 fail=0 skip=1 skipped=dependency_unavailable"
+    display as text "RESULT: crossval_crump_rhc_published_support tests=0 pass=0 fail=0 skip=0 skipped=dependency_unavailable"
     _psdash_qa_cleanup
     macro drop PSDASH_CRH_TESTS PSDASH_CRH_PASS PSDASH_CRH_FAIL PSDASH_CRH_FAILED
     capture log close _all

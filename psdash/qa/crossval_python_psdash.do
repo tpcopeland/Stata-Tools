@@ -1,56 +1,26 @@
 * crossval_python_psdash.do - cross-validation against Python reference formulas
 * Usage: cd psdash/qa && stata-mp -b do crossval_python_psdash.do
 
+* Author: Timothy P Copeland, Karolinska Institutet
+
 clear all
+version 16.0
+capture log close _all
+log using "crossval_python_psdash.log", replace nomsg
+do "`c(pwd)'/_psdash_bootstrap.do"
+discard
 
-local _qa_plus_orig "`c(sysdir_plus)'"
-local _qa_personal_orig "`c(sysdir_personal)'"
-tempfile _qa_marker
-local _qa_sysroot "`_qa_marker'_sysdir"
-local _qa_plus "`_qa_sysroot'/plus"
-local _qa_personal "`_qa_sysroot'/personal"
-capture mkdir "`_qa_sysroot'"
-capture mkdir "`_qa_plus'"
-capture mkdir "`_qa_personal'"
-sysdir set PLUS "`_qa_plus'"
-sysdir set PERSONAL "`_qa_personal'"
-
-capture ado uninstall psdash
-local qa_dir "`c(pwd)'"
-local pkg_dir "`qa_dir'"
-if strpos("`pkg_dir'", "/qa") > 0 {
-    local pkg_dir = regexr("`pkg_dir'", "/qa$", "")
-}
-if !strpos("`pkg_dir'", "psdash") {
-    local pkg_dir "`pkg_dir'/psdash"
-}
-if !strpos("`qa_dir'", "/qa") {
-    local qa_dir "`pkg_dir'/qa"
-}
-capture noisily net install psdash, from("`pkg_dir'") replace
-local install_rc = _rc
-if `install_rc' {
-    sysdir set PLUS "`_qa_plus_orig'"
-    sysdir set PERSONAL "`_qa_personal_orig'"
-    capture shell rm -rf "`_qa_sysroot'"
-    exit `install_rc'
-}
-
-* Stata shell never sets _rc -- it reports 0 for a child that failed or does
-* not even exist -- so this guard could not fire. Everything after && runs
-* only on exit 0, so the sentinel file IS the exit status. See
-* _devkit/automation/scan_shell_rc.py.
-tempfile py_ok
+* shell does not propagate the child's status. Use separate success
+* markers for interpreter availability and reference generation.
+tempfile py_ok py_run_ok
 capture erase "`py_ok'"
 shell python3 --version > /dev/null 2>&1 && touch "`py_ok'"
 capture confirm file "`py_ok'"
 if _rc {
     display as text "SKIP (dependency): python3 not available"
     display as text "RESULT: crossval_python_psdash tests=0 pass=0 fail=0 skip=0 skipped=dependency_unavailable"
-    capture ado uninstall psdash
-    sysdir set PLUS "`_qa_plus_orig'"
-    sysdir set PERSONAL "`_qa_personal_orig'"
-    capture shell rm -rf "`_qa_sysroot'"
+    _psdash_qa_cleanup
+    capture log close _all
     exit 77
 }
 
@@ -123,7 +93,9 @@ display _n "=== Python Cross-Validation ==="
 
 tempfile py_ref
 capture noisily {
-    shell python3 "`qa_dir'/_psdash_python_reference.py" "`py_ref'"
+    capture erase "`py_run_ok'"
+    shell python3 "`qa_dir'/_psdash_python_reference.py" "`py_ref'" && touch "`py_run_ok'"
+    confirm file "`py_run_ok'"
     confirm file "`py_ref'"
     import delimited using "`py_ref'", varnames(1) stringcols(_all) clear
     assert _N > 0
@@ -135,10 +107,10 @@ capture noisily {
 local py_setup_rc = _rc
 _cvpy_result "PY0 Python reference metrics generated and parsed" `py_setup_rc'
 if `py_setup_rc' != 0 {
-    capture ado uninstall psdash
-    sysdir set PLUS "`_qa_plus_orig'"
-    sysdir set PERSONAL "`_qa_personal_orig'"
-    capture shell rm -rf "`_qa_sysroot'"
+    display as text "RESULT: crossval_python_psdash tests=1 pass=0 fail=1 skip=0"
+    macro drop cvpy_n cvpy_pass cvpy_fail
+    _psdash_qa_cleanup
+    capture log close _all
     exit 9
 }
 
@@ -303,8 +275,7 @@ else {
     local suite_rc = 0
 }
 
-capture ado uninstall psdash
-sysdir set PLUS "`_qa_plus_orig'"
-sysdir set PERSONAL "`_qa_personal_orig'"
-capture shell rm -rf "`_qa_sysroot'"
+macro drop cvpy_n cvpy_pass cvpy_fail
+_psdash_qa_cleanup
+capture log close _all
 if `suite_rc' exit `suite_rc'

@@ -1,4 +1,4 @@
-*! _psdash_weights_stats Version 1.9.4  2026/11/29
+*! _psdash_weights_stats Version 1.9.5  2026/12/14
 *! IPTW weight summary and ESS statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper
@@ -10,8 +10,10 @@ program define _psdash_weights_stats, rclass
     capture noisily {
         syntax , Wvar(varname numeric) TREATment(varname numeric) ///
             SAMPLEvar(varname) N(real) [LEVELS(string asis) MULTIgroup(string) ///
-            EXThi(real 10) EXTvhi(real 20)]
+            EXThi(string) EXTvhi(string)]
 
+        if "`exthi'" == "" local exthi 10
+        if "`extvhi'" == "" local extvhi 20
         return clear
 
         quietly {
@@ -20,18 +22,18 @@ program define _psdash_weights_stats, rclass
             * c(maxdouble) or c(mindouble) cannot overflow/underflow when
             * squared. Convert location and spread summaries back afterwards.
             summarize `wvar' if `samplevar', detail
-            local min_wt = r(min)
-            local max_wt = r(max)
-            local p1 = r(p1)
-            local p5 = r(p5)
-            local p10 = r(p10)
-            local p25 = r(p25)
-            local p50 = r(p50)
-            local p75 = r(p75)
-            local p90 = r(p90)
-            local p95 = r(p95)
-            local p99 = r(p99)
-            local wt_scale = `max_wt'
+            local min_wt : display %21x r(min)
+            local max_wt : display %21x r(max)
+            local p1 : display %21x r(p1)
+            local p5 : display %21x r(p5)
+            local p10 : display %21x r(p10)
+            local p25 : display %21x r(p25)
+            local p50 : display %21x r(p50)
+            local p75 : display %21x r(p75)
+            local p90 : display %21x r(p90)
+            local p95 : display %21x r(p95)
+            local p99 : display %21x r(p99)
+            local wt_scale `max_wt'
             if missing(`wt_scale') | `wt_scale' <= 0 {
                 noisily display as error "weights must have positive total weight"
                 exit 198
@@ -39,23 +41,25 @@ program define _psdash_weights_stats, rclass
             tempvar wt_scaled wt_scaled_sq
             gen double `wt_scaled' = `wvar' / `wt_scale' if `samplevar'
             summarize `wt_scaled' if `samplevar'
-            local mean_wt = r(mean) * `wt_scale'
+            local mean_wt : display %21x r(mean) * `wt_scale'
             local sd_wt = r(sd) * `wt_scale'
-            local sum_wt = r(sum)
+            * Keep scaled sums at full precision. Compute the percentage
+            * directly so rounding ESS cannot change an essmin() comparison.
+            local sum_wt : display %21x r(sum)
             local cv = r(sd) / r(mean)
             gen double `wt_scaled_sq' = `wt_scaled'^2 if `samplevar'
             summarize `wt_scaled_sq' if `samplevar'
-            local sum_wt_sq = r(sum)
-            local ess = (`sum_wt'^2) / `sum_wt_sq'
-            local ess_pct = 100 * `ess' / `n'
+            local sum_wt_sq : display %21x r(sum)
+            local ess : display %21x (`sum_wt'^2) / `sum_wt_sq'
+            local ess_pct : display %21x (100 * (`sum_wt'^2)) / (`n' * `sum_wt_sq')
 
             if "`multigroup'" == "" | "`multigroup'" == "0" {
                 summarize `wvar' if `samplevar' & `treatment' == 1, detail
                 local min_wt_t = r(min)
-                local max_wt_t = r(max)
+                local max_wt_t : display %21x r(max)
                 local n_treated = r(N)
                 if `n_treated' > 0 {
-                    local wt_scale_t = `max_wt_t'
+                    local wt_scale_t `max_wt_t'
                     if missing(`wt_scale_t') | `wt_scale_t' <= 0 {
                         noisily display as error "treated observations must have positive total weight"
                         exit 198
@@ -66,13 +70,13 @@ program define _psdash_weights_stats, rclass
                     summarize `wt_scaled_t' if `samplevar' & `treatment' == 1
                     local mean_wt_t = r(mean) * `wt_scale_t'
                     local sd_wt_t = r(sd) * `wt_scale_t'
-                    local sum_wt_t = r(sum)
+                    local sum_wt_t : display %21x r(sum)
                     gen double `wt_scaled_sq_t' = `wt_scaled_t'^2 ///
                         if `samplevar' & `treatment' == 1
                     summarize `wt_scaled_sq_t' if `samplevar' & `treatment' == 1
-                    local sum_wt_sq_t = r(sum)
-                    local ess_t = (`sum_wt_t'^2) / `sum_wt_sq_t'
-                    local ess_pct_t = 100 * `ess_t' / `n_treated'
+                    local sum_wt_sq_t : display %21x r(sum)
+                    local ess_t : display %21x (`sum_wt_t'^2) / `sum_wt_sq_t'
+                    local ess_pct_t : display %21x (100 * (`sum_wt_t'^2)) / (`n_treated' * `sum_wt_sq_t')
                 }
                 else {
                     local mean_wt_t = .
@@ -85,10 +89,10 @@ program define _psdash_weights_stats, rclass
 
                 summarize `wvar' if `samplevar' & `treatment' == 0, detail
                 local min_wt_c = r(min)
-                local max_wt_c = r(max)
+                local max_wt_c : display %21x r(max)
                 local n_control = r(N)
                 if `n_control' > 0 {
-                    local wt_scale_c = `max_wt_c'
+                    local wt_scale_c `max_wt_c'
                     if missing(`wt_scale_c') | `wt_scale_c' <= 0 {
                         noisily display as error "control observations must have positive total weight"
                         exit 198
@@ -99,13 +103,13 @@ program define _psdash_weights_stats, rclass
                     summarize `wt_scaled_c' if `samplevar' & `treatment' == 0
                     local mean_wt_c = r(mean) * `wt_scale_c'
                     local sd_wt_c = r(sd) * `wt_scale_c'
-                    local sum_wt_c = r(sum)
+                    local sum_wt_c : display %21x r(sum)
                     gen double `wt_scaled_sq_c' = `wt_scaled_c'^2 ///
                         if `samplevar' & `treatment' == 0
                     summarize `wt_scaled_sq_c' if `samplevar' & `treatment' == 0
-                    local sum_wt_sq_c = r(sum)
-                    local ess_c = (`sum_wt_c'^2) / `sum_wt_sq_c'
-                    local ess_pct_c = 100 * `ess_c' / `n_control'
+                    local sum_wt_sq_c : display %21x r(sum)
+                    local ess_c : display %21x (`sum_wt_c'^2) / `sum_wt_sq_c'
+                    local ess_pct_c : display %21x (100 * (`sum_wt_c'^2)) / (`n_control' * `sum_wt_sq_c')
                 }
                 else {
                     local mean_wt_c = .
@@ -120,9 +124,9 @@ program define _psdash_weights_stats, rclass
                 foreach lev of local levels {
                     summarize `wvar' if `samplevar' & `treatment' == `lev', detail
                     local min_wt_`lev' = r(min)
-                    local max_wt_`lev' = r(max)
+                    local max_wt_`lev' : display %21x r(max)
                     local n_group_`lev' = r(N)
-                    local wt_scale_`lev' = `max_wt_`lev''
+                    local wt_scale_`lev' `max_wt_`lev''
                     if missing(`wt_scale_`lev'') | `wt_scale_`lev'' <= 0 {
                         noisily display as error "group `lev' must have positive total weight"
                         exit 198
@@ -133,14 +137,14 @@ program define _psdash_weights_stats, rclass
                     summarize `wt_scaled_`lev'' if `samplevar' & `treatment' == `lev'
                     local mean_wt_`lev' = r(mean) * `wt_scale_`lev''
                     local sd_wt_`lev' = r(sd) * `wt_scale_`lev''
-                    local sum_wt_`lev' = r(sum)
+                    local sum_wt_`lev' : display %21x r(sum)
                     gen double `wt_scaled_sq_`lev'' = `wt_scaled_`lev''^2 ///
                         if `samplevar' & `treatment' == `lev'
 
                     summarize `wt_scaled_sq_`lev'' if `samplevar' & `treatment' == `lev'
-                    local sum_wtsq_`lev' = r(sum)
-                    local ess_`lev' = (`sum_wt_`lev''^2) / `sum_wtsq_`lev''
-                    local ess_pct_`lev' = 100 * `ess_`lev'' / `n_group_`lev''
+                    local sum_wtsq_`lev' : display %21x r(sum)
+                    local ess_`lev' : display %21x (`sum_wt_`lev''^2) / `sum_wtsq_`lev''
+                    local ess_pct_`lev' : display %21x (100 * (`sum_wt_`lev''^2)) / (`n_group_`lev'' * `sum_wtsq_`lev'')
                 }
             }
 
@@ -152,7 +156,7 @@ program define _psdash_weights_stats, rclass
             * pass extreme() to rescale. max_ratio is the scale-free companion.
             count if `wvar' > `exthi' & `samplevar'
             local n_extreme = r(N)
-            local pct_extreme = 100 * `n_extreme' / `n'
+            local pct_extreme : display %21x (100 * `n_extreme') / `n'
 
             count if `wvar' > `extvhi' & `samplevar'
             local n_very_extreme = r(N)

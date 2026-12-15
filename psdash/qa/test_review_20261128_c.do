@@ -45,12 +45,15 @@ capture noisily {
     graph drop _all
     capture noisily psdash overlap arm, psvars(p1 p2 p3) graphoptions(xlabel(0(.25)1))
     assert _rc == 0
+    assert r(K) == 3 & r(N) == 600
     graph drop _all
     capture noisily psdash overlap arm, psvars(p1 p2 p3) compact graphoptions(ylabel(0(.5)1))
     assert _rc == 0
+    assert r(K) == 3 & r(N) == 600
     graph drop _all
     capture noisily psdash support arm, psvars(p1 p2 p3) graphoptions(note(x))
     assert _rc == 0
+    assert r(K) == 3 & r(N) == 600
 }
 local rc = _rc
 local ++tests

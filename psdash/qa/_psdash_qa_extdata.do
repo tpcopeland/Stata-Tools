@@ -1,11 +1,11 @@
 * _psdash_qa_extdata.do -- locate third-party QA source data that the repository does not distribute
-* Usage (from psdash/qa):
+* Usage (from psdash/qa, after _psdash_bootstrap.do):
 *   run "`c(pwd)'/_psdash_qa_extdata.do"
 *   _psdash_qa_extfile <set> <file>, len(#) crc(#) [url(string) regen(string)]
 * Resolution order:
 *   1. env        $STATA_QA_DATA/psdash/<set>/<file>, a local directory of third-party QA
 *                 source data laid out <package>/<set>/<file>; not distributed with the repository
-*   2. download   url() copied into a fixed name under c(tmpdir) (fetching a public source
+*   2. download   url() copied into the suite sandbox (fetching a public source
 *                 at test time is not redistribution)
 *   3. regenerated  regen() names an R script that is run as: Rscript <script> <outdir>,
 *                 when Rscript and twang 2.6.2 are installed; it must write <file> into <outdir>
@@ -44,11 +44,26 @@ program define _psdash_qa_extfile, rclass
         }
     }
 
-    * 2. public URL, fixed name under c(tmpdir)
+    * Each acquisition owns its directory until the suite's bootstrap
+    * cleanup. The same basename can be in use by another suite or call.
+    if `"`found'"' == "" & (`"`url'"' != "" | `"`regen'"' != "") {
+        if `"$PSDASH_QA_SYSROOT"' == "" {
+            display as error "run _psdash_bootstrap.do before fetching external fixtures"
+            exit 198
+        }
+        local used : dir "$PSDASH_QA_SYSROOT" dirs "fixture_*"
+        local i 1
+        while `: list posof "fixture_`i'" in used' {
+            local ++i
+        }
+        local rdir "$PSDASH_QA_SYSROOT/fixture_`i'"
+        mkdir `"`rdir'"'
+    }
+
+    * 2. public URL
     if `"`found'"' == "" & `"`url'"' != "" {
-        local cand `"`c(tmpdir)'/psdash_qa_ext_`file'"'
-        capture erase `"`cand'"'
-        capture copy `"`url'"' `"`cand'"', replace
+        local cand `"`rdir'/`file'"'
+        capture copy `"`url'"' `"`cand'"'
         if _rc {
             capture erase `"`cand'"'
         }
@@ -60,28 +75,25 @@ program define _psdash_qa_extfile, rclass
 
     * 3. regenerate with R (twang 2.6.2 pinned: another version may move the GBM fit)
     if `"`found'"' == "" & `"`regen'"' != "" {
-        capture confirm file `"`regen'"'
+        * The script is part of the suite. Only an absent R dependency
+        * can make this route unavailable.
+        confirm file `"`regen'"'
+        tempfile ok1 ok2
+        capture erase `"`ok1'"'
+        shell Rscript -e "quit(status=ifelse(requireNamespace('twang', quietly=TRUE) && as.character(packageVersion('twang')) == '2.6.2', 0, 1))" > /dev/null 2>&1 && touch "`ok1'"
+        capture confirm file `"`ok1'"'
         if !_rc {
-            tempfile ok1 ok2
-            capture erase `"`ok1'"'
-            shell Rscript -e "quit(status=ifelse(requireNamespace('twang', quietly=TRUE) && as.character(packageVersion('twang')) == '2.6.2', 0, 1))" > /dev/null 2>&1 && touch "`ok1'"
-            capture confirm file `"`ok1'"'
-            if !_rc {
-                local rdir `"`c(tmpdir)'/psdash_qa_ext_regen_`set'"'
-                capture shell rm -rf "`rdir'"
-                capture mkdir `"`rdir'"'
-                capture erase `"`ok2'"'
-                shell Rscript "`regen'" "`rdir'" > "`rdir'/regen.log" 2>&1 && touch "`ok2'"
-                capture confirm file `"`ok2'"'
-                if !_rc {
-                    capture confirm file `"`rdir'/`file'"'
-                    if !_rc {
-                        local found `"`rdir'/`file'"'
-                        local source "regenerated"
-                        local regen_dir `"`rdir'"'
-                    }
-                }
+            capture erase `"`ok2'"'
+            shell Rscript "`regen'" "`rdir'" > "`rdir'/regen.log" 2>&1 && touch "`ok2'"
+            capture confirm file `"`ok2'"'
+            if _rc | !fileexists(`"`rdir'/`file'"') {
+                display as error "_psdash_qa_extfile: regeneration failed for `file'"
+                capture noisily type `"`rdir'/regen.log"'
+                exit 459
             }
+            local found `"`rdir'/`file'"'
+            local source "regenerated"
+            local regen_dir `"`rdir'"'
         }
     }
 

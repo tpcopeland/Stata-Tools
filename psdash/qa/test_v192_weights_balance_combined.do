@@ -426,7 +426,7 @@ capture noisily {
     assert _N > 0
     quietly ds
     assert "`r(varlist)'" == "`_va'"
-    cf _all using "`a'"
+    cf `_va' using "`a'"
     quietly import excel using "`xb'.xlsx", clear allstring
     assert _N > 0
 }

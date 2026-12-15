@@ -1,4 +1,4 @@
-*! _psdash_validate_psvars Version 1.9.4  2026/11/29
+*! _psdash_validate_psvars Version 1.9.5  2026/12/14
 *! Validate multi-group propensity-score variable lists
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -25,6 +25,13 @@ program define _psdash_validate_psvars, rclass
             display as error "psvars() requires `k' variables (one per treatment level)"
             display as error "  treatment levels: `levels'"
             display as error "  psvars provided: `_n_psvars'"
+            exit 198
+        }
+
+        local _duplicates : list dups psvars
+        if "`_duplicates'" != "" {
+            display as error "psvars() requires a distinct variable for each treatment level"
+            display as error "  repeated variables: `_duplicates'"
             exit 198
         }
 

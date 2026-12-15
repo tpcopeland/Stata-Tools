@@ -2,9 +2,9 @@
 
 # psdash — Propensity-score diagnostics in one dashboard
 
-**Version 1.9.4** | 2026-11-29
+**Version 1.9.5** | 2026-12-14
 
-[![version](https://img.shields.io/badge/version-1.9.4-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.9.5-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -330,8 +330,8 @@ detect has no graph or diagnostic panels. It prints and returns the resolved sou
 
 | Option | Default and behavior |
 |---|---|
-| threshold(#) | 0.1; absolute SMDs above this value contribute to the imbalance count. |
-| vrbounds(# #) | 0.5 2.0; bounds for variance-ratio findings. Binary covariates are excluded from the VR count because their VR is determined by the SMD. |
+| threshold(#) | 0.1; the imbalance count includes undefined SMDs and absolute SMDs above this value. |
+| vrbounds(# #) | 0.5 2.0; bounds for variance-ratio findings. Two-level covariates are excluded from the VR count. Each arm’s variance depends on its own prevalence. |
 | nowvar / noweights | Do not generate or use automatic weights; report raw balance only. |
 | wvar(varname) | Use a precomputed weight variable instead of automatic PS-derived weights. |
 | matched | Report matched/unweighted balance; mutually exclusive with wvar(). |
@@ -414,6 +414,10 @@ matrix list r(balance)
 
 ## Assumptions and Limits
 
+- A column that conflicts with Stata’s temporary variable names (for example, `__000001_x`) stops diagnostics with error 110. Rename the column before retrying. Both `support` and `weights` reject `generate(_all)` and output names with reserved temporary prefixes.
+- Supply distinct variables for the score components in `psvars()`. The observed treatment levels must match the fitted model. Detection and `combined, dryrun` check score ranges and supplied weights in the diagnostic sample.
+- A failed combined run restores an existing report or removes a new partial workbook. Only a successful run returns `r(report)`.
+
 - A diagnostic PASS means the configured observed-data thresholds were not crossed; it is not a causal proof and does not establish exchangeability, correct model specification, or adequate study design.
 - Binary workflows require two observed treatment groups. Multi-group treatment values must be nonnegative integers, and psvars() must contain one generalized propensity score per level in ascending order; invalid ranges, sums, or missing levels fail rather than being guessed.
 - Exact propensity-score boundaries can make generated inverse-probability weights undefined. psdash rejects undefined generated weights instead of silently dropping them; inspect the model, support, and requested estimand before proceeding.
@@ -439,6 +443,8 @@ matrix list r(balance)
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+- **v1.9.5** (14 Dec 2026) protects caller data and report workbooks on errors, checks fitted treatment levels and producer metadata, and keeps dashboard findings consistent with the panel that used each weight. Balance calculations are more stable under large shifts and unequal weights. Support, trimming and weight diagnostics preserve cutoff precision and handle extreme propensity scores without silently dropping rows.
 
 - **v1.9.4** (29 Nov 2026): **An `fweight` is now refused the same way after every PS model.** When psdash reads the fit (the PS given alone after `logit`/`probit`, `psvars()` alone after `mlogit`, or nothing after `teffects`) and an `[fweight=]` fit would feed weights it generates (`detect`, `weights`, `balance`, `combined`), it exits with r(198), as after `teffects` since 1.9.3; 1.9.3 printed a note after `logit`/`probit`/`mlogit` and used unweighted IPW weights on the unexpanded rows. A frequency weight cannot be folded exactly (the Ns and ESS would count rows, not observations): `expand` the data, or name the treatment and PS and supply the analysis weight with `wvar()`. When you name the treatment and PS, psdash does not read the fit at all, as before. Commands that build no weights (`overlap`, `support` without `compare`) are unaffected. **`support, compare` follows the same rule for its pre/post ESS weights:** when psdash reads a `teffects`/`logit`/`probit` fit with `[pweight=]` or `[iweight=]` they now include the sampling weight (1.9.3 ignored it), and an `[fweight=]` fit is refused.
 - **v1.9.3** (28 Nov 2026): Review fixes. **Balance and support keep base-marked interaction cells:** in a design without main effects, columns such as `1b.cat#c.x` (from `i.cat#c.x`) or `1b.cat#1.g` (from `i.cat#i.g`) are estimated by the model and are now assessed instead of silently dropped, for `covariates()` and for covariates detected after `teffects`; redundant cells that `fvexpand` marks omitted in `##` designs are still skipped. **Missing propensity scores under a supplied weight are counted:** in `weights`, `balance`, and `combined`, rows with a supplied or producer weight but a missing PS were dropped silently; they now count in `r(n_wt_dropped)` and add an "obs dropped (missing PS)" finding (which can turn the verdict to WARNING or FAIL), and `combined` returns `r(n_wt_dropped)`. **Detection:** after a `teffects ... atet` fit the reference follows the fit instead of defaulting to the lowest level (`e(control)` for a two-level treatment not coded 0/1, `e(treated)` with more than two arms), and `combined` passes it to every panel unless you give `reference()`; with a 0/1 positional PS, `psvars(p0 p1)` is validated and the P(A=1) column is used (`psvars(ps x)` with a non-probability column is refused); a binary positional PS outside [0,1] is refused at detection as in the run; `[pweight]`/`[iweight]` sampling weights of a `teffects`/`logit`/`probit`/`mlogit` fit are folded into auto-detected weights (an `fweight` is never folded: after `teffects` it is refused when weights are generated, after `logit`/`probit`/`mlogit` a note prints; use `expand` or `wvar()`); `psvars()` given without positional arguments after `teffects`/`tmle`/`ltmle` is an error instead of being ignored; an `ltmle` `estimand()` that contradicts the producer is refused; and a persisted `tmle`/`ltmle` dataset contract together with an active `teffects`/`logit` fit is refused as ambiguous (name the variables). **Weights and support:** a failing `trim()` no longer destroys the `replace()` target or leaves a partial `generate()` variable, and support `generate()` cannot overwrite a `psvars()` component. **Output:** multi-group `graphoptions()` containing quoted text no longer fails with r(198); the multi-group detailed graph's legend keys and combines follow a `scheme()` in `graphoptions()`; `r(min_ps_*)`/`r(max_ps_*)` equal the data values exactly; **`report()` now replaces an existing workbook** (stale panel sheets from an earlier run were kept beside a fresh Summary; sheets you added to that file are no longer preserved, but a run that ends in an error restores the previous workbook); an infinite variance ratio is exported to xlsx as `inf` instead of a blank cell; and the balance `xlsx()` export no longer prints one "file saved" line per cell. Help for `psvars()` with a binary treatment, `detail` in `weights`, and `r(n_wt_dropped)` now matches the code.

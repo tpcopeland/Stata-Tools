@@ -635,7 +635,7 @@ capture noisily {
     assert "`r(fn)'" == "_os_graph_support"
     confirm file "`graphfile'"
     quietly checksum "`graphfile'"
-    assert r(filelen) > 1000
+    assert !missing(r(filelen)) & r(filelen) > 1000
     capture erase "`graphfile'"
     capture graph drop _os_graph_support
 }

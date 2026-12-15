@@ -1,4 +1,4 @@
-*! _psdash_balance_binary Version 1.9.4  2026/11/29
+*! _psdash_balance_binary Version 1.9.5  2026/12/14
 *! Binary covariate balance statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -11,10 +11,12 @@ program define _psdash_balance_binary, rclass
 
     capture noisily {
         syntax varlist(numeric), TREATment(varname numeric) SAMPLEvar(varname) ///
-            THReshold(real) [Wvar(varname numeric) VRLo(real 0.5) VRHi(real 2) ///
+            THReshold(string) [Wvar(varname numeric) VRLo(string) VRHi(string) ///
             LABels(string asis)]
 
         return clear
+        if "`vrlo'" == "" local vrlo 0.5
+        if "`vrhi'" == "" local vrhi 2
         local nvars : word count `varlist'
         local has_adj = ("`wvar'" != "")
 
@@ -25,6 +27,10 @@ program define _psdash_balance_binary, rclass
 
         preserve
         quietly keep if `samplevar'
+        * Break ties by the input order. Random tie-breaking changes the
+        * low bits of cumulative weights and can flip a cutoff comparison.
+        tempvar _seq
+        quietly generate double `_seq' = _n
 
         quietly count if `treatment' == 1
         local n_treated = r(N)
@@ -36,7 +42,13 @@ program define _psdash_balance_binary, rclass
             exit 2001
         }
 
-        tempname balance_mat _svmin _svmax _svrange _sp
+        tempname _awvar_c _awvar_t abs_smd_adj abs_smd_raw max_smd_adj
+        tempname max_smd_raw mean_c mean_c_adj mean_t mean_t_adj
+        tempname sd_pooled smd_adj smd_raw var_c var_c_adj
+        tempname var_t var_t_adj
+        tempname vr_raw vr_adj vr_i vr_adj_i dev_from_1 dev_adj
+        tempname max_vr_raw max_vr_adj max_vr_raw_dev max_vr_adj_dev
+        tempname balance_mat _svmin _svmax _origin
         matrix `balance_mat' = J(`nvars', 10, .)
         matrix colnames `balance_mat' = "Mean_T" "Mean_C" "SMD_Raw" "VR_Raw" "KS_Raw" "Mean_T_Adj" "Mean_C_Adj" "SMD_Adj" "VR_Adj" "KS_Adj"
         local rownames ""
@@ -53,10 +65,10 @@ program define _psdash_balance_binary, rclass
         local n_cov_min = `n_treated' + `n_control'
 
         if `has_adj' {
-            tempvar _wt_sq_all _wt_norm
+            tempvar _wt_cross _wt_norm
             local _wt_source "`wvar'"
             quietly gen double `_wt_norm' = .
-            quietly gen double `_wt_sq_all' = .
+            quietly gen double `_wt_cross' = .
             local wvar "`_wt_norm'"
         }
 
@@ -72,9 +84,8 @@ program define _psdash_balance_binary, rclass
                 if `_n_this' < `n_cov_min' local n_cov_min = `_n_this'
             }
 
-            * Flag binary/indicator covariates: VR carries no information beyond
-            * the SMD for a two-level covariate, so it is excluded from the VR
-            * verdict and footnoted in the caller.
+            * Binary variance depends on each arm's prevalence. The caller
+            * lists these rows separately and excludes them from the VR verdict.
             * The two support points are data values: test membership against
             * exact scalars, not their decimal macro text, or a two-valued
             * double (e.g. a centred indicator) is misread as continuous.
@@ -87,7 +98,6 @@ program define _psdash_balance_binary, rclass
                 quietly replace `_wt_norm' = `_wt_source' / `_wt_max' ///
                     if !missing(`var')
                 quietly replace `_wt_norm' = . if missing(`var')
-                quietly replace `_wt_sq_all' = `_wt_norm'^2
                 drop `_wt_max'
             }
 
@@ -95,7 +105,6 @@ program define _psdash_balance_binary, rclass
             local _n_nonmiss = r(N)
             scalar `_svmin' = r(min)
             scalar `_svmax' = r(max)
-            scalar `_svrange' = `_svmax' - `_svmin'
             quietly count if `var' != `_svmin' & `var' != `_svmax' & !missing(`var')
             local _isbin_`i' = (r(N) == 0 & `_svmin' != `_svmax')
             * A covariate constant on its available cases has no between-arm
@@ -103,75 +112,88 @@ program define _psdash_balance_binary, rclass
             * are posted below; summarize of a non-dyadic constant (0.3) can
             * drift by an ULP per arm and fake an imbalance.
             local _isconst = (`_n_nonmiss' > 0 & `_svmin' == `_svmax')
-            * Two-level arm proportions come from an exact 0/1 indicator, so an
-            * arm constant at either support point has p exactly 0 or 1 (and
-            * variance exactly 0), whatever the decimal support values are.
+            * Keep group moments and SMDs in scalars through the verdict.
+            * A common offset can dwarf the difference between group means.
+            * Work on an indicator for two levels (Austin 2009), or subtract
+            * the endpoint nearest zero when a continuous range is narrow.
+            * For the weighted indicator, undo summarize's N/(N-1) inflation
+            * to obtain p(1-p) without subtracting a rounded p from 1.
+            * Keep the original variable for the ECDF and restore the units
+            * of the means only after computing both SMDs and variance ratios.
+            scalar `_origin' = 0
+            local _x "`var'"
             if `_isbin_`i'' {
-                tempvar _ind
-                quietly gen byte `_ind' = (`var' == `_svmax') if !missing(`var')
-            }
-
-            quietly summarize `var' if `treatment' == 1
-            local _n_t_var = r(N)
-            local mean_t = r(mean)
-            local var_t = r(Var)
-
-            quietly summarize `var' if `treatment' == 0
-            local _n_c_var = r(N)
-            local mean_c = r(mean)
-            local var_c = r(Var)
-
-            * A two-level covariate has population variance
-            * (b-a)^2 p(1-p), not the n/(n-1)-inflated sample variance
-            * returned by summarize. This is Austin's binary-covariate SMD
-            * and cobalt's binary variance contract.
-            if `_isbin_`i'' {
-                if !missing(`mean_t') {
-                    quietly summarize `_ind' if `treatment' == 1, meanonly
-                    scalar `_sp' = r(mean)
-                    local var_t = (`_svrange'^2) * `_sp' * (1 - `_sp')
-                }
-                if !missing(`mean_c') {
-                    quietly summarize `_ind' if `treatment' == 0, meanonly
-                    scalar `_sp' = r(mean)
-                    local var_c = (`_svrange'^2) * `_sp' * (1 - `_sp')
-                }
-            }
-
-            local sd_pooled = sqrt((`var_t' + `var_c') / 2)
-            if `sd_pooled' > 0 {
-                local smd_raw = (`mean_t' - `mean_c') / `sd_pooled'
-            }
-            else if `mean_t' != `mean_c' {
-                local smd_raw = .
+                tempvar _x
+                quietly generate byte `_x' = (`var' == `_svmax') if !missing(`var')
             }
             else {
-                local smd_raw = 0
+                if `_n_nonmiss' > 0 & !`_isconst' {
+                    if `_svmin' > `_svmax' / 2 scalar `_origin' = `_svmin'
+                    if `_svmax' < `_svmin' / 2 scalar `_origin' = `_svmax'
+                    if `_origin' != 0 {
+                        tempvar _x
+                        quietly generate double `_x' = `var' - `_origin'
+                    }
+                }
+                if `has_adj' {
+                    * The unbiased weighted variance denominator is
+                    * sum(w)^2 - sum(w^2) = 2 sum_i w_i sum_{j<i} w_j.
+                    * Accumulate positive products so a dominant weight
+                    * cannot round both sums on the left to the same value.
+                    tempvar _running
+                    quietly bysort `treatment' (`_seq'): generate double `_running' = sum(`wvar')
+                    quietly by `treatment': replace `_wt_cross' = ///
+                        cond(_n == 1, 0, 2 * `wvar' * `_running'[_n-1])
+                    drop `_running'
+                }
+            }
+
+            quietly summarize `_x' if `treatment' == 1
+            local _n_t_var = r(N)
+            scalar `mean_t' = r(mean)
+            scalar `var_t' = cond(`_isbin_`i'', r(mean) * (1 - r(mean)), r(Var))
+
+            quietly summarize `_x' if `treatment' == 0
+            local _n_c_var = r(N)
+            scalar `mean_c' = r(mean)
+            scalar `var_c' = cond(`_isbin_`i'', r(mean) * (1 - r(mean)), r(Var))
+
+            scalar `sd_pooled' = sqrt((`var_t' + `var_c') / 2)
+            if `sd_pooled' > 0 {
+                scalar `smd_raw' = (`mean_t' - `mean_c') / `sd_pooled'
+            }
+            else if `mean_t' != `mean_c' {
+                scalar `smd_raw' = .
+            }
+            else {
+                scalar `smd_raw' = 0
             }
 
             if `_n_t_var' > 1 & `_n_c_var' > 1 & ///
                     !missing(`var_t', `var_c') & `var_c' > 0 {
-                local vr_raw = `var_t' / `var_c'
+                scalar `vr_raw' = `var_t' / `var_c'
             }
             else if `_n_t_var' > 1 & `_n_c_var' > 1 & ///
                     !missing(`var_t', `var_c') & ///
                     `var_t' > 0 & `var_c' == 0 {
                 * .a denotes an infinite ratio; both-zero remains undefined.
-                local vr_raw = .a
+                scalar `vr_raw' = .a
             }
             else {
-                local vr_raw = .
+                scalar `vr_raw' = .
             }
 
-            matrix `balance_mat'[`i', 1] = `mean_t'
-            matrix `balance_mat'[`i', 2] = `mean_c'
+            matrix `balance_mat'[`i', 1] = cond(`_isbin_`i'', ///
+                (1 - `mean_t') * `_svmin' + `mean_t' * `_svmax', `_origin' + `mean_t')
+            matrix `balance_mat'[`i', 2] = cond(`_isbin_`i'', ///
+                (1 - `mean_c') * `_svmin' + `mean_c' * `_svmax', `_origin' + `mean_c')
             matrix `balance_mat'[`i', 3] = `smd_raw'
             matrix `balance_mat'[`i', 4] = `vr_raw'
 
             * Sort once per covariate and compute the raw and weighted empirical
             * CDFs directly. ksmirnov would sort the same data again, while the
             * adjusted statistic needs this order in any case.
-            sort `var'
+            sort `var' `_seq'
             tempvar _last _cft_raw _cfc_raw _ksd_raw
             quietly by `var': gen byte `_last' = (_n == _N)
             local ks_raw = .
@@ -189,56 +211,46 @@ program define _psdash_balance_binary, rclass
             matrix `balance_mat'[`i', 5] = `ks_raw'
 
             if `has_adj' {
-                quietly summarize `var' [aw=`wvar'] if `treatment' == 1
+                quietly summarize `_x' [aw=`wvar'] if `treatment' == 1
                 local _n_t_adj = r(N)
                 local _wt_t = r(sum_w)
-                local mean_t_adj = r(mean)
-                local _awvar_t = r(Var)
+                scalar `mean_t_adj' = r(mean)
+                scalar `_awvar_t' = cond(`_isbin_`i'', r(Var) * ((r(N)-1) / r(N)), r(Var))
 
-                quietly summarize `var' [aw=`wvar'] if `treatment' == 0
+                quietly summarize `_x' [aw=`wvar'] if `treatment' == 0
                 local _n_c_adj = r(N)
                 local _wt_c = r(sum_w)
-                local mean_c_adj = r(mean)
-                local _awvar_c = r(Var)
+                scalar `mean_c_adj' = r(mean)
+                scalar `_awvar_c' = cond(`_isbin_`i'', r(Var) * ((r(N)-1) / r(N)), r(Var))
 
-                local var_t_adj = .
-                local var_c_adj = .
+                scalar `var_t_adj' = .
+                scalar `var_c_adj' = .
                 if `_isbin_`i'' {
-                    if !missing(`mean_t_adj') {
-                        quietly summarize `_ind' [aw=`wvar'] ///
-                            if `treatment' == 1, meanonly
-                        scalar `_sp' = r(mean)
-                        local var_t_adj = (`_svrange'^2) * `_sp' * (1 - `_sp')
-                    }
-                    if !missing(`mean_c_adj') {
-                        quietly summarize `_ind' [aw=`wvar'] ///
-                            if `treatment' == 0, meanonly
-                        scalar `_sp' = r(mean)
-                        local var_c_adj = (`_svrange'^2) * `_sp' * (1 - `_sp')
-                    }
+                    scalar `var_t_adj' = `_awvar_t'
+                    scalar `var_c_adj' = `_awvar_c'
                 }
                 else {
-                    quietly summarize `_wt_sq_all' ///
+                    quietly summarize `_wt_cross' ///
                         if `treatment' == 1 & !missing(`var'), meanonly
-                    local _wt2_t = r(sum)
-                    quietly summarize `_wt_sq_all' ///
+                    local _denom_t = r(sum)
+                    quietly summarize `_wt_cross' ///
                         if `treatment' == 0 & !missing(`var'), meanonly
-                    local _wt2_c = r(sum)
+                    local _denom_c = r(sum)
 
                     * summarize [aw=] normalizes weights to N. Undo that
                     * normalization and apply the scale-invariant unbiased
                     * denominator sum(w)^2-sum(w^2).
-                    if `_n_t_adj' > 1 & `_wt_t'^2 > `_wt2_t' & ///
+                    if `_n_t_adj' > 1 & `_denom_t' > 0 & ///
                             !missing(`_awvar_t') {
-                        local var_t_adj = `_awvar_t' * ///
+                        scalar `var_t_adj' = `_awvar_t' * ///
                             ((`_n_t_adj' - 1) / `_n_t_adj') * ///
-                            (`_wt_t'^2 / (`_wt_t'^2 - `_wt2_t'))
+                            (`_wt_t'^2 / `_denom_t')
                     }
-                    if `_n_c_adj' > 1 & `_wt_c'^2 > `_wt2_c' & ///
+                    if `_n_c_adj' > 1 & `_denom_c' > 0 & ///
                             !missing(`_awvar_c') {
-                        local var_c_adj = `_awvar_c' * ///
+                        scalar `var_c_adj' = `_awvar_c' * ///
                             ((`_n_c_adj' - 1) / `_n_c_adj') * ///
-                            (`_wt_c'^2 / (`_wt_c'^2 - `_wt2_c'))
+                            (`_wt_c'^2 / `_denom_c')
                     }
                 }
 
@@ -252,33 +264,35 @@ program define _psdash_balance_binary, rclass
                 * which had the attribution backwards. Keep the convention; do
                 * not re-cite Austin & Stuart for it.
                 if `sd_pooled' > 0 {
-                    local smd_adj = (`mean_t_adj' - `mean_c_adj') / `sd_pooled'
+                    scalar `smd_adj' = (`mean_t_adj' - `mean_c_adj') / `sd_pooled'
                 }
                 else if `mean_t_adj' != `mean_c_adj' {
-                    local smd_adj = .
+                    scalar `smd_adj' = .
                 }
                 else {
-                    local smd_adj = 0
+                    scalar `smd_adj' = 0
                 }
 
                 * As for the raw VR: an arm with a single weighted observation
                 * has no variance to compare.
                 if `_n_t_adj' > 1 & `_n_c_adj' > 1 & ///
                         !missing(`var_t_adj', `var_c_adj') & `var_c_adj' > 0 {
-                    local vr_adj = `var_t_adj' / `var_c_adj'
+                    scalar `vr_adj' = `var_t_adj' / `var_c_adj'
                 }
                 else if `_n_t_adj' > 1 & `_n_c_adj' > 1 & ///
                         !missing(`var_t_adj', `var_c_adj') & ///
                         `var_t_adj' > 0 & `var_c_adj' == 0 {
                     * .a denotes an infinite ratio; both-zero remains undefined.
-                    local vr_adj = .a
+                    scalar `vr_adj' = .a
                 }
                 else {
-                    local vr_adj = .
+                    scalar `vr_adj' = .
                 }
 
-                matrix `balance_mat'[`i', 6] = `mean_t_adj'
-                matrix `balance_mat'[`i', 7] = `mean_c_adj'
+                matrix `balance_mat'[`i', 6] = cond(`_isbin_`i'', ///
+                    (1 - `mean_t_adj') * `_svmin' + `mean_t_adj' * `_svmax', `_origin' + `mean_t_adj')
+                matrix `balance_mat'[`i', 7] = cond(`_isbin_`i'', ///
+                    (1 - `mean_c_adj') * `_svmin' + `mean_c_adj' * `_svmax', `_origin' + `mean_c_adj')
                 matrix `balance_mat'[`i', 8] = `smd_adj'
                 matrix `balance_mat'[`i', 9] = `vr_adj'
 
@@ -323,7 +337,7 @@ program define _psdash_balance_binary, rclass
                 }
             }
             drop `_last'
-            if `_isbin_`i'' drop `_ind'
+            if "`_x'" != "`var'" drop `_x'
 
             local i = `i' + 1
         }
@@ -333,15 +347,15 @@ program define _psdash_balance_binary, rclass
 
         * v1.9.2: start the SMD/KS maxima missing, like the VR maxima, so a
         * covariate set with no defined SMD or KS returns missing, not a fake 0.
-        local max_smd_raw = .
-        local max_smd_adj = .
+        scalar `max_smd_raw' = .
+        scalar `max_smd_adj' = .
         * No assessable VR (every covariate two-level, constant or with an
         * undefined ratio) leaves the maximum missing rather than a fake 1.
         * The -1 start lets the first assessable VR, even exactly 1, register.
-        local max_vr_raw = .
-        local max_vr_adj = .
-        local max_vr_raw_dev = -1
-        local max_vr_adj_dev = -1
+        scalar `max_vr_raw' = .
+        scalar `max_vr_adj' = .
+        scalar `max_vr_raw_dev' = -1
+        scalar `max_vr_adj_dev' = -1
         local max_ks_raw = .
         local max_ks_adj = .
         local n_imbalanced = 0
@@ -352,8 +366,8 @@ program define _psdash_balance_binary, rclass
 
         forvalues i = 1/`nvars' {
             if !missing(`balance_mat'[`i', 3]) {
-                local abs_smd_raw = abs(`balance_mat'[`i', 3])
-                if missing(`max_smd_raw') | `abs_smd_raw' > `max_smd_raw' local max_smd_raw = `abs_smd_raw'
+                scalar `abs_smd_raw' = abs(`balance_mat'[`i', 3])
+                if missing(`max_smd_raw') | `abs_smd_raw' > `max_smd_raw' scalar `max_smd_raw' = `abs_smd_raw'
             }
 
             if `_isbin_`i'' {
@@ -361,12 +375,12 @@ program define _psdash_balance_binary, rclass
                 local vr_na_vars "`vr_na_vars' `: word `i' of `rownames''"
             }
             else if (!missing(`balance_mat'[`i', 4]) | `balance_mat'[`i', 4] == .a) {
-                local vr_i = `balance_mat'[`i', 4]
-                local dev_from_1 = cond(`vr_i' == 0 | `vr_i' == .a, .a, ///
+                scalar `vr_i' = `balance_mat'[`i', 4]
+                scalar `dev_from_1' = cond(`vr_i' == 0 | `vr_i' == .a, .a, ///
                         max(abs(`vr_i' - 1), abs(1/`vr_i' - 1)))
                 if `dev_from_1' > `max_vr_raw_dev' {
-                    local max_vr_raw = `vr_i'
-                    local max_vr_raw_dev = `dev_from_1'
+                    scalar `max_vr_raw' = `vr_i'
+                    scalar `max_vr_raw_dev' = `dev_from_1'
                 }
                 if `vr_i' < `vrlo' | `vr_i' > `vrhi' {
                     local n_vr_imbalanced_raw = `n_vr_imbalanced_raw' + 1
@@ -380,8 +394,8 @@ program define _psdash_balance_binary, rclass
 
             if `has_adj' {
                 if !missing(`balance_mat'[`i', 8]) {
-                    local abs_smd_adj = abs(`balance_mat'[`i', 8])
-                    if missing(`max_smd_adj') | `abs_smd_adj' > `max_smd_adj' local max_smd_adj = `abs_smd_adj'
+                    scalar `abs_smd_adj' = abs(`balance_mat'[`i', 8])
+                    if missing(`max_smd_adj') | `abs_smd_adj' > `max_smd_adj' scalar `max_smd_adj' = `abs_smd_adj'
                     if `abs_smd_adj' > `threshold' local n_imbalanced = `n_imbalanced' + 1
                 }
                 else {
@@ -394,12 +408,12 @@ program define _psdash_balance_binary, rclass
                 }
 
                 if !`_isbin_`i'' & (!missing(`balance_mat'[`i', 9]) | `balance_mat'[`i', 9] == .a) {
-                    local vr_adj_i = `balance_mat'[`i', 9]
-                    local dev_adj = cond(`vr_adj_i' == 0 | `vr_adj_i' == .a, .a, ///
+                    scalar `vr_adj_i' = `balance_mat'[`i', 9]
+                    scalar `dev_adj' = cond(`vr_adj_i' == 0 | `vr_adj_i' == .a, .a, ///
                         max(abs(`vr_adj_i' - 1), abs(1/`vr_adj_i' - 1)))
                     if `dev_adj' > `max_vr_adj_dev' {
-                        local max_vr_adj = `vr_adj_i'
-                        local max_vr_adj_dev = `dev_adj'
+                        scalar `max_vr_adj' = `vr_adj_i'
+                        scalar `max_vr_adj_dev' = `dev_adj'
                     }
                     * RB-08: count the ADJUSTED VR imbalance separately from raw.
                     * When weights are supplied the verdict must judge the weighted

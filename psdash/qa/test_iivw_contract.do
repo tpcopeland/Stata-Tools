@@ -93,6 +93,7 @@ capture noisily {
     clear
     set obs 100
     gen byte treated = _n > 50
+    set seed 20261214
     gen double _iivw_ps = invlogit(0.3 * rnormal())
     gen double _iivw_tw = 1
     gen double _iivw_weight = 1

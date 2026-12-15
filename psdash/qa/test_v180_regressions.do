@@ -314,13 +314,14 @@ capture noisily {
     graph drop _all
     psdash balance t ps, covariates(age female bmi) wvar(w)
     matrix B0 = r(balance)
-    local m0 = r(max_smd_adj)
+    * A decimal local can round the returned double before comparison.
+    tempname m0
+    scalar `m0' = r(max_smd_adj)
     psdash balance t ps, covariates(age female bmi) wvar(w) loveplot ///
         strategies(raw ate) distribution(age) nograph
     matrix B1 = r(balance)
-    * repeated identical calls differ at ~1e-16 in KS_Adj (tie order), so compare
-    * to a tolerance rather than bit for bit
-    assert mreldif(B0, B1) < 1e-12
+    * The balance engine breaks ties deterministically, including KS_Adj.
+    assert mreldif(B0, B1) == 0
     assert r(max_smd_adj) == `m0'
     capture graph describe psdash_balance
     assert _rc != 0

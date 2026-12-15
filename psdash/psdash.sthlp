@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.4  29nov2026}{...}
+{* *! version 1.9.5  14dec2026}{...}
 {vieweralsosee "[TE] teffects" "help teffects"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[TE] tebalance" "help tebalance"}{...}
@@ -217,6 +217,20 @@ asks which observations should be excluded before outcome estimation.
 
 {dlgtab:Common options}
 
+{pstd}
+To protect caller data, psdash checks for conflicts with Stata's temporary variable names
+before creating its own variables. If a column starts with a reserved prefix
+such as {cmd:__000001}, rename it before retrying
+({cmd:r(110)}). {opt generate()} also rejects such prefixes and {cmd:_all} ({cmd:r(198)}).
+
+{pstd}
+Use a distinct variable for each treatment level in {opt psvars()}. After
+{cmd:teffects} or {cmd:mlogit}, the observed treatment codes must agree
+with the fitted levels. A score outside [0,1] or a negative supplied
+weight is invalid. If an
+otherwise defined propensity weight overflows, the command stops with
+{cmd:r(459)}. This includes the ESS calculation in {cmd:support, compare}.
+
 {phang}
 {opt covariates(varlist)} specifies the covariates to assess. Auto-detected
 from the estimation command if omitted. Factor-variable and interaction notation
@@ -388,7 +402,7 @@ grid. Histograms use aligned bins within each component.
 {phang}
 {opt sheet(string)} specifies the Excel sheet name. Default is {cmd:"Overlap"}. The name may
 have at most 31 bytes (a multibyte character counts each byte), may not
-contain {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote,
+contain {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote, backtick or dollar sign,
 may not begin or end with an apostrophe, and may not be the reserved name
 {cmd:History} (in any case). It is checked before any computation; an invalid
 name is an error ({cmd:r(198)}).
@@ -413,10 +427,9 @@ exclusive with {opt wvar()}.
 
 {phang}
 {opt vrbounds(# #)} sets the lower and upper variance-ratio bounds used to flag
-imbalance and reported in the summary line. Defaults are {cmd:0.5 2.0}. Binary
-(two-level) covariates are excluded from the variance-ratio count because for a
-two-level covariate the variance ratio is a deterministic function of the SMD
-and carries no additional information; such covariates are listed in a footnote.
+imbalance and reported in the summary line. Defaults are {cmd:0.5 2.0}. Two-level
+covariates are excluded from the variance-ratio count and listed in a
+footnote. Each arm's variance depends on its own prevalence.
 
 {phang}
 {opt nowvar} suppresses automatic weight generation from the propensity
@@ -503,7 +516,7 @@ included when available, with formatted headers and readable column widths.
 {phang}
 {opt sheet(string)} specifies the Excel sheet name. Default is {cmd:"Balance"}. The name may
 have at most 31 bytes (a multibyte character counts each byte), may not
-contain {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote,
+contain {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote, backtick or dollar sign,
 may not begin or end with an apostrophe, and may not be the reserved name
 {cmd:History} (in any case). It is checked before any computation; an invalid
 name is an error ({cmd:r(198)}).
@@ -518,7 +531,7 @@ an adequate causal design. Interpret it alongside prognostic importance and
 the other distribution diagnostics. Variance ratios between 0.5 and 2.0 are
 acceptable (adjust with {opt vrbounds()}); values outside this range indicate scale
 imbalances that SMD alone can miss. The variance ratio is reported but not
-flagged for two-level covariates, where it adds nothing beyond the SMD. KS
+flagged for two-level covariates. KS
 statistics are informational: larger values indicate greater distributional
 separation, but there is no universal verdict threshold. A zero numerator
 variance with positive denominator variance gives VR = 0. A positive numerator
@@ -655,7 +668,7 @@ rows (mean, SD, maximum, CV, ESS, ESS %) when {opt generate()} is used.
 {phang}
 {opt sheet(string)} specifies the Excel sheet name. Default is {cmd:"Weights"}. The name may
 have at most 31 bytes (a multibyte character counts each byte), may not
-contain {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote,
+contain {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote, backtick or dollar sign,
 may not begin or end with an apostrophe, and may not be the reserved name
 {cmd:History} (in any case). It is checked before any computation; an invalid
 name is an error ({cmd:r(198)}).
@@ -766,7 +779,7 @@ row.
 {phang}
 {opt sheet(string)} specifies the Excel sheet name. Default is {cmd:"Support"}. The name may
 have at most 31 bytes (a multibyte character counts each byte), may not
-contain {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote,
+contain {cmd::} {cmd:\} {cmd:/} {cmd:?} {cmd:*} {cmd:[} {cmd:]} or a double quote, backtick or dollar sign,
 may not begin or end with an apostrophe, and may not be the reserved name
 {cmd:History} (in any case). It is checked before any computation; an invalid
 name is an error ({cmd:r(198)}).
@@ -854,7 +867,9 @@ panel. Equivalent to {cmd:psdash detect}.
 {phang}
 {opt report(filename)} writes a multi-sheet Excel workbook ({cmd:.xlsx}) bundling each
 panel's table (Overlap, Balance, Weights, Support) plus a Summary sheet with
-the overall verdict and thresholds. The path is returned in {cmd:r(report)}. If
+the overall verdict and thresholds. On failure, psdash restores the previous
+workbook or removes a new partial file. Only a successful run returns the
+path in {cmd:r(report)}. If
 the workbook cannot be written, the remaining panels still run and print once,
 {opt saving()} still runs, {cmd:r(report)} is not set, and the command exits
 with the write error.
@@ -1215,7 +1230,7 @@ are not a valid multi-arm common-support rule.
 {synopt:{cmd:r(max_vr_adj)}}most deviant adjusted variance ratio{p_end}
 {synopt:{cmd:r(max_ks_raw)}}maximum raw KS statistic{p_end}
 {synopt:{cmd:r(max_ks_adj)}}maximum adjusted KS statistic{p_end}
-{synopt:{cmd:r(n_imbalanced)}}covariates exceeding SMD threshold{p_end}
+{synopt:{cmd:r(n_imbalanced)}}SMD above cutoff or undefined{p_end}
 {synopt:{cmd:r(n_vr_imbalanced)}}nonbinary covariates outside VR bounds{p_end}
 {synopt:{cmd:r(n_vr_imbalanced_raw)}}raw VR findings{p_end}
 {synopt:{cmd:r(n_vr_imbalanced_adj)}}adjusted VR findings, when weighted{p_end}
@@ -1227,7 +1242,7 @@ are not a valid multi-arm common-support rule.
 {synopt:{cmd:r(n_ps_boundary)}}observations with PS exactly 0 or 1{p_end}
 {synopt:{cmd:r(n_ps_near_boundary)}}observations with PS < 0.01 or > 0.99{p_end}
 {synopt:{cmd:r(n_wt_undefined)}}undefined generated weights{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}rows dropped for missing weight or PS{p_end}
 {synopt:{cmd:r(n_warnings)}}machine-readable findings{p_end}
 
 {p2col 5 30 34 2: Macros}{p_end}
@@ -1293,7 +1308,7 @@ include the compared treatment levels.
 {synopt:{cmd:r(n_ps_boundary)}}observations with PS exactly 0 or 1{p_end}
 {synopt:{cmd:r(n_ps_near_boundary)}}observations with PS < 0.01 or > 0.99{p_end}
 {synopt:{cmd:r(n_wt_undefined)}}undefined generated weights{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}rows dropped for missing weight or PS{p_end}
 
 {p2col 5 30 34 2: Macros}{p_end}
 {synopt:{cmd:r(wvar)}}weight variable or {cmd:auto-generated}{p_end}
@@ -1397,12 +1412,12 @@ panel's diagnostics reliably, run that subcommand on its own. In addition:
 {synopt:{cmd:r(N_requested)}}requested cross-sectional observations{p_end}
 {synopt:{cmd:r(N_analysis)}}common panel-analysis observations{p_end}
 {synopt:{cmd:r(n_common_excluded)}}observations excluded from all panels{p_end}
-{synopt:{cmd:r(n_wt_dropped)}}supplied-weight observations dropped for a missing weight or propensity score{p_end}
+{synopt:{cmd:r(n_wt_dropped)}}rows dropped for missing weight or PS{p_end}
 {synopt:{cmd:r(N)}}longitudinal diagnostic-sample N{p_end}
 {synopt:{cmd:r(N_input)}, {cmd:r(N_complete)}, {cmd:r(n_excluded)}}longitudinal sample ledger{p_end}
 {synopt:{cmd:r(n_outside_risk)}}rows outside the producer risk set{p_end}
 {synopt:{cmd:r(n_missing_treatment)}, {cmd:r(n_missing_period)}, {cmd:r(n_missing_ps)}, {cmd:r(n_missing_weight)}}longitudinal input missingness ledger{p_end}
-{synopt:{cmd:r(longitudinal)}}1 for longitudinal diagnostics{p_end}
+{synopt:{cmd:r(longitudinal)}}1 longitudinal, 0 cross-sectional{p_end}
 {synopt:{cmd:r(N_periods)}}number of longitudinal periods{p_end}
 {synopt:{cmd:r(max_pct_outside)}}maximum period percentage outside overlap{p_end}
 {synopt:{cmd:r(mean_wt)}, {cmd:r(sd_wt)}}mean and SD of producer contract weights{p_end}
@@ -1475,7 +1490,7 @@ and {cmd:r(n_excluded)} give the estimation-sample ledger after
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.9.4, 2026-11-29{p_end}
+{pstd}Version 1.9.5, 2026-12-14{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

@@ -34,6 +34,9 @@ if `install_rc' {
     capture shell rm -rf "`_qa_sysroot'"
     exit `install_rc'
 }
+capture log close _all
+log using "validation_psdash.log", replace nomsg
+
 
 foreach f in ///
     "`_qa_sysroot'/psdash_v38_overlap.png" ///
@@ -1216,6 +1219,7 @@ display "Tests run:    " `test_count'
 display "Passed:       " `pass_count'
 display "Failed:       " `fail_count'
 display "RESULT: validation_psdash tests=`test_count' pass=`pass_count' fail=`fail_count' skip=0"
+log close
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"

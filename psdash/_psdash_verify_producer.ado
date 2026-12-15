@@ -1,4 +1,4 @@
-*! _psdash_verify_producer Version 1.9.4  2026/11/29
+*! _psdash_verify_producer Version 1.9.5  2026/12/14
 *! Call a producer package's own validity/signature guard before trusting its
 *! post-estimation contract; fail closed on stale, unsigned, or unverifiable state
 *! Author: Timothy P Copeland, Karolinska Institutet
@@ -64,7 +64,11 @@ program define _psdash_verify_producer, nclass
             * The guard ran and rejected the state. Re-run it so the user sees the
             * producer's own diagnostic message, then fail closed with its rc.
             capture noisily `guardcmd'
-            exit _rc
+            if _rc != `_grc' {
+                display as error "`source' guard returned different results on replay"
+                display as error "  retaining the first rejection, r(`_grc')"
+            }
+            exit `_grc'
         }
 
         _psdash_contract_info `source'
@@ -79,7 +83,7 @@ program define _psdash_verify_producer, nclass
                 inlist("`e(cmd)'", "ltmle", "ltmle_surv") {
             local _found_version "`e(contract_version)'"
         }
-        if "`_found_version'" == "" {
+        else {
             local _found_version : char _dta[`_version_field']
         }
         local _found_num = real("`_found_version'")

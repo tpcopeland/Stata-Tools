@@ -1,4 +1,4 @@
-*! psdash_support Version 1.9.4  2026/11/29
+*! psdash_support Version 1.9.5  2026/12/14
 *! Common support assessment for propensity score analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -73,10 +73,16 @@ program define psdash_support, rclass
     version 16.0
     local _vao = c(varabbrev)
     set varabbrev off
+    local _psd_owned_ps ""
+    * Stata's graph, density and ROC commands write legacy globals.
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        local _saved_`_g' : copy global `_g'
+    }
     local _psdash_side_rc = 0
     local _psdash_return_mode ""
 
     capture noisily {
+    _psdash_check_tempvars
 
     * SYNTAX PARSING
     syntax [anything] [if] [in], ///
@@ -84,7 +90,7 @@ program define psdash_support, rclass
          CRUMP ///
          THReshold(string) ///
          QTRIM(string) ///
-         GPSFLOOR(real 0.01) ///
+         GPSFLOOR(string) ///
          GENerate(name) ///
          replace ///
          COMPare ///
@@ -105,8 +111,20 @@ program define psdash_support, rclass
     if "`xlsx'" != "" {
         _psdash_validate_path, path(`"`xlsx'"') option(xlsx) extension(xlsx)
     }
-    if `"`sheet'"' != "" _psdash_validate_sheet, sheet(`"`sheet'"')
-    if `"`sheet'"' == "" local sheet "Support"
+    if `"`macval(sheet)'"' != "" _psdash_validate_sheet, sheet(`"`macval(sheet)'"')
+    if `"`macval(sheet)'"' == "" local sheet "Support"
+
+    * drop _all removes the entire dataset, even with varabbrev off.
+    if "`generate'" == "_all" {
+        display as error "generate() cannot name _all"
+        exit 198
+    }
+
+    * Even a suffix can be discarded when Stata releases a tempvar.
+    if ustrregexm("`generate'", "^__[0-9A-Z]{6}") {
+        display as error "generate() cannot use a Stata temporary variable prefix"
+        exit 198
+    }
 
     * threshold() and qtrim() are parsed as text so that an omitted option is
     * distinguishable from any value the user can type: -1 is only the internal
@@ -122,7 +140,7 @@ program define psdash_support, rclass
             display as error "`_opt'() must be a number"
             exit 198
         }
-        local `_opt' = real("``_opt''")
+        * Keep both validated literals intact through calculation and return.
         * Range checks run on every supplied value, so a valid value can never
         * equal the -1 marker.
         if "`_opt'" == "threshold" {
@@ -139,6 +157,13 @@ program define psdash_support, rclass
     }
 
     * Validate gpsfloor() (multi-arm practical positivity floor on min_j e_j(X))
+    * syntax real rounds a decimal close to a score before the comparison.
+    if `"`gpsfloor'"' == "" local gpsfloor "0.01"
+    capture confirm number `gpsfloor'
+    if _rc {
+        display as error "gpsfloor() must be a number"
+        exit 198
+    }
     if `gpsfloor' <= 0 | `gpsfloor' >= 1 {
         display as error "gpsfloor() must be strictly between 0 and 1"
         exit 198
@@ -347,7 +372,7 @@ program define psdash_support, rclass
     }
 
     * Set defaults
-    if "`title'" == "" local title "Common Support Assessment"
+    if `"`macval(title)'"' == "" local title "Common Support Assessment"
     if "`name'" == "" local name "psdash_support"
 
     * COMMON SUPPORT ANALYSIS
@@ -367,7 +392,7 @@ program define psdash_support, rclass
     scalar `cs_lower' = r(lower_bound)
     scalar `cs_upper' = r(upper_bound)
     local n_outside = r(n_outside)
-    local pct_outside = r(pct_outside)
+    local pct_outside : display %21x r(pct_outside)
     local n_outside_t = r(n_outside_t)
     local n_outside_c = r(n_outside_c)
 
@@ -395,7 +420,7 @@ program define psdash_support, rclass
             if !missing(`best_alpha') & `best_alpha' >= 0 {
                 local crump_alpha = `best_alpha'
                 local trim_lower = `crump_alpha'
-                local trim_upper = 1 - `crump_alpha'
+                local trim_upper : display %21x 1 - `crump_alpha'
             }
             else {
                 * The helper returns missing only when no PS lies strictly
@@ -414,8 +439,8 @@ program define psdash_support, rclass
 
     if `threshold' != -1 {
         local has_trimming = 1
-        local trim_lower = `threshold'
-        local trim_upper = 1 - `threshold'
+        local trim_lower "`threshold'"
+        local trim_upper : display %21x 1 - `threshold'
 
         quietly {
             count if (`psvar' < `trim_lower' | `psvar' > `trim_upper') & `touse'
@@ -488,7 +513,9 @@ program define psdash_support, rclass
     }
 
     * DISPLAY OUTPUT
-    display as text _n `"`title'"'
+    mata: st_local("_graph_title", subinstr(subinstr(subinstr(st_local("title"), ///
+        char(96), "{c 96}"), char(36), "{c 36}"), char(34), "{c 34}"))
+    display as text _n `"`macval(title)'"'
     display as text "Treatment:         " as result "`treatment'"
     display as text "PS variable:       " as result "`psvar_label'"
     display as text "Observations:      " as result %10.0fc `N'
@@ -571,7 +598,7 @@ program define psdash_support, rclass
         local _pf `"`_pf' | `=string(`pct_outside',"%4.1f")'% outside common support"'
         local ++_pfn
     }
-    if `upper_bound' < `lower_bound' {
+    if `cs_upper' < `cs_lower' {
         display as text "{err}Warning: No common support region (upper < lower bound).{txt}"
         local _pf `"`_pf' | no common support region (upper < lower)"'
         local ++_pfn
@@ -644,6 +671,17 @@ program define psdash_support, rclass
                 if "`_cmp_fitwexp'" != "" {
                     replace `_cmpw' = `_cmpw' * (`_cmp_fitwexp')
                 }
+            }
+            * Only structurally undefined endpoint weights can be omitted.
+            * An overflow (or a missing fit weight) would silently discard a
+            * non-boundary case and report the ESS for a different sample.
+            quietly count if `touse' & missing(`_cmpw') & ///
+                !(`treatment' == 1 & `psvar' == 0 & "`estimand'" != "att") & ///
+                !(`treatment' == 0 & `psvar' == 1 & "`estimand'" != "atc")
+            if r(N) {
+                display as error "compare: `r(N)' IPTW weight(s) cannot be computed"
+                display as error "  check for very small propensity scores or invalid fit weights"
+                exit 459
             }
             quietly count if `touse' & !missing(`_cmpw')
             local _npre = r(N)
@@ -786,7 +824,7 @@ program define psdash_support, rclass
                     legend(order(`legend_keys') `legend_opt') ///
                     xscale(range(0 1)) `xlab_opt' `ylab_opt' ///
                     xtitle("Propensity Score"`tsz') ytitle("Density"`tsz') ///
-                    title(`"`title'"') ///
+                    title(`"`_graph_title'"') ///
                     `xlines' ///
                     name(`name', replace) ///
                     `graphoptions'
@@ -817,8 +855,8 @@ program define psdash_support, rclass
                     local _xv `"`_xv' "`=string(`crump_alpha',"%6.4f")'""'
                 }
             }
-            _psdash_export_kv, xlsx("`xlsx'") sheet(`"`sheet'"') ///
-                title(`"`title'"') keys(`_xk') vals(`_xv')
+            _psdash_export_kv, xlsx("`xlsx'") sheet(`"`macval(sheet)'"') ///
+                title(`"`macval(title)'"') keys(`_xk') vals(`_xv')
             noisily display as text _n "Support table exported to: " as result "`xlsx'"
         }
         local xlsx_rc = _rc
@@ -900,7 +938,7 @@ program define psdash_support, rclass
     }
 
     * Set defaults
-    if "`title'" == "" local title "Common Support Assessment"
+    if `"`macval(title)'"' == "" local title "Common Support Assessment"
     if "`name'" == "" local name "psdash_support"
 
     * Get group labels
@@ -918,7 +956,11 @@ program define psdash_support, rclass
     _psdash_support_stats, treatment(`treatment') samplevar(`touse') ///
         obsps(`obs_ps') levels(`levels') grouppsvars(`_mg_group_psvars') ///
         multigroup(`multigroup') n(`N') gpsfloor(`gpsfloor')
+    tempname x_min_gps
+    scalar `x_min_gps' = r(min_gps)
     foreach lev of local levels {
+        tempname x_mgps_`lev'
+        scalar `x_mgps_`lev'' = r(min_gps_`lev')
         local n_group_`lev' = r(n_group_`lev')
         local min_ps_`lev' = r(min_ps_`lev')
         local max_ps_`lev' = r(max_ps_`lev')
@@ -931,7 +973,7 @@ program define psdash_support, rclass
     scalar `cs_lower' = r(lower_bound)
     scalar `cs_upper' = r(upper_bound)
     local n_outside = r(n_outside)
-    local pct_outside = r(pct_outside)
+    local pct_outside : display %21x r(pct_outside)
     * Full-vector GPS positivity (RB-02)
     local min_gps = r(min_gps)
     local n_gps_violate = r(n_gps_violate)
@@ -960,8 +1002,8 @@ program define psdash_support, rclass
 
     if `threshold' != -1 {
         local has_trimming = 1
-        local trim_lower = `threshold'
-        local trim_upper = 1 - `threshold'
+        local trim_lower "`threshold'"
+        local trim_upper : display %21x 1 - `threshold'
 
         quietly {
             count if `_psd_min_gps' < `trim_lower' & `touse'
@@ -1016,7 +1058,9 @@ program define psdash_support, rclass
     }
 
     * DISPLAY OUTPUT
-    display as text _n `"`title'"'
+    mata: st_local("_graph_title", subinstr(subinstr(subinstr(st_local("title"), ///
+        char(96), "{c 96}"), char(36), "{c 36}"), char(34), "{c 34}"))
+    display as text _n `"`macval(title)'"'
     display as text "Treatment:         " as result "`treatment'" as text " (`K' groups)"
     display as text "PS variable:       " as result "`psvar_label'"
     display as text "Reference group:   " as result "`reference_grp'"
@@ -1165,12 +1209,13 @@ program define psdash_support, rclass
         }
         local _compact_opt ""
         if "`compact'" != "" local _compact_opt "compact(support)"
-        local _graph_floor = cond(`has_trimming', `trim_lower', `gpsfloor')
+        local _graph_floor "`gpsfloor'"
+        if `has_trimming' local _graph_floor "`trim_lower'"
 
         capture noisily _psdash_mgps_graph, treatment(`treatment') ///
             samplevar(`touse') psvars(`_mg_group_psvars') levels(`levels') ///
             name(`name') gpsfloor(`_graph_floor') ///
-            title(`"`title'"') `_saving_opt' `_scheme_opt' `_graphoptions_opt' ///
+            title(`"`_graph_title'"') `_saving_opt' `_scheme_opt' `_graphoptions_opt' ///
             `_compact_opt' `_panel'
         local graph_rc = _rc
         if `graph_rc' {
@@ -1207,8 +1252,8 @@ program define psdash_support, rclass
                 local _xk `"`_xk' "Trim floor (every GPS component)" "Trimmed (N)" "Trimmed (%)" "Remaining N""'
                 local _xv `"`_xv' "`=string(`trim_lower',"%6.4f")'" "`n_trimmed'" "`=string(`pct_trimmed',"%5.2f")'" "`=`N'-`n_trimmed''""'
             }
-            _psdash_export_kv, xlsx("`xlsx'") sheet(`"`sheet'"') ///
-                title(`"`title'"') keys(`_xk') vals(`_xv')
+            _psdash_export_kv, xlsx("`xlsx'") sheet(`"`macval(sheet)'"') ///
+                title(`"`macval(title)'"') keys(`_xk') vals(`_xv')
             noisily display as text _n "Support table exported to: " as result "`xlsx'"
         }
         local xlsx_rc = _rc
@@ -1221,8 +1266,13 @@ program define psdash_support, rclass
 
     }
     local rc = _rc
-    * Multi-valued teffects PS columns are named <psout>_<level>.
-    if "`ps_auto'" != "" capture drop `ps_auto'_*
+    foreach _g in S_1 S_2 S_3 S_4 T_gm_fix_span {
+        global `_g' : copy local _saved_`_g'
+    }
+    * Only remove columns actually created by the detector.
+    foreach _owned_ps of local _psd_owned_ps {
+        capture drop `_owned_ps'
+    }
     set varabbrev `_vao'
     if `rc' == 0 & "`_psdash_return_mode'" != "" {
         if `_psdash_side_rc' {
@@ -1276,14 +1326,14 @@ program define psdash_support, rclass
             foreach lev of local levels {
                 return scalar N_group_`lev' = `n_group_`lev''
                 return scalar n_outside_group_`lev' = `n_outside_`lev''
-                return scalar min_gps_group_`lev' = `min_gps_`lev''
+                return scalar min_gps_group_`lev' = `x_mgps_`lev''
             }
             return scalar lower_bound = `cs_lower'
             return scalar upper_bound = `cs_upper'
             return scalar n_outside = `n_outside'
             return scalar pct_outside = `pct_outside'
             * Full-vector GPS positivity (RB-02)
-            return scalar min_gps = `min_gps'
+            return scalar min_gps = `x_min_gps'
             return scalar n_gps_violate = `n_gps_violate'
             return scalar pct_gps_violate = `pct_gps_violate'
             return scalar gps_floor = `gpsfloor'

@@ -9,6 +9,7 @@
 version 16.0
 clear all
 capture log close _all
+log using "test_quiet_warnings.log", replace nomsg
 do "`c(pwd)'/_psdash_bootstrap.do"
 local tests = 0
 local pass = 0
@@ -84,7 +85,7 @@ program define _qw_checkq
     _qw_run loud "`f'" "`cmd'"
     assert r(rc) == 0
     _qw_hits "`f'"
-    assert r(n) >= 1
+    assert !missing(r(n)) & r(n) >= 1
 end
 
 clear
@@ -115,7 +116,7 @@ program define _qw_check
     _qw_run loud "`f'" "`cmd'"
     assert r(rc) == 0
     _qw_hits "`f'"
-    assert r(n) >= 1
+    assert !missing(r(n)) & r(n) >= 1
 end
 
 local ++tests
