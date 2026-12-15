@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.1.0  12nov2026}{...}
+{* *! version 1.1.1  15dec2026}{...}
 {vieweralsosee "[G] graph twoway" "help twoway"}{...}
 {vieweralsosee "estimates store" "help estimates store"}{...}
 {viewerjumpto "Syntax" "eplot##syntax"}{...}
@@ -98,7 +98,7 @@ Plot from a graph-ready frame:
 {synopt:{opt eff:ect(string[, atnull])}}effect-axis title{p_end}
 {synopt:{opt val:ues}}annotate rows with formatted effects{p_end}
 {synopt:{opt vf:ormat(fmt)}}format for values; default {cmd:%24.2f}{p_end}
-{synopt:{opt vsep(string)}}text between the two limits in values; default a comma and a space{p_end}
+{synopt:{opt vsep(string)}}separator between confidence limits{p_end}
 {synopt:{opt vg:ap(#)}}values-column gap; default 0.15{p_end}
 {synopt:{opt vs:ize(textsizestyle)}}values text size; default {cmd:vsmall}{p_end}
 {synopt:{opt vc:olor(colorstyle)}}values text color; default {cmd:gs4}{p_end}
@@ -202,7 +202,8 @@ graph command, so the number of rows is bounded by Stata's macro length
 
 {phang2}
 {bf:2. Estimates mode} — you supply nothing, a single {cmd:.} (for the active model), or
-a list of stored estimate names. {cmd:eplot} reads coefficients directly from the
+a list of stored estimate names. Each {cmd:.} in a list refers to the model active
+when {cmd:eplot} was called. {cmd:eplot} reads coefficients directly from the
 estimation results. This is the fastest path from model to plot: run a
 regression, then type {cmd:eplot .} to see the coefficients. Multiple stored
 estimates can be overlaid for model comparison.
@@ -210,7 +211,9 @@ estimates can be overlaid for model comparison.
 {pmore}
 For estimation results with multiple equations, repeated coefficient names
 retain their equation prefix so distinct effects are not overlaid. Single-equation
-models continue to align by coefficient name in multi-model comparisons. Plotting
+models continue to align by coefficient name in multi-model comparisons. If
+selected coefficients within one model still share a name after equation
+prefixes are included, {cmd:eplot} exits with {cmd:r(498)}. Plotting
 named estimates preserves the caller's active estimation results, including an
 initially empty {cmd:e()} state or results posted by {cmd:ereturn post} without
 {cmd:e(cmd)}. Parameters in the {cmd:/} equation (cutpoints, variance
@@ -410,7 +413,8 @@ specifies which coefficients to keep. All others are dropped. Wildcards
 {cmd:*} and {cmd:?} are supported. Example: {cmd:keep(mpg weight)} keeps only
 those two coefficients. In data and frame modes the names are matched against
 the source {opt labels()} values, including structural rows such as headers and
-spacers, before {opt coeflabels()} renames anything. In estimates and matrix
+spacers, before {opt coeflabels()} renames anything. A colon in a source label is
+literal. In estimates and matrix
 modes a name matches the plotted name, the name without its equation prefix,
 or the full {it:eq}{cmd::}{it:name}, so {cmd:keep(price:mpg)} and
 {cmd:keep(price:*)} select by equation whether or not the plotted names show
@@ -547,7 +551,10 @@ the estimation scale. Useful for rescaling units (e.g., per 10-unit increase). W
 {opt eform} the multiplication comes first, so {cmd:rescale(10)} plots
 exp(10{it:b}), the ratio per 10 units. With a negative multiplier, {cmd:eplot}
 swaps the transformed endpoints so the lower limit remains less than or equal
-to the upper limit. The factor must be nonmissing and nonzero.
+to the upper limit. The factor must be nonmissing and nonzero. If
+a computed estimate or limit overflows, or if scaling a nonzero value or
+exponentiating a value yields zero, {cmd:eplot} exits with {cmd:r(198)}
+before replacing an export frame.
 
 {dlgtab:Reference lines}
 
@@ -625,7 +632,7 @@ whatever {cmd:c(level)} is, and changes no interval.
 
 {phang}
 {opt noci}
-suppresses all interval geometry. Regular-effect whiskers are omitted, and
+suppresses all interval geometry. Confidence and prediction whiskers are omitted, and
 pooled rows (data/frame {opt type()} 3 and 5) are drawn as plain markers
 instead of diamonds, because the diamond encodes the interval in its
 width. Only point estimates are plotted, and the axis range is set by them
@@ -980,9 +987,10 @@ passes additional options to the graph legend. Default is
 sets the marker color. Default is {cmd:navy}. A color given as an RGB
 triplet is drawn as specified, for example {cmd:mcolor("0 128 0")}. Every
 color option ({opt mcolor()}, {opt cicolor()}, {opt sigcolor()},
-{opt insigncolor()}, and each {opt palette()} entry) must name exactly one
-valid color: a color name, optionally with intensity and opacity
-({cmd:navy*.5}, {cmd:navy%50}), or a quoted RGB, CMYK, or HSV value (see
+{opt insigncolor()}, {opt vcolor()}, and each {opt palette()} entry) must name exactly one
+valid color. Intensity and opacity modifiers may appear in either order
+({cmd:navy*.5%50} or {cmd:navy%50*.5}). Opacity is an integer from 0 to 100. Supply
+a color name or a quoted RGB, CMYK, or HSV value (see
 {help colorstyle}): RGB is three integers from 0 to 255, CMYK four integers
 from 0 to 255 or four proportions from 0 to 1, and HSV a hue from 0 to 360
 with a saturation and value from 0 to 1. A list of colors where one is
@@ -1348,7 +1356,11 @@ custom text.
 {cmd:r(pvalues)} is returned in data and frame modes when {opt pvalue()} is
 supplied, in estimates mode for a single model, and in 2-column matrix mode
 when {opt stars} is specified; in matrix mode it has one row per
-{cmd:r(table)} row, missing for a row with a zero standard error. Neither
+{cmd:r(table)} row, missing for each row with a zero standard error, even if
+all are zero. If the absolute test statistic overflows, the normal tail
+rounds to zero. If the t statistic, its square, or its square divided by
+the degrees of freedom overflows, {cmd:eplot} exits with {cmd:r(198)}
+because the tail probability may still be nonzero. Neither
 matrix is returned for more than {cmd:c(max_matdim)} rows (a note says so).
 
 {pstd}
@@ -1365,9 +1377,9 @@ regular type-1 effects. In estimates mode, {cmd:r(k)} is the number of distinct
 coefficient rows, not the number of model-by-coefficient entries.
 
 {pstd}
-Returned matrices use plotted labels as row names when Stata permits them. Labels
-that cannot be represented as matrix stripes leave the graph unchanged
-but cause all returned row names to fall back to {cmd:row1}, {cmd:row2}, and so on.
+Returned matrices use plotted labels as row names when Stata permits them. If
+a label cannot be stored, only that row gets the positional name
+{cmd:row}{it:#}. The graph retains the original label.
 
 
 {marker references}{...}
@@ -1414,7 +1426,7 @@ alone.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.1.0, 2026-11-12{p_end}
+{pstd}Version 1.1.1, 2026-12-15{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

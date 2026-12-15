@@ -182,6 +182,7 @@ local ++test_count
 capture noisily {
     clear
     quietly set obs 5
+    * expect: EXACT
     qa_hostile_times, generate(t)
     local down `r(down)'
     local up `r(up)'

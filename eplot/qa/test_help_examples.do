@@ -21,7 +21,15 @@ local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
 do "`qa_dir'/_eplot_qa_common.do"
 quietly _eplot_qa_bootstrap
+* Earlier suites put the source tree first. Require the sandboxed install
+* to supply both the command and its help even when adopath survived clear all.
+adopath ++ PLUS
 discard
+foreach ext in ado sthlp {
+    quietly findfile eplot.`ext'
+    assert strpos("`r(fn)'", "`c(sysdir_plus)'") == 1
+    if "`ext'" == "sthlp" local installed_help "`r(fn)'"
+}
 
 local test_count 0
 local pass_count 0
@@ -116,7 +124,7 @@ end
 **# eplot.sthlp Examples section
 tempfile hx
 local hxdo "`hx'_sthlp.do"
-mata: st_local("n_sthlp", strofreal(_hx_sthlp("`pkg_dir'/eplot.sthlp", "`hxdo'")))
+mata: st_local("n_sthlp", strofreal(_hx_sthlp("`installed_help'", "`hxdo'")))
 * Extract the README blocks now: the examples below run clear all, which
 * also clears these Mata functions.
 mata: st_local("rr", invtokens(strofreal(_hx_readme("`pkg_dir'/README.md", "`hx'_readme"))))

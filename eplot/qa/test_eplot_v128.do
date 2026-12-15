@@ -173,6 +173,7 @@ capture noisily {
     assert strpos(`"`graphcmd'"', "Odds Ratio (95% CI)") > 0
     assert "`e(cmd)'" == "regress"
     matrix B_after = e(b)
+    assert !matmissing(B_before) & !matmissing(B_after)
     assert mreldif(B_before, B_after) < 1e-12
     quietly count if e(sample)
     assert r(N) == `sample_before'

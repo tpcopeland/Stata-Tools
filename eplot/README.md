@@ -2,9 +2,9 @@
 
 # eplot — Forest and coefficient plots from any source
 
-**Version 1.1.0** | 2026-11-12
+**Version 1.1.1** | 2026-12-15
 
-[![version](https://img.shields.io/badge/version-1.1.0-1a5f91?style=flat-square) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.1.1-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Key Options](#key-options)** · **[Gallery](#gallery)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -99,7 +99,7 @@ Data mode uses the three variables as estimate, lower confidence limit, and uppe
 
 Frame mode requires numeric `estimate`, `ll`, and `ul` variables unless `estimate()`, `ll()`, and `ul()` override those names. It automatically uses string `label`, numeric or string `rowtype` or `type`, numeric `weight` or `weights`, and numeric `pvalue` variables when they are present; `type()` and `rowtype()` are mutually exclusive. Frame mode reuses the data-mode plotting options, including groups, headers, pooled rows, weights, prediction intervals, and heterogeneity notes.
 
-The optional `tabtools` bridge lets `regtab`, `effecttab`, `comptab`, and `hrcomptab` produce companion frames for `eplot, frame()`. The repository demo documents that workflow and requires sibling `tabtools` and `tc_schemes` packages, the `_data/` fixtures, and Stata 17 or later.
+The optional `tabtools` bridge lets `regtab`, `effecttab`, `comptab`, and `hrcomptab` produce companion frames for `eplot, frame()`. The repository demo uses the sibling `tc_schemes` package for its graph scheme.
 
 ## Worked Examples
 
@@ -308,7 +308,7 @@ Data/frame `type()` values are 0 = header, 1 = regular effect, 2 = missing/exclu
 | `xline(numlist[, line_options label(strlist[, size() color() placement()])])` | D, E, M, F | Add reference lines; repeatable, one style per occurrence; bare positions use a light dashed style; `label()` gives one label per line, drawn at the top of the plot beside the line (left of it in the right half of the axis; a row above the header with `values`; beside the first row in vertical layout) |
 | `xlabel(spec)` | D, E, M, F | Set effect-axis ticks in either orientation; the axis range extends to every numeric tick; draws no grid (including a scheme grid) unless its suboptions include `grid` |
 | `nogrid` | D, E, M, F | Suppress the grid `eplot` draws with its default ticks |
-| `null(#[, line_options])` | D, E, M, F | Nonmissing null line position; default is `0`, or `1` with `eform`; line options replace the dashed gray style; not drawn when off the axis |
+| `null(#[, line_options])` | D, E, M, F | Nonmissing null line position; default is `0`, or `1` with `eform` or `logscale`; line options replace the dashed gray style; not drawn when off the axis |
 | `nonull` | D, E, M, F | Suppress the null line |
 | `level(#)` | D, E, M, F | Confidence level for constructed intervals; default is current `c(level)`, normally 95; in data/frame mode it only labels the default title, which reads 95 without it |
 | `noci` | D, E, M, F | Suppress all interval geometry: whiskers are omitted and data/frame pooled rows are drawn as markers rather than diamonds; the axis ranges on the point estimates |
@@ -383,11 +383,11 @@ After a successful call, `eplot` returns r-class results. Use `return list` and 
 | `r(table)` | Matrix | `b`, `ll`, and `ul` columns; multi-model estimates use `b_1 ll_1 ul_1 ...` |
 | `r(pvalues)` | Matrix | P-values when supplied in data/frame mode, available for one-model estimates, or requested for a two-column matrix with `stars` |
 
-For a single estimates model or a matrix, `r(table)` is k × 3. For multiple estimates it is k × (3 × number of models), with three columns per model. Data- and frame-mode pooled subgroup and overall rows appear in `r(table)` even though `r(k)` counts regular type-1 rows. Returned matrices use plotted labels as row names when Stata permits them; otherwise they fall back to `row1`, `row2`, and so on without truncating the graph labels.
+For a single estimates model or a matrix, `r(table)` is k × 3. For multiple estimates it is k × (3 × number of models), with three columns per model. Data- and frame-mode pooled subgroup and overall rows appear in `r(table)` even though `r(k)` counts regular type-1 rows. Returned matrices use plotted labels as row names when Stata permits them; each unrepresentable label falls back to its own `row#` without changing the graph or other row names.
 
 ## Assumptions and Limits
 
-- Data and frame modes take confidence limits from supplied variables; `level()` is only for intervals constructed in estimates and matrix modes.
+- With supplied confidence limits, `level()` changes the default title only. Estimates and two-column matrix inputs use it to calculate the limits.
 - In data and frame modes an effect row needs an estimate and both limits. A row with no estimate, or with neither limit, is left out of the plot with a note naming it; give it `type()` code 2 to keep it as a labelled row. A row with exactly one missing limit exits with `r(198)`.
 - Estimates-mode intervals and p-values use the t distribution with `e(df_r)`, or with parameter-specific degrees of freedom when the estimator posts them (`e(df_mi)` after `mi estimate, post`; `e(df)` after `mixed, dfmethod()`), and the normal distribution otherwise. Parameters in the `/` equation and the variance components of `mixed` (its equations after the first `e(k_f)` fixed-effect coefficients) are omitted with a note. Omitted and base-level terms (exactly zero variance) are not plotted.
 - Supplied lower confidence limits may not exceed upper limits; prediction limits must be complete ordered pairs; two-column matrix standard errors must be nonnegative; and all required matrix cells must be nonmissing.
@@ -421,6 +421,15 @@ Related commands:
 ## QA
 
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
+
+## Version History
+
+### 1.1.1 (2026-12-15)
+
+- Preserved the active model for every `.` in comparisons and kept coefficients with spaces aligned with their estimates. Ambiguous names within a model now stop the plot.
+- Fixed selection of long labels and labels containing colons or dollar signs. Generated headers now keep their own text, and tied matrix rows retain their input order. Returned row names no longer inherit the previous row’s equation.
+- Added range checks before drawing or replacing a frame. Extreme test statistics no longer cause missing or misaligned p-values. Two-column matrices with `stars` return one p-value per row even when every standard error is zero.
+- Fixed frame option handling, hidden prediction intervals under `noci`, color opacity checks, and scientific notation in the values column.
 
 ## Author
 

@@ -339,7 +339,8 @@ capture noisily {
     local e3 "glm foreign mpg, family(binomial) link(logit)"
     local o3 "eform"
     local s4 "`auto'"
-    local e4 "glm foreign mpg, family(binomial) link(log)"
+    * mpg drives fitted probabilities to the boundary on auto.
+    local e4 "glm foreign headroom, family(binomial) link(log) iterate(35)"
     local o4 "eform"
     local s5 "`auto'"
     local e5 "glm rep78 mpg, family(poisson) link(log)"
@@ -384,6 +385,8 @@ capture noisily {
         quietly `s`i''
         if "`t`i''" != "" quietly `t`i''
         quietly `e`i''
+        local fit_scalars : e(scalars)
+        if `: list posof "converged" in fit_scalars' assert e(converged) == 1
         local ecmd "`e(cmd)'"
         * Replay through the user-facing command (meglm/gsem post cmd2).
         if "`e(cmd2)'" != "" local ecmd "`e(cmd2)'"

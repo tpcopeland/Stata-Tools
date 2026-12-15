@@ -68,3 +68,43 @@ program define _eplot_qa_result
         file close `_fh'
     }
 end
+
+* Only a single, reconciled, suite-specific result can credit a lane.
+* Return the number of cases actually passed, excluding permitted skips.
+capture program drop _eplot_qa_read_result
+program define _eplot_qa_read_result, rclass
+    version 16.0
+    * A do-file stem need not fit in a 32-character Stata identifier.
+    syntax using/, SUITE(string) MODE(name)
+    if !regexm("`suite'", "^[A-Za-z0-9_]+$") exit 198
+    confirm file `"`using'"'
+    tempname fh
+    file open `fh' using `"`using'"', read text
+    file read `fh' line
+    file read `fh' extra
+    local more = !r(eof)
+    file close `fh'
+
+    if `more' {
+        display as error "Multiple lines in RESULT sentinel for `suite'"
+        exit 459
+    }
+    if !regexm(`"`macval(line)'"', ///
+        "^RESULT: `suite' tests=([0-9]+) pass=([0-9]+) fail=([0-9]+) skip=([0-9]+)$") {
+        display as error "Malformed or misnamed RESULT sentinel for `suite'"
+        exit 459
+    }
+    local tests = real(regexs(1))
+    local pass = real(regexs(2))
+    local fail = real(regexs(3))
+    local skip = real(regexs(4))
+    if missing(`tests', `pass', `fail', `skip') | `tests' != `pass' + `fail' + `skip' {
+        display as error "RESULT counts do not reconcile for `suite'"
+        exit 459
+    }
+    if `fail' > 0 | `pass' == 0 | ("`mode'" == "full" & `skip' > 0) {
+        display as error "Unacceptable RESULT for `suite' in `mode' mode (pass=`pass', fail=`fail', skip=`skip')"
+        exit 459
+    }
+    return scalar cases = `pass'
+end

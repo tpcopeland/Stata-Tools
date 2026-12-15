@@ -191,6 +191,7 @@ capture noisily {
     eplot m1, name(v151_t7, replace)
     confirm matrix e(b)
     assert colsof(e(b)) == 2
+    assert !matmissing(e(b)) & !matmissing(saved)
     assert mreldif(e(b), saved) == 0
 }
 if _rc == 0 local ++pass_count

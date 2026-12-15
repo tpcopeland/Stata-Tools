@@ -100,6 +100,7 @@ capture noisily {
     assert rowsof(r(table)) == 2
     assert "`e(cmd)'" == "`before_cmd'"
     matrix after_b = e(b)
+    assert !matmissing(before_b) & !matmissing(after_b)
     assert mreldif(before_b, after_b) < 1e-12
 }
 if _rc == 0 {

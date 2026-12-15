@@ -323,17 +323,20 @@ capture noisily {
     assert r(xt_n) == 1
     assert !missing(`big', r(xt_size))
     assert `big' > r(xt_size) * 1.1
+    assert !missing(r(xt_x), r(axis_mid), r(width))
     assert abs(r(xt_x) - r(axis_mid)) < 0.01 * r(width)
     * Unquoted and multi-line xtitle() text.
     eplot es lci uci, labels(lab) values logscale vtitle("HR (95% CI)") ///
         xtitle(Plain words) `dims' name(v172_g7c, replace)
     _v172_geom, graph(v172_g7c) xtitle("Plain words")
     assert r(xt_n) == 1
+    assert !missing(r(xt_x), r(axis_mid), r(width))
     assert abs(r(xt_x) - r(axis_mid)) < 0.01 * r(width)
     eplot es lci uci, labels(lab) values logscale vtitle("HR (95% CI)") ///
         xtitle("Line one" "Line two") `dims' name(v172_g7d, replace)
     _v172_geom, graph(v172_g7d) xtitle("Line two")
     assert r(xt_n) == 1
+    assert !missing(r(xt_x), r(axis_mid), r(width))
     assert abs(r(xt_x) - r(axis_mid)) < 0.01 * r(width)
 }
 if _rc == 0 {

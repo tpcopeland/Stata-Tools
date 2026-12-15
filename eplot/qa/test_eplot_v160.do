@@ -742,6 +742,7 @@ capture noisily {
     }
     eplot, frame(v160_ex) logscale nodraw
     matrix B = r(table)
+    assert !matmissing(A) & !matmissing(B)
     assert mreldif(A, B) < 1e-12
     capture noisily eplot, frame(v160_ex) export(v160_ex, replace) nodraw
     assert _rc == 198

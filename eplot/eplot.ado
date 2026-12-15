@@ -1,4 +1,4 @@
-*! eplot Version 1.1.0  2026/11/12
+*! eplot Version 1.1.1  2026/12/15
 *! Unified effect plotting command for forest plots and coefficient plots
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -13,7 +13,7 @@ Unified syntax for effect visualization:
     eplot [namelist], [options]
 
   From matrix:
-    eplot matrix(matname), [options]
+    eplot, matrix(matname) [options]
 
   From graph-ready frame:
     eplot, frame(framename) [options]
@@ -51,7 +51,7 @@ program define eplot, rclass
         local _dispatched 1
 
         if "`mode'" == "data" {
-            _eplot_data `0'
+            _eplot_data "" `0'
         }
         else if "`mode'" == "estimates" {
             _eplot_estimates `0'
@@ -243,7 +243,7 @@ program define _eplot_frame, rclass
     local _orig_varabbrev = c(varabbrev)
     local _orig_frame "`c(frame)'"
     local _frame_created 0
-    local _fa_global 0
+    local _frame_auto ""
     local _data_rc 0
     local _data_ran 0
     set varabbrev off
@@ -278,8 +278,6 @@ program define _eplot_frame, rclass
         frame copy `frame' `_workframe'
         local _frame_created 1
         frame change `_workframe'
-        // A characteristic copied from the source frame claims nothing.
-        char _dta[_eplot_frameauto]
 
         local 0 `"`_input'"'
         syntax [if] [in] , FRame(name) ///
@@ -385,17 +383,6 @@ program define _eplot_frame, rclass
         }
 
         local _data_opts `"`options'"'
-        // The frame columns used without being named reach data mode
-        // through a characteristic of eplot's own work frame, keyed to a
-        // token made for this call and held in a global that is cleared on
-        // every exit, so a characteristic set by hand never matches.
-        if "`_frame_auto'" != "" {
-            tempname _fa_tok
-            local _fa_tok "`_fa_tok'_`=subinstr("`c(current_time)'", ":", "", .)'_`=strlen(`"`macval(_input)'"')'"
-            global EPLOT_FRAMEAUTO_TOKEN "`_fa_tok'"
-            local _fa_global 1
-            char _dta[_eplot_frameauto] `"`_fa_tok' `_frame_auto'"'
-        }
         if "`labels'" != "" {
             local _data_opts `"labels(`labels') `_data_opts'"'
         }
@@ -413,11 +400,10 @@ program define _eplot_frame, rclass
         }
 
         local _data_ran 1
-        capture noisily _eplot_data `estimate' `ll' `ul' `if' `in', `_data_opts'
+        capture noisily _eplot_data "`_frame_auto'" `estimate' `ll' `ul' `if' `in', `_data_opts'
         local _data_rc = _rc
     }
     local rc = _rc
-    if `_fa_global' global EPLOT_FRAMEAUTO_TOKEN
 
     local _cleanup_rc = 0
     capture frame change `_orig_frame'
@@ -458,6 +444,10 @@ program define _eplot_data, rclass
     local _r_cmd ""
     set varabbrev off
     capture noisily {
+        // Only _eplot_frame may supply auto-detected columns. The public
+        // data route always prepends an empty argument, regardless of
+        // options, globals or characteristics in the caller's dataset.
+        gettoken frameauto 0 : 0
         syntax varlist(numeric min=3 max=3) [if] [in] , ///
             [ ///
             /// Data options
@@ -630,18 +620,6 @@ program define _eplot_data, rclass
     local es_var `1'
     local lci_var `2'
     local uci_var `3'
-
-    // Auto-detected frame() columns (set by _eplot_frame on its work frame).
-    local frameauto ""
-    local _fa : char _dta[_eplot_frameauto]
-    if `"`_fa'"' != "" {
-        gettoken _fa_frame _fa_list : _fa
-        // Honoured only with the token of the frame() call in progress.
-        if `"$EPLOT_FRAMEAUTO_TOKEN"' != "" & "`_fa_frame'" == `"$EPLOT_FRAMEAUTO_TOKEN"' {
-            local frameauto "`_fa_list'"
-            char _dta[_eplot_frameauto]
-        }
-    }
 
     // Mark sample: capture if/in first, then exclude missing values
     marksample touse, novarlist
@@ -955,53 +933,26 @@ program define _eplot_data, rclass
         }
     }
 
-    // Apply rescale after validating the source interval. A negative factor
-    // reverses the endpoints, so swap them to preserve the ll <= ul contract.
-    // rescale() acts on the estimation scale: with eform it runs before the
-    // exponentiation, so rescale(10) plots exp(10*b), the ratio per 10 units.
-    // exp() preserves order, so the interval check above on the supplied
-    // limits holds for the exponentiated ones.
-    if `rescale' != 1 {
-        tempvar unscaled_lci
-        quietly gen double `unscaled_lci' = `lci'
-        quietly replace `es' = `es' * `rescale'
-        if `rescale' > 0 {
-            quietly replace `lci' = `lci' * `rescale'
-            quietly replace `uci' = `uci' * `rescale'
-        }
-        else {
-            quietly replace `lci' = `uci' * `rescale'
-            quietly replace `uci' = `unscaled_lci' * `rescale'
-        }
-    }
-    if "`eform'" != "" {
-        quietly replace `es' = exp(`es')
-        quietly replace `lci' = exp(`lci')
-        quietly replace `uci' = exp(`uci')
-    }
-
     // Labels.  `label_str' carries the SOURCE row identity until display
     // labels are applied further below: keep()/drop(), order(), groups(), and
     // headers() all key on it, matching the estimates-mode composition rule.
     if "`labels'" != "" {
-        quietly gen str244 `label_str' = `labels'
+        // Let Stata size the string from the data. A fixed width could
+        // merge distinct identities before selection and export.
+        quietly gen str `label_str' = `labels'
     }
     else {
         quietly gen str244 `label_str' = "Row " + string(`obsno')
     }
 
-    // Apply keep/drop against the source identities
-    // Rows removed by keep() still count as matched for drop().
-    local _known ""
-    if `"`keep'"' != "" & `"`drop'"' != "" {
-        quietly levelsof `label_str', local(_known)
-    }
+    // Match both filters on the source rows. Serializing labels through
+    // levelsof would let a dollar sign expand into a caller's global.
     if `"`keep'"' != "" {
-        _eplot_apply_keep `label_str', keep(`keep')
+        _eplot_apply_keep `label_str', keep(`keep') drop(`drop')
+        local drop ""
     }
     if `"`drop'"' != "" | "`_auto_drop'" != "" {
-        _eplot_apply_drop `label_str', drop(`drop') optional(`_auto_drop') ///
-            known(`_known')
+        _eplot_apply_drop `label_str', drop(`drop') optional(`_auto_drop')
     }
     if `"`keep'"' != "" | `"`drop'"' != "" | "`_auto_drop'" != "" {
         quietly count
@@ -1019,6 +970,10 @@ program define _eplot_data, rclass
         local N = _N
         quietly replace `id' = _n
     }
+
+    // Check transformations only on rows retained for display.
+    _eplot_transform `es' `lci' `uci' if inlist(`rowtype', 1, 3, 5), ///
+        rescale(`rescale') `eform'
 
     // Weighted markers must map every plotted effect row to a usable box
     // size; a missing or nonpositive weight silently omits that row's marker
@@ -1064,13 +1019,20 @@ program define _eplot_data, rclass
             restore
             exit 198
         }
-        quietly replace `order_rank' = 1000 + `id' if missing(`order_rank')
+        quietly replace `order_rank' = `o' + `id' if missing(`order_rank')
         // Rows sharing a label share a rank; `id' keeps them in input order.
         sort `order_rank' `id'
     }
 
     // Calculate positions (yscale(reverse) puts low values at top)
     quietly gen double `pos' = _n
+
+    // Generated headers, gaps and hetrow text must never become source
+    // names for later headers() or coeflabels() specifications.
+    if `"`headers'`coeflabels'"' != "" {
+        tempvar label_key
+        quietly clonevar `label_key' = `label_str'
+    }
 
     // Process groups - insert headers and adjust positions
     local n_groups 0
@@ -1084,7 +1046,8 @@ program define _eplot_data, rclass
 
     // Process headers
     if `"`headers'"' != "" {
-        _eplot_process_headers `pos' `label_str' `rowtype', headers(`headers')
+        _eplot_process_headers `pos' `label_str' `rowtype', ///
+            headers(`headers') key(`label_key')
     }
     quietly replace `grp_id' = 0 if missing(`grp_id')
 
@@ -1143,7 +1106,7 @@ program define _eplot_data, rclass
     // headers() all key on the unmodified source identities, exactly as in
     // estimates mode.
     if `"`coeflabels'"' != "" {
-        _eplot_apply_coeflabels `label_str', coeflabels(`coeflabels')
+        _eplot_apply_coeflabels `label_str', coeflabels(`coeflabels') key(`label_key')
     }
 
     // Significance coloring flag (data mode)
@@ -1178,27 +1141,15 @@ program define _eplot_data, rclass
     }
 
 
-    // Prediction intervals (data mode)
+    // Validate supplied pairs above even with noci. Hidden intervals
+    // contribute neither whiskers nor axis limits.
+    if "`noci'" != "" local pi ""
     tempvar pi_lci pi_uci
     if "`pi'" != "" {
         quietly gen double `pi_lci' = `pi_lci_var'
         quietly gen double `pi_uci' = `pi_uci_var'
-        if `rescale' != 1 {
-            tempvar unscaled_pi_lci
-            quietly gen double `unscaled_pi_lci' = `pi_lci'
-            if `rescale' > 0 {
-                quietly replace `pi_lci' = `pi_lci' * `rescale'
-                quietly replace `pi_uci' = `pi_uci' * `rescale'
-            }
-            else {
-                quietly replace `pi_lci' = `pi_uci' * `rescale'
-                quietly replace `pi_uci' = `unscaled_pi_lci' * `rescale'
-            }
-        }
-        if "`eform'" != "" {
-            quietly replace `pi_lci' = exp(`pi_lci')
-            quietly replace `pi_uci' = exp(`pi_uci')
-        }
+        _eplot_transform `pi_lci' `pi_uci' if inlist(`rowtype', 1, 3, 5) & ///
+            !missing(`pi_lci_var'), rescale(`rescale') `eform'
     }
     else {
         quietly gen double `pi_lci' = .
@@ -2145,12 +2096,9 @@ program define _eplot_estimates, rclass
     scalar `zcrit' = invnormal(1 - (1 - `level'/100)/2)
 
     // ====== Identify "." model (current estimates) ======
-    local dot_idx 0
-    forvalues m = 1/`n_models' {
-        if "`: word `m' of `estlist''" == "." {
-            local dot_idx `m'
-        }
-    }
+    // Snapshot once. Every dot must use this snapshot, including dots
+    // that follow a named model already restored during the loop.
+    local has_dot : list posof "." in estlist
 
     // Active results are identified by e(b) as well as e(cmd): ereturn post
     // leaves e(cmd) empty, and those results must be neither refused nor
@@ -2159,7 +2107,7 @@ program define _eplot_estimates, rclass
     local had_est = (!_rc | "`e(cmd)'" != "")
 
     // Validate current estimates if needed
-    if `dot_idx' > 0 {
+    if `has_dot' {
         if !`had_est' {
             display as error "no estimation results found"
             display as error "run a regression command first, or specify stored estimate names"
@@ -2178,7 +2126,7 @@ program define _eplot_estimates, rclass
     }
 
     // Extract "." matrices before any estimates restore
-    if `dot_idx' > 0 {
+    if `has_dot' {
         tempname b_dot V_dot dfv_dot
         // matrix X = e(b) succeeds with a 0 x 0 matrix when e(b) is
         // absent, so existence must be confirmed explicitly.
@@ -2234,7 +2182,7 @@ program define _eplot_estimates, rclass
             local _efrm2 ""
             if `n_models' == 1 {
                 local est_name : word 1 of `estlist'
-                if `dot_idx' != 1 {
+                if "`est_name'" != "." {
                     capture estimates restore `est_name'
                     if _rc {
                         display as error `"estimation results '`est_name'' not found"'
@@ -2325,7 +2273,7 @@ program define _eplot_estimates, rclass
     }
     forvalues m = 1/`n_models' {
         local est_name : word `m' of `estlist'
-        if `m' == `dot_idx' {
+        if "`est_name'" == "." {
             _eplot_matrix_coefnames, matrix(`b_dot') nfix(`_nfix_dot')
             local _colnames `"`s(names)'"'
         }
@@ -2428,7 +2376,7 @@ program define _eplot_estimates, rclass
 
     tempname posthn
     tempfile postfn
-    quietly postfile `posthn' str244 coef_name double(es se lci uci df) byte model_id ///
+    quietly postfile `posthn' str244 coef_name double(es se lci uci df) long model_id ///
         byte isbase str244 _coef_full using `postfn', replace
     local _post_open 1
 
@@ -2449,12 +2397,12 @@ program define _eplot_estimates, rclass
     forvalues m = 1/`n_models' {
         local est_name : word `m' of `estlist'
 
-        if `m' == `dot_idx' {
+        if "`est_name'" == "." {
             // Current estimates (already extracted)
             local k = colsof(`b_dot')
             _eplot_matrix_coefnames, matrix(`b_dot') nfix(`_nfix_dot')
             local names `"`s(names)'"'
-            local _fnames : colfullnames `b_dot'
+            local _fnames `"`s(fullnames)'"'
             local _known `"`_known' `names' `_fnames'"'
             _eplot_eform_eqs, matrix(`b_dot') keform(`_keform_dot')
             local _eqs `"`s(eqs)'"'
@@ -2465,7 +2413,7 @@ program define _eplot_estimates, rclass
             local _esteqs ""
             forvalues i = 1/`k' {
                 if `V_dot'[`i', `i'] > 0 & !missing(`V_dot'[`i', `i']) {
-                    local _esteqs `"`_esteqs' `: word `i' of `_eqs''"'
+                    local _esteqs `"`_esteqs' "`: word `i' of `_eqs''""'
                 }
             }
             local _esteqs : list uniq _esteqs
@@ -2474,6 +2422,7 @@ program define _eplot_estimates, rclass
                 local nm : word `i' of `names'
                 local _fn : word `i' of `_fnames'
                 local _eq_i : word `i' of `_eqs'
+                local _eq_token `""`_eq_i'""'
                 local this_var = `V_dot'[`i', `i']
                 if "`_eq_i'" == "/" {
                     if `this_var' > 0 & !missing(`this_var') local ++_n_anc
@@ -2484,7 +2433,7 @@ program define _eplot_estimates, rclass
                     else local ++_n_vc
                     continue
                 }
-                if "`eform'" != "" & !`: list _eq_i in _eform_eqs' {
+                if "`eform'" != "" & !`: list _eq_token in _eform_eqs' {
                     if `this_var' > 0 & !missing(`this_var') local ++_n_noneform
                     continue
                 }
@@ -2499,7 +2448,7 @@ program define _eplot_estimates, rclass
                 // kept as a reference row with no estimate.
                 if `this_var' == 0 {
                     if "`baselevels'" != "" & regexm("`nm'", "(^|:)[0-9]+b\.[^#]+$") & ///
-                        `: list _eq_i in _esteqs' {
+                        `: list _eq_token in _esteqs' {
                         post `posthn' ("`nm'") (.) (.) (.) (.) (.) (`m') (1) ("`_fn'")
                     }
                     else if !regexm("`nm'", "(^|[:#])[0-9]*c?(b|o|bo|ob)\.") {
@@ -2568,7 +2517,7 @@ program define _eplot_estimates, rclass
             local k = colsof(`bm')
             _eplot_matrix_coefnames, matrix(`bm') nfix(`_nfix')
             local names `"`s(names)'"'
-            local _fnames : colfullnames `bm'
+            local _fnames `"`s(fullnames)'"'
             local _known `"`_known' `names' `_fnames'"'
             _eplot_eform_eqs, matrix(`bm') keform(`e(k_eform)')
             local _eqs `"`s(eqs)'"'
@@ -2579,7 +2528,7 @@ program define _eplot_estimates, rclass
             local _esteqs ""
             forvalues i = 1/`k' {
                 if `Vm'[`i', `i'] > 0 & !missing(`Vm'[`i', `i']) {
-                    local _esteqs `"`_esteqs' `: word `i' of `_eqs''"'
+                    local _esteqs `"`_esteqs' "`: word `i' of `_eqs''""'
                 }
             }
             local _esteqs : list uniq _esteqs
@@ -2588,6 +2537,7 @@ program define _eplot_estimates, rclass
                 local nm : word `i' of `names'
                 local _fn : word `i' of `_fnames'
                 local _eq_i : word `i' of `_eqs'
+                local _eq_token `""`_eq_i'""'
                 local this_var = `Vm'[`i', `i']
                 if "`_eq_i'" == "/" {
                     if `this_var' > 0 & !missing(`this_var') local ++_n_anc
@@ -2598,7 +2548,7 @@ program define _eplot_estimates, rclass
                     else local ++_n_vc
                     continue
                 }
-                if "`eform'" != "" & !`: list _eq_i in _eform_eqs' {
+                if "`eform'" != "" & !`: list _eq_token in _eform_eqs' {
                     if `this_var' > 0 & !missing(`this_var') local ++_n_noneform
                     continue
                 }
@@ -2611,7 +2561,7 @@ program define _eplot_estimates, rclass
                 // kept as a reference row with no estimate.
                 if `this_var' == 0 {
                     if "`baselevels'" != "" & regexm("`nm'", "(^|:)[0-9]+b\.[^#]+$") & ///
-                        `: list _eq_i in _esteqs' {
+                        `: list _eq_token in _esteqs' {
                         post `posthn' ("`nm'") (.) (.) (.) (.) (.) (`m') (1) ("`_fn'")
                     }
                     else if !regexm("`nm'", "(^|[:#])[0-9]*c?(b|o|bo|ob)\.") {
@@ -2714,6 +2664,14 @@ program define _eplot_estimates, rclass
         exit 2000
     }
 
+    // Duplicate full names would overwrite a model's earlier estimate in
+    // r(table). Check after selection so unambiguous subsets remain usable.
+    capture isid coef_name model_id
+    if _rc {
+        display as error "selected coefficients must have unique names within each model"
+        exit 498
+    }
+
     // Apply rename (before groups/headers so group specs match renamed names)
     if `"`rename'"' != "" {
         _eplot_apply_rename coef_name, rename(`rename')
@@ -2739,38 +2697,23 @@ program define _eplot_estimates, rclass
     // ====== P-values (compute BEFORE eform) ======
     if `n_models' == 1 {
         quietly gen double _pval = .
-        quietly replace _pval = 2 * normal(-abs(es / se)) ///
+        // With finite inputs and se > 0, an overflowed normal score
+        // is beyond the range of any representable nonzero normal tail.
+        quietly replace _pval = cond(missing(abs(es / se)), 0, 2 * normal(-abs(es / se))) ///
             if se > 0 & !missing(se) & !missing(es) & missing(df)
         quietly replace _pval = 2 * ttail(df, abs(es / se)) ///
             if se > 0 & !missing(se) & !missing(es) & !missing(df)
-    }
-
-    // Apply rescale on the estimation scale, then eform: rescale(10) with
-    // eform plots exp(10*b), the ratio per 10 units.
-    if `rescale' != 1 {
-        tempvar unscaled_lci
-        quietly {
-            gen double `unscaled_lci' = lci
-            replace es = es * `rescale'
-            if `rescale' > 0 {
-                replace lci = lci * `rescale'
-                replace uci = uci * `rescale'
-            }
-            else {
-                replace lci = uci * `rescale'
-                replace uci = `unscaled_lci' * `rescale'
-            }
+        // A t tail can still be nonzero for small df even when the
+        // squared statistic overflows and ttail() reports zero.
+        quietly count if !isbase & (missing(_pval) | ///
+            (!missing(df) & missing((es / se)^2, (es / se)^2 / df)))
+        if r(N) {
+            display as error "a test statistic is outside the safe numeric range for its p-value"
+            exit 198
         }
     }
 
-    // Apply eform
-    if "`eform'" != "" {
-        quietly {
-            replace es = exp(es)
-            replace lci = exp(lci)
-            replace uci = exp(uci)
-        }
-    }
+    _eplot_transform es lci uci if !isbase, rescale(`rescale') `eform'
 
     // ====== Determine coefficient order ======
     gen long _orig_row = _n
@@ -2801,7 +2744,7 @@ program define _eplot_estimates, rclass
             display as error "order() did not match:`_unmatched'"
             exit 198
         }
-        quietly replace _order_rank = 1000 + _first_seen if missing(_order_rank)
+        quietly replace _order_rank = `o' + _first_seen if missing(_order_rank)
         sort _order_rank model_id
         drop _order_rank
     }
@@ -2862,7 +2805,7 @@ program define _eplot_estimates, rclass
         }
         if `"`headers'"' != "" {
             _eplot_process_headers _base_pos coef_name _rowtype, ///
-                headers(`headers')
+                headers(`headers') key(`coef_key')
         }
         quietly replace `grp_id' = 0 if missing(`grp_id')
         if "`sort'" != "" {
@@ -3728,16 +3671,9 @@ program define _eplot_matrix, rclass
     }
     drop `coef_eq'
 
-    // Rows removed by keep() still count as matched for drop().
-    local _known ""
-    if `"`keep'"' != "" & `"`drop'"' != "" {
-        quietly levelsof coef_name, local(_known)
-        quietly levelsof `coef_full', local(_kfull)
-        local _known `"`_known' `_kfull'"'
-    }
-    // Apply keep/drop
     if `"`keep'"' != "" {
-        _eplot_apply_keep coef_name, keep(`keep') fullname(`coef_full')
+        _eplot_apply_keep coef_name, keep(`keep') drop(`drop') fullname(`coef_full')
+        local drop ""
     }
     if `_eform_cons' {
         quietly count if coef_name == "_cons" | substr(coef_name, -6, .) == ":_cons"
@@ -3745,7 +3681,7 @@ program define _eplot_matrix, rclass
     }
     if `"`drop'"' != "" | "`_auto_drop'" != "" {
         _eplot_apply_drop coef_name, drop(`drop') optional(`_auto_drop') ///
-            fullname(`coef_full') known(`_known')
+            fullname(`coef_full')
     }
 
     quietly count
@@ -3758,7 +3694,7 @@ program define _eplot_matrix, rclass
 
     // Stars p-value computation (BEFORE eform, only for 2-col matrices with SE)
     if "`stars'" != "" & `ncols' == 2 {
-        quietly gen double _pval = 2 * normal(-abs(es / se)) ///
+        quietly gen double _pval = cond(missing(abs(es / se)), 0, 2 * normal(-abs(es / se))) ///
             if se > 0 & !missing(se) & !missing(es)
     }
     else if "`stars'" != "" & `ncols' == 3 {
@@ -3766,32 +3702,7 @@ program define _eplot_matrix, rclass
         local stars ""
     }
 
-    // Apply rescale on the estimation scale, then eform: rescale(10) with
-    // eform plots exp(10*b), the ratio per 10 units.
-    if `rescale' != 1 {
-        tempvar unscaled_lci
-        quietly {
-            gen double `unscaled_lci' = lci
-            replace es = es * `rescale'
-            if `rescale' > 0 {
-                replace lci = lci * `rescale'
-                replace uci = uci * `rescale'
-            }
-            else {
-                replace lci = uci * `rescale'
-                replace uci = `unscaled_lci' * `rescale'
-            }
-        }
-    }
-
-    // Apply eform
-    if "`eform'" != "" {
-        quietly {
-            replace es = exp(es)
-            replace lci = exp(lci)
-            replace uci = exp(uci)
-        }
-    }
+    _eplot_transform es lci uci, rescale(`rescale') `eform'
 
     // Significance coloring
     if "`sigcolors'" != "" {
@@ -3826,8 +3737,8 @@ program define _eplot_matrix, rclass
             restore
             exit 198
         }
-        quietly replace _order_rank = 1000 + _orig if missing(_order_rank)
-        sort _order_rank
+        quietly replace _order_rank = `o' + _orig if missing(_order_rank)
+        sort _order_rank _orig
         drop _order_rank
     }
 
@@ -4059,8 +3970,7 @@ program define _eplot_matrix, rclass
     // One row per r(table) row, missing where a row has no standard error,
     // so the two matrices align row by row as in the other modes.
     if "`stars'" != "" & `ncols' == 2 {
-        quietly count if !missing(_pval)
-        if r(N) > 0 & `n_coefs' > 0 {
+        if `n_coefs' > 0 {
             tempname _rpvals
             matrix `_rpvals' = J(`n_coefs', 1, .)
             matrix colnames `_rpvals' = "pvalue"
@@ -4554,6 +4464,49 @@ program define _eplot_graph_tail, nclass
     if `rc' exit `rc'
 end
 
+// Apply the same range checks to plotted estimates, confidence limits
+// and prediction limits. The last two variables are always the endpoints.
+capture program drop _eplot_transform
+program define _eplot_transform, nclass
+    version 16.0
+    local _orig_varabbrev = c(varabbrev)
+    set varabbrev off
+    capture noisily {
+        syntax varlist(numeric min=2 max=3) [if], REScale(real) [EFORM]
+        marksample touse, novarlist
+        foreach v of local varlist {
+            if `rescale' != 1 {
+                quietly count if `touse' & `v' != 0 & `v' * `rescale' == 0
+                if r(N) {
+                    display as error "rescale() rounds a nonzero estimate or limit to zero"
+                    exit 198
+                }
+                quietly replace `v' = `v' * `rescale' if `touse'
+            }
+            if "`eform'" != "" {
+                quietly replace `v' = exp(`v') if `touse'
+            }
+            quietly count if `touse' & (missing(`v') | ("`eform'" != "" & `v' == 0))
+            if r(N) {
+                display as error "an estimate or limit is outside the representable numeric range"
+                exit 198
+            }
+        }
+        // Negative scaling reverses the endpoints. Exponentiation preserves order.
+        if `rescale' < 0 {
+            gettoken lo hi : varlist
+            if `: word count `hi'' == 2 gettoken lo hi : hi
+            tempvar oldlo
+            quietly gen double `oldlo' = `lo' if `touse'
+            quietly replace `lo' = `hi' if `touse'
+            quietly replace `hi' = `oldlo' if `touse'
+        }
+    }
+    local rc = _rc
+    set varabbrev `_orig_varabbrev'
+    if `rc' exit `rc'
+end
+
 capture program drop _eplot_rowstripe
 program define _eplot_rowstripe, nclass
     // Row names of a returned matrix from a string variable, one row at a
@@ -4578,7 +4531,6 @@ program define _eplot_rowstripe, nclass
         }
         tempname one
         tempvar req rnm
-        matrix `one' = J(1, 1, .)
         quietly gen str244 `req' = ""
         quietly gen str244 `rnm' = ""
         local k 0
@@ -4586,6 +4538,8 @@ program define _eplot_rowstripe, nclass
             if !`sel'[`i'] continue
             local ++k
             mata: st_local("nm", _st_sdata(`i', st_varindex("`namevar'")))
+            // Assigning a bare name preserves a previous equation on the matrix.
+            matrix `one' = J(1, 1, .)
             capture matrix rownames `one' = `"`macval(nm)'"'
             if _rc | `"`macval(nm)'"' == "" matrix rownames `one' = row`k'
             mata: st_sstore(`i', st_varindex("`req'"), st_matrixrowstripe("`one'")[1, 1])
@@ -4668,22 +4622,28 @@ program define _eplot_matrix_coefnames, sclass
         if missing(`nf') | `nf' >= `k' | `nf' < 1 local nf = `k'
         tempname _sub
         matrix `_sub' = `matrix'[1, 1..`nf']
-        local names : colnames `_sub'
+        local names : colnames `_sub', quoted
         local unique_names : list uniq names
         local n_names : word count `names'
         local n_unique : word count `unique_names'
-        if `n_unique' < `n_names' {
-            local names : colfullnames `_sub'
+        // Stata quotes the two parts of colfullnames separately. Join
+        // each equation and name into one token so a space in either part
+        // cannot shift later columns onto the wrong effects.
+        local eqs : coleq `matrix', quoted
+        local cols : colnames `matrix', quoted
+        local full ""
+        forvalues j = 1/`k' {
+            local eq : word `j' of `eqs'
+            local nm : word `j' of `cols'
+            if "`eq'" != "_" local nm "`eq':`nm'"
+            local full `"`full' "`nm'""'
+            if `j' > `nf' local names `"`names' "`nm'""'
         }
-        if `nf' < `k' {
-            local _full : colfullnames `matrix'
-            forvalues j = `=`nf' + 1'/`k' {
-                local names `"`names' `: word `j' of `_full''"'
-            }
-        }
+        if `n_unique' < `n_names' local names `"`full'"'
 
         sreturn clear
         sreturn local names `"`names'"'
+        sreturn local fullnames `"`full'"'
     }
     local rc = _rc
     set varabbrev `_orig_varabbrev'
@@ -4774,8 +4734,21 @@ program define _eplot_check_color, nclass
         }
         local _ok 0
         if strpos(`"`v'"', `"""') == 0 {
-            if regexm(`"`v'"', "^(.*)%[0-9]*\.?[0-9]+$") local v = strtrim(regexs(1))
-            if regexm(`"`v'"', "^(.*)\*[0-9]*\.?[0-9]+$") local v = strtrim(regexs(1))
+            // Stata accepts one intensity and one opacity, in either
+            // order.  Check them before export(), even for an unused layer.
+            local _previous ""
+            forvalues _j = 1/2 {
+                if !regexm(`"`v'"', "^(.*)([%*])([0-9]*\.?[0-9]+)$") continue, break
+                local _mod = regexs(2)
+                local _num = real(regexs(3))
+                if "`_mod'" == "`_previous'" | missing(`_num') continue, break
+                if "`_mod'" == "%" & (!inrange(`_num', 0, 100) | `_num' != int(`_num')) {
+                    display as error "`option'() opacity must be an integer from 0 to 100"
+                    exit 198
+                }
+                local _previous "`_mod'"
+                local v = strtrim(regexs(1))
+            }
             local _n : word count `v'
             if `_n' == 0 {
                 local _ok 1
@@ -4905,14 +4878,14 @@ program define _eplot_coef_df, nclass
         syntax, B(name) DF(name) [V(name)]
 
         local k = colsof(`b')
-        local _bnames : colfullnames `b'
+        local _bnames : colfullnames `b', quoted
         if "`v'" != "" {
             capture confirm matrix e(V_df)
             if _rc == 0 {
                 tempname _vdf
                 matrix `_vdf' = e(V_df)
-                local _vr : rowfullnames `_vdf'
-                local _vc : colfullnames `_vdf'
+                local _vr : rowfullnames `_vdf', quoted
+                local _vc : colfullnames `_vdf', quoted
                 if `"`_vr'"' == `"`_bnames'"' & `"`_vc'"' == `"`_bnames'"' {
                     matrix `v' = `_vdf'
                 }
@@ -4924,8 +4897,10 @@ program define _eplot_coef_df, nclass
             if _rc continue
             tempname _cm
             matrix `_cm' = e(`_cand')
-            // Identity, not shape: the stripe must equal e(b)'s exactly.
-            local _cnames : colfullnames `_cm'
+            // Only a row vector with the exact coefficient stripe gives
+            // one df per estimate. Quoting preserves name boundaries.
+            if rowsof(`_cm') != 1 continue // stata-dev-ignore: shape-dispatch — a df vector requires exactly one row and the matching stripe checked below
+            local _cnames : colfullnames `_cm', quoted
             if `"`_cnames'"' != `"`_bnames'"' continue
             matrix `df' = `_cm'[1, 1...]
             local _found 1
@@ -6522,6 +6497,10 @@ program define _eplot_value_text, nclass
                 quietly replace `_fl' = `_fl' + 1 if !missing(`_sx') & ///
                     `_sx' - `_fl' >= 0.5 - min(16 * c(epsdouble) * `_sx', 1e-6)
                 quietly gen double `_r`_j'' = cond(``_j'' < 0, -1, 1) * `_fl' / `_sc' if `touse'
+                // A finite number can overflow when scaled by 10^d.  At
+                // that magnitude its decimal places are already zero.
+                quietly replace `_r`_j'' = ``_j'' if `touse' & ///
+                    missing(`_sx') & !missing(``_j'')
                 drop `_sx' `_fl'
             }
             else {
@@ -6534,8 +6513,9 @@ program define _eplot_value_text, nclass
                 regexm(`_c2', "e[-+]") | regexm(`_c3', "e[-+]")
             // Exponent text shows each value itself: the rounding above is
             // to `_d' decimals, which would print a small limit as 0.00e+00.
+            // Reserve room for a minus sign and a three-digit exponent.
             forvalues _j = 1/3 {
-                quietly replace `_c`_j'' = string(``_j'', "%`=`_d' + 7'.`_d'e") ///
+                quietly replace `_c`_j'' = string(``_j'', "%`=`_d' + 8'.`_d'e") ///
                     if `_anyexp' & `touse'
             }
         }
@@ -6898,9 +6878,17 @@ program define _eplot_apply_keep, nclass
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
     capture noisily {
-        syntax varname, KEEP(string asis) [FULLname(varname string)]
+        syntax varname, KEEP(string asis) [DROP(string asis) FULLname(varname string)]
         if "`fullname'" != "" local fullname "fullname(`fullname')"
-        _eplot_select `varlist', mode(keep) terms(`keep') `fullname'
+        // A drop term can name a row that keep would remove. Mark the
+        // intersection before discarding anything from the source.
+        tempvar kept
+        quietly gen byte `kept' = 0
+        _eplot_select `varlist', mode(keep) terms(`keep') `fullname' mark(`kept')
+        if `"`drop'"' != "" {
+            _eplot_select `varlist', mode(drop) terms(`drop') `fullname'
+        }
+        quietly keep if `kept'
     }
     local rc = _rc
     set varabbrev `_orig_varabbrev'
@@ -6947,7 +6935,7 @@ program define _eplot_select, nclass
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
     capture noisily {
-        syntax varname, MODE(string) [TERMS(string asis) OPTional(string) ///
+        syntax varname, MODE(string) [MARK(varname numeric) TERMS(string asis) OPTional(string) ///
             FULLname(varname string) KNOWN(string asis)]
 
         local labelvar `varlist'
@@ -6955,10 +6943,16 @@ program define _eplot_select, nclass
         tempvar sel hit basename
         quietly gen byte `sel' = 0
         quietly gen byte `hit' = 0
-        quietly gen str244 `basename' = `labelvar'
-        quietly replace `basename' = substr(`labelvar', strpos(`labelvar', ":") + 1, .) ///
-            if strpos(`labelvar', ":") > 0
-        if "`fullname'" == "" local fullname `labelvar'
+        // Only estimates and matrix inputs have equation-qualified names.
+        // A colon in a source label is literal, even for wildcard selection.
+        local qualified = "`fullname'" != ""
+        if `qualified' {
+            quietly gen str244 `basename' = substr(`labelvar', strpos(`labelvar', ":") + 1, .)
+        }
+        else {
+            local basename `labelvar'
+            local fullname `labelvar'
+        }
 
         local _unmatched ""
         local _n_req : word count `terms'
@@ -7012,7 +7006,7 @@ program define _eplot_select, nclass
             exit 198
         }
 
-        if "`mode'" == "keep" quietly keep if `sel'
+        if "`mode'" == "keep" quietly replace `mark' = `sel'
         else quietly drop if `sel'
     }
     local rc = _rc
@@ -7307,7 +7301,7 @@ program define _eplot_process_headers, nclass
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
     capture noisily {
-        syntax varlist(min=3 max=3), HEADers(string asis)
+        syntax varlist(min=3 max=3), HEADers(string asis) KEY(varname string)
 
         tokenize `varlist'
         local posvar `1'
@@ -7344,14 +7338,14 @@ program define _eplot_process_headers, nclass
                 exit 198
             }
 
-            quietly count if `labelvar' == `"`ref'"'
+            quietly count if `key' == `"`ref'"'
             if r(N) == 0 {
                 display as error `"headers() coefficient '`ref'' not found"'
                 exit 198
             }
             // Above the first row with that label: the mean put a header
             // between duplicate rows (or tied it with the first of two).
-            quietly summarize `posvar' if `labelvar' == `"`ref'"', meanonly
+            quietly summarize `posvar' if `key' == `"`ref'"', meanonly
             local header_pos = r(min) - 0.5
 
             local newN = _N + 1
@@ -7448,7 +7442,7 @@ program define _eplot_fixed_cut, sclass
             }
         }
         else {
-            local eqs : coleq `matrix'
+            local eqs : coleq `matrix', quoted
             local nu 0
             local prev ""
             forvalues j = 1/`k' {
@@ -7513,14 +7507,14 @@ program define _eplot_eform_eqs, sclass
         local k_eform = real("`keform'")
         if missing(`k_eform') | `k_eform' < 1 local k_eform 1
 
-        local eqs : coleq `matrix'
+        local eqs : coleq `matrix', quoted
         local distinct : list uniq eqs
         local slash "/"
         local distinct : list distinct - slash
         local eform_eqs ""
         local n_distinct : word count `distinct'
         forvalues j = 1/`=min(`k_eform', `n_distinct')' {
-            local eform_eqs "`eform_eqs' `: word `j' of `distinct''"
+            local eform_eqs `"`eform_eqs' "`: word `j' of `distinct''""'
         }
 
         sreturn clear

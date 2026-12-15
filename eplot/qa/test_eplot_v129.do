@@ -513,6 +513,7 @@ capture noisily {
     assert !missing(T[1, 1], T[1, 2], T[1, 3])
     assert !missing(T[2, 1], T[2, 2], T[2, 3])
     assert !missing(T[3, 1], T[3, 2], T[3, 3])
+    assert !matmissing(T) & !matmissing(R)
     assert mreldif(T, R) < 1e-12
     assert `help_bad' == 0
     assert `demo_bad' == 0

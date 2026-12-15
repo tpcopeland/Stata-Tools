@@ -12,9 +12,9 @@ stata-mp -b do run_all.do core       # functional + regression lane
 stata-mp -b do test_eplot_v128.do    # one suite standalone
 ```
 
-`run_all.do` installs the parent package into sandboxed `PLUS`/`PERSONAL` directories and exits nonzero if any suite fails. All suites run in one Stata process: the runner issues `clear all` between them, which drops data, programs, estimates, matrices, globals, and frames, but process-level settings and the sandboxed `sysdir` entries are deliberately shared. It is a clean session *state*, not a new process.
+`run_all.do` installs the parent package into sandboxed `PLUS`/`PERSONAL` directories and exits nonzero if any suite fails. All suites run in one Stata process: the runner issues `clear all` between them, which clears data, programs, estimates and matrices. Globals, `adopath` and process settings can persist. The example suites check that Stata resolves the installed files under the sandboxed `PLUS` directory.
 
-Each suite must also write a reconcilable `RESULT:` sentinel, which the runner reads back before crediting a pass. A suite that returns zero without a sentinel, or whose sentinel does not satisfy `tests = pass + fail + skip` with `fail = 0`, is reported as failed. Exit status alone is not evidence that a suite's cases ran.
+Each suite must write exactly one `RESULT:` line naming itself and reporting at least one passing case. The runner reads the file back and credits only cases that passed. A suite that returns zero without a sentinel, or whose sentinel does not satisfy `tests = pass + fail + skip` with `fail = 0`, is reported as failed. Exit status alone is not evidence that a suite's cases ran.
 
 ## Isolation
 
@@ -36,6 +36,11 @@ The runner writes suite logs in the active `qa/` directory. Concurrent runs of t
 
 | File | Covers |
 |------|--------|
+| `test_eplot_runner.do` | Long suite names and valid, missing, contradictory, malformed, misnamed, failed, empty, skipped and inconsistent suite results |
+| `test_eplot_data_review.do` | Caller-owned globals and dataset characteristics, explicit versus automatic frame options, long labels and hidden prediction intervals |
+| `test_eplot_estimates_review.do` | Repeated active models, coefficient and equation names with spaces, ambiguous identities and degrees-of-freedom alignment |
+| `test_eplot_matrix_review.do` | Literal labels, equation boundaries, generated headers, long order lists, tied rows, more than 100 models, numeric range checks, extreme scores and zero-standard-error p-values across input modes |
+| `test_eplot_graph_review.do` | Opacity bounds, export preservation and scientific notation for large values |
 | `test_eplot.do` | Core data and estimates behavior, options, preservation, returns, and targeted-run reporting |
 | `test_options.do` | Multi-model, values, sort/order, matrix, palette, headers, and transform options |
 | `test_edge_cases.do` | Empty and single samples, missing values, option quoting, abbreviation disambiguation, and varabbrev restoration |
@@ -67,7 +72,7 @@ The runner writes suite logs in the active `qa/` directory. Concurrent runs of t
 | `test_adversarial.do` | qa-lib adversarial axes: session fingerprint on three error paths (unknown option, one-limit refusal, `msymbol()` count) and a success path with a noted row; lifecycle of `eplot .` across an overwritten and restored fit; surface parity of the estimate and both limits across `r(table)`, the `export()` frame, and its values text against `regress`'s own `r(table)`; the hostile-string corpus through `labels()` and the missing-row note; non-decimal doubles carried exactly through data and matrix modes |
 | `test_eplot_review_2026_10_20.do` | Regressions for the 2026-10-20 review: `proportion`/`svy: proportion` limits against Stata's own `r(table)` (logit default, fit-time `citype()`, `level()`, a stored result beside an active `regress`); the fixed effects only of `meqrlogit`, `meqrpoisson`, `xtmelogit`, and `xtreg, mle`, and the trailing `e(k_aux)` ancillary equations of `intreg`, `frontier`, and `xtologit` omitted, with `xttobit`, `heckman`, `zinb`, `sureg`, `gnbreg`, `mixed` unchanged; no `baselevels` rows for `mlogit`'s base outcome; `drop()` of omitted and base terms; `rename()` target labels; `order()`/`headers()` with duplicate labels and `groups()` with spaced labels; ignorable auto-detected frame `weight`/`type`, with the old `frameauto()` spelling and hand-set characteristics (source frame, tempname-named frame) refused; per-row `r(table)` names keeping `` ` `` and `$`; `Row #` labels under `if`; the outside-interval and name-clash notes; the up-front `r(920)` for 66,000 rows; the values column and header inside the graph, measured in PNG pixels (wide letters, `&`, literal UTF-8 CJK), or capped at half the graph width with a note while the plot region, markers, and labels stay intact (SVG geometry), and literal `}` in bold text, read from SVG exports; `msize()`/`ciwidth()`/`scheme()`, color-range, `dp()`, `vformat()`, and `export()` refusals; matrix-mode `r(pvalues)` alignment and `export()` `pvalue`; no `s()` left behind; `matrix()` with `frame()` refused |
 | `test_examples.do` | Installed-user execution of shipped help examples across all input modes, with assertions on `r()` |
-| `test_help_examples.do` | Every `. command` line of the `eplot.sthlp` Examples section, extracted and run in order (16 examples), and every runnable README `stata` block (7; install blocks and blocks with elided data skipped by rule), with the counts pinned |
+| `test_help_examples.do` | Every `. command` line of the `eplot.sthlp` Examples section, extracted and run in order (16 examples), and every runnable README `stata` block (8; install blocks and blocks with elided data skipped by rule), with the counts pinned |
 
 ### Validation
 
@@ -105,7 +110,7 @@ The Cross-val column names the suites whose oracle is Stata's own coefficient ta
 
 | Lane | Membership |
 |------|------------|
-| `quick` | Core command, option, and edge-case suites |
+| `quick` | Runner evidence checks, core command, option, and edge-case suites |
 | `core` | `quick` plus frame, graph, layout, routing, labels, stars/matrix, selection/labeling, graph-failure, version and review regression suites, and the qa-lib adversarial suite |
 | `full` | `core` plus known-answer validation, the fixture contract, and the installed and extracted documentation examples |
 
@@ -132,7 +137,7 @@ The estimates-mode rules come from the Stata manual entries cited in the help fi
 
 ## Known gaps
 
-- The suite validates graph commands, analytical returns, save failures, and representative exports, but it does not perform pixel-level comparison of rendered graphs. Layer-level assertions read the generated `twoway` command in `r(cmd)`; they prove which plot layers and colors were requested, not how the result looks.
+- Selected PNG and SVG checks measure rendered text and layout. Most layer and color checks inspect the generated `twoway` command, so visual differences across schemes and platforms can still escape detection.
 - `test_help_examples.do` runs the help and README examples as written but asserts only that they run; the value checks on those examples live in `test_examples.do`, which retypes them.
 - The Stata 16 minimum is not exercised: only Stata 17 is installed where this suite is run.
 - Some suites reuse data or estimation state across adjacent cases for narrative continuity, which weakens isolated diagnosis when one of those cases fails.

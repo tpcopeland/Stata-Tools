@@ -32,7 +32,7 @@ if !inlist("`mode'", "quick", "core", "full") {
 * and harmless under the sandboxed PLUS/PERSONAL.
 
 * Routine development lane: fast functional coverage across the four input modes.
-local quick_suites test_eplot test_options test_edge_cases test_eplot_errors
+local quick_suites test_eplot_runner test_eplot test_options test_edge_cases test_eplot_errors
 
 * Release smoke lane: quick plus the per-feature regression suites and frame mode.
 local core_suites `quick_suites' ///
@@ -42,17 +42,14 @@ local core_suites `quick_suites' ///
     test_regressions test_eplot_v128 test_eplot_v129 test_eplot_v140 ///
     test_eplot_v142 test_eplot_v150 test_eplot_v151 test_eplot_v160 test_eplot_v161 ///
     test_eplot_v162 test_eplot_v170 test_eplot_v171 test_eplot_v172 test_eplot_vsep test_eplot_varcomp test_eplot_margins test_eplot_quiet test_adversarial ///
-    test_eplot_review_2026_10_20
+    test_eplot_review_2026_10_20 ///
+    test_eplot_data_review test_eplot_estimates_review ///
+    test_eplot_matrix_review test_eplot_graph_review
 
 * Canonical release QA: core plus known-answer validation.
 local full_suites `core_suites' validation_eplot_precision validation_eplot test_examples validation_eplot_fixture_contract test_help_examples
 
 local suite_list ``mode'_suites'
-
-* Stale sentinels from an earlier run must not be able to satisfy this one.
-foreach f in `suite_list' {
-    capture erase "`qa_dir'/.eplot_qa_sentinel_`f'.txt"
-}
 
 display as text "eplot QA mode: `mode'"
 local total_cases 0
@@ -60,67 +57,27 @@ foreach f in `suite_list' {
     clear all
     set more off
     set varabbrev off
+    * Refuse a stale sentinel even if it cannot be erased.
+    local sentinel "`qa_dir'/.eplot_qa_sentinel_`f'.txt"
+    capture erase "`sentinel'"
+    confirm new file "`sentinel'"
     capture noisily do "`qa_dir'/`f'.do"
     local _suite_rc = _rc
 
-    * Reconcile the suite's own RESULT sentinel.  Exit status alone is not
-    * evidence: a suite that returns zero without writing a consistent
-    * sentinel has not demonstrated that its cases ran.
-    local _sent_msg ""
-    local _sent_cases 0
-    capture confirm file "`qa_dir'/.eplot_qa_sentinel_`f'.txt"
-    if _rc {
-        local _sent_msg "no RESULT sentinel written"
-    }
-    else {
-        tempname _fh
-        local _line ""
-        capture noisily {
-            file open `_fh' using "`qa_dir'/.eplot_qa_sentinel_`f'.txt", read text
-            file read `_fh' _line
-            file close `_fh'
-        }
-        if _rc {
-            local _sent_msg "RESULT sentinel unreadable"
-        }
-        else if !regexm(`"`_line'"', ///
-            "^RESULT: ([A-Za-z0-9_]+) tests=([0-9]+) pass=([0-9]+) fail=([0-9]+) skip=([0-9]+)$") {
-            local _sent_msg "RESULT sentinel malformed"
-        }
-        else {
-            local _sname = regexs(1)
-            local _stests = real(regexs(2))
-            local _spass  = real(regexs(3))
-            local _sfail  = real(regexs(4))
-            local _sskip  = real(regexs(5))
-            if "`_sname'" != "`f'" {
-                local _sent_msg "RESULT sentinel names `_sname', not `f'"
-            }
-            else if `_stests' != `_spass' + `_sfail' + `_sskip' {
-                local _sent_msg "RESULT sentinel does not reconcile (tests=`_stests', pass+fail+skip=`=`_spass'+`_sfail'+`_sskip'')"
-            }
-            else if `_stests' == 0 {
-                local _sent_msg "RESULT sentinel reports zero cases"
-            }
-            else if `_sfail' > 0 {
-                local _sent_msg "RESULT sentinel reports `_sfail' failing case(s)"
-            }
-            else if `_sskip' > 0 & "`mode'" == "full" {
-                local _sent_msg "RESULT sentinel reports `_sskip' skipped case(s); the full lane accepts none"
-            }
-            else {
-                local _sent_cases = `_stests'
-            }
-        }
-    }
+    * The suite can clear all programs. Reload the reader before checking
+    * its evidence independently of the suite's return code.
+    quietly do "`qa_dir'/_eplot_qa_common.do"
+    capture noisily _eplot_qa_read_result using "`sentinel'", suite(`f') mode(`mode')
+    local _sent_rc = _rc
+    local _sent_cases = r(cases)
 
     if `_suite_rc' {
         local ++fail
         display as error "FAILED: `f'.do (rc=`_suite_rc')"
     }
-    else if "`_sent_msg'" != "" {
+    else if `_sent_rc' {
         local ++fail
-        display as error "FAILED: `f'.do (rc=0 but `_sent_msg')"
+        display as error "FAILED: `f'.do (rc=0 but RESULT check failed with rc=`_sent_rc')"
     }
     else {
         local ++pass

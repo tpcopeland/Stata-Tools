@@ -28,7 +28,14 @@ quietly _eplot_qa_bootstrap "`pkg_dir'"
 capture ado uninstall eplot
 capture noisily net install eplot, from("`pkg_dir'") replace
 if _rc exit _rc
+* Earlier suites put the source tree first. Require the sandboxed install
+* to supply both the command and its help even when adopath survived clear all.
+adopath ++ PLUS
 discard
+foreach ext in ado sthlp {
+    quietly findfile eplot.`ext'
+    assert strpos("`r(fn)'", "`c(sysdir_plus)'") == 1
+}
 
 local test_count 0
 local pass_count 0
@@ -132,6 +139,7 @@ capture noisily {
     matrix T = r(table)
     assert r(N) == 3
     assert r(k) == 3
+    assert !matmissing(T) & !matmissing(R)
     assert mreldif(T, R) < 1e-12
 }
 if _rc == 0 local ++pass_count

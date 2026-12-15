@@ -99,6 +99,7 @@ program define _r20_ci_equal
     if "`tol'" == "" local tol 1e-10
     assert rowsof(`E') == colsof(`S')
     forvalues j = 1/`=rowsof(`E')' {
+        assert !missing(`E'[`j', 1], `S'[rownumb(`S', "b"), `j'])
         assert !missing(`E'[`j', 2]) & !missing(`S'[rownumb(`S', "ll"), `j'])
         assert !missing(`E'[`j', 3]) & !missing(`S'[rownumb(`S', "ul"), `j'])
         assert reldif(`E'[`j', 1], `S'[rownumb(`S', "b"), `j']) < `tol'
@@ -211,12 +212,15 @@ capture noisily {
     forvalues c = 1/`=colsof(S)' {
         if S[rownumb(S, "se"), `c'] > 0 & !missing(S[rownumb(S, "se"), `c']) {
             local ++j
+            assert !missing(E[`j', 2], S[rownumb(S, "ll"), `c'])
             assert reldif(E[`j', 2], S[rownumb(S, "ll"), `c']) < 1e-10
+            assert !missing(E[`j', 3], S[rownumb(S, "ul"), `c'])
             assert reldif(E[`j', 3], S[rownumb(S, "ul"), `c']) < 1e-10
         }
     }
     assert `j' == rowsof(E) & `j' > 0
     assert "`e(cmd)'" == "regress"
+    assert !matmissing(e(b)) & !matmissing(B0)
     assert mreldif(e(b), B0) == 0
     estimates drop r20_p
 }
@@ -269,8 +273,11 @@ capture noisily {
         matrix E = r(table)
         assert rowsof(E) == `kf'
         forvalues j = 1/`kf' {
+            assert !missing(E[`j', 1], S[1, `j'])
             assert reldif(E[`j', 1], S[1, `j']) < 1e-10
+            assert !missing(E[`j', 2], S[rownumb(S, "ll"), `j'])
             assert reldif(E[`j', 2], S[rownumb(S, "ll"), `j']) < 1e-10
+            assert !missing(E[`j', 3], S[rownumb(S, "ul"), `j'])
             assert reldif(E[`j', 3], S[rownumb(S, "ul"), `j']) < 1e-10
         }
         local rn : rownames E
@@ -328,7 +335,9 @@ capture noisily {
     matrix E = r(table)
     assert rowsof(E) == 3
     forvalues j = 1/3 {
+        assert !missing(E[`j', 2], S[rownumb(S, "ll"), `j'])
         assert reldif(E[`j', 2], S[rownumb(S, "ll"), `j']) < 1e-10
+        assert !missing(E[`j', 3], S[rownumb(S, "ul"), `j'])
         assert reldif(E[`j', 3], S[rownumb(S, "ul"), `j']) < 1e-10
     }
     local rn : rownames E
@@ -519,6 +528,7 @@ capture noisily {
         local k 0
         foreach v in .2 .7 .9 1.1 1.3 .5 .1 .35 {
             local ++k
+            assert !missing(E[`k', 1], `v')
             assert reldif(E[`k', 1], `v') < 1e-12
         }
     }
@@ -638,7 +648,7 @@ capture noisily {
     assert `_r20_rc' == 0
     assert r(k) == 2
     _r20_grep, file(`"`lf'"') text("weight")
-    assert r(n) >= 1
+    assert !missing(r(n)) & r(n) >= 1
     * Named explicitly, the same column is still refused.
     capture eplot, frame(r20_res) weights(weight) nodraw
     assert _rc == 198
@@ -696,7 +706,7 @@ capture noisily {
     assert `_r20_rc' == 0
     assert r(k) == 2
     _r20_grep, file(`"`lf'"') text("type")
-    assert r(n) >= 1
+    assert !missing(r(n)) & r(n) >= 1
     capture eplot, frame(r20_res3) type(type) nodraw
     assert _rc == 198
     frame drop r20_res3
@@ -772,7 +782,8 @@ capture noisily {
     mata: st_local("n2", st_matrixrowstripe("r(table)")[2, 2])
     assert "`n1'" == "Row 3" & "`n2'" == "Row 4"
     eplot b lo hi in 2/4, keep("Row 3") nodraw nonull
-    assert rowsof(r(table)) == 1 & reldif(r(table)[1, 1], .5) < 1e-12
+    assert rowsof(r(table)) == 1 & !missing(r(table)[1, 1])
+    assert reldif(r(table)[1, 1], .5) < 1e-12
 }
 if _rc == 0 {
     local ++pass_count
@@ -1150,9 +1161,11 @@ capture noisily {
     assert rowsof(r(pvalues)) == rowsof(r(table))
     assert rowsof(r(pvalues)) == 4
     assert missing(r(pvalues)[4, 1])
+    assert !missing(r(pvalues)[1, 1], 2 * normal(-2))
     assert reldif(r(pvalues)[1, 1], 2 * normal(-2)) < 1e-12
     frame r20_sy {
         confirm numeric variable pvalue
+        assert !missing(pvalue[3], 2 * normal(-3))
         assert reldif(pvalue[3], 2 * normal(-3)) < 1e-12
         assert missing(pvalue[4])
     }
@@ -1213,7 +1226,7 @@ capture noisily {
     assert `_r20_rc' == 0
     assert missing(r(n_models))
     _r20_grep, file(`"`lf'"') regex("stored estimat")
-    assert r(n) >= 1
+    assert !missing(r(n)) & r(n) >= 1
     eplot x1 x2 x3, nodraw nonull
     estimates drop x1 x2 x3
 }
@@ -1311,6 +1324,24 @@ else {
     display as error "FAIL: R20_33 (rc=" _rc ")"
 }
 capture graph drop r20_l
+
+**## 34. Matching missing point estimates must fail the parity check
+local ++test_count
+capture noisily {
+    clear
+    quietly set obs 1
+    matrix E = (., -2, 1)
+    matrix S = E'
+    matrix rownames S = b ll ul
+    capture _r20_ci_equal E S
+    assert _rc == 9
+}
+if _rc == 0 local ++pass_count
+else {
+    local ++fail_count
+    local failed_tests "`failed_tests' 34"
+    display as error "FAIL: R20_34"
+}
 
 capture graph drop _all
 display as result "Test Results: `pass_count'/`test_count' passed, `fail_count' failed"
