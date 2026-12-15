@@ -15,44 +15,73 @@ local orig_personal `"`r(orig_personal)'"'
 local plusdir `"`r(plusdir)'"'
 local personaldir `"`r(personaldir)'"'
 
-capture noisily {
-    tempfile mc
-    qba_misclass, a(80) b(120) c(200) d(600) seca(.85) spca(.95) ///
-        reps(100) seed(51) dist_se("constant .85") dist_sp("constant .95") ///
-        saving("`mc'", replace)
-
-    qba_plot, tornado a(80) b(120) c(200) d(600) ///
-        param1(se) range1(.7 .95) param2(sp) range2(.8 .99)
-    assert "`r(plot_type)'" == "tornado"
-    assert "`r(measure)'" == "OR"
-    assert "`r(scheme)'" != ""
-    assert !missing(r(n_missing))
-    assert r(n_missing) >= 0
-
-    qba_plot, distribution using("`mc'") observed(2)
-    assert "`r(plot_type)'" == "distribution"
-    assert "`r(measure)'" == "OR"
-    assert "`r(scheme)'" != ""
-    capture confirm scalar r(n_missing)
-    assert _rc != 0
-
-    qba_plot, tipping a(80) b(120) c(200) d(600) ///
-        param1(se) range1(.7 .95) param2(sp) range2(.8 .99)
-    assert "`r(plot_type)'" == "tipping"
-    assert "`r(measure)'" == "OR"
-    assert "`r(scheme)'" != ""
-    assert !missing(r(n_missing))
-    assert r(n_missing) >= 0
+* One fresh installation and one saved simulation serve all three branches.
+local tests 0
+local fail 0
+local table "a(80) b(120) c(200) d(600)"
+local sweep "param1(se) range1(.7 .95)"
+local second "param2(sp) range2(.8 .99)"
+tempfile mc svg
+local existing "`svg'.svg"
+foreach check in installed tornado distribution tipping export parser {
+    local ++tests
+    capture noisily {
+        if "`check'" == "installed" {
+            discard
+            foreach f in _qba_plot_validate_cells _qba_plot_tornado ///
+                _qba_plot_distribution _qba_plot_tipping _qba_plot_grid _qba_invert_pair {
+                findfile `f'.ado
+                confirm file "`r(fn)'"
+            }
+            qba_misclass, `table' seca(.85) spca(.95) reps(100) seed(51) ///
+                dist_se("constant .85") dist_sp("constant .95") saving("`mc'", replace)
+            assert r(n_valid) == 100
+        }
+        if inlist("`check'", "tornado", "tipping", "distribution") {
+            if "`check'" == "distribution" {
+                qba_plot, distribution using("`mc'") observed(2) ///
+                    name(qba_refactor_parser, replace) title("Parser, comma title") ///
+                    note("note with comma, preserved")
+            }
+            else {
+                qba_plot, `check' `table' `sweep' `second'
+            }
+            assert "`r(plot_type)'" == "`check'" & "`r(measure)'" == "OR"
+            assert "`r(scheme)'" != ""
+            if "`check'" == "distribution" {
+                capture confirm scalar r(n_missing)
+                assert _rc != 0
+                graph drop qba_refactor_parser
+            }
+            else assert !missing(r(n_missing)) & r(n_missing) >= 0
+        }
+        if "`check'" == "export" {
+            qba_plot, tornado `table' `sweep' saving("`existing'") replace
+            assert "`r(plot_type)'" == "tornado"
+            confirm file "`existing'"
+            capture qba_plot, tornado `table' `sweep' saving("`existing'")
+            assert _rc == 602
+            assert "`r(plot_type)'" == "tornado" & "`r(measure)'" == "OR"
+            assert !missing(r(n_missing)) & r(n_missing) >= 0
+        }
+        if "`check'" == "parser" {
+            capture qba_plot, tornado `table' `sweep' param2(seca) range2(.75 .9)
+            assert _rc == 198
+            capture qba_plot, tipping `table' `sweep' param2(sela) range2(.7 .95)
+            assert _rc == 198
+            confirm file "`mc'"
+        }
+    }
+    if _rc {
+        local ++fail
+        display as error "FAIL: plot `check'"
+    }
 }
-local rc = _rc
+capture erase "`existing'"
 
 _qba_qa_restore_isolation, origplus("`orig_plus'") ///
     origpersonal("`orig_personal'") plusdir("`plusdir'") ///
     personaldir("`personaldir'") uninstall
 
-if `rc' {
-    display "RESULT: test_refactor_qba_plot_contracts tests=1 pass=0 fail=1"
-    exit `rc'
-}
-display as result "test_refactor_qba_plot_contracts passed"
-display "RESULT: test_refactor_qba_plot_contracts tests=1 pass=1 fail=0"
+display "RESULT: test_refactor_qba_plot_contracts tests=`tests' pass=`=`tests'-`fail'' fail=`fail'"
+if `fail' exit 1

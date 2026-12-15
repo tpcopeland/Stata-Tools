@@ -1,4 +1,4 @@
-*! _qba_evalue_scale Version 1.2.1  2026/11/17
+*! _qba_evalue_scale Version 1.2.2  2026/12/15
 *! Internal helper: report which VanderWeele-Ding Table 2 scale an E-value used
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

@@ -31,6 +31,22 @@ capture noisily {
         invalid(_bad) lower(0) upper(1) loweropen
     assert _bad[1] == 0
     assert _se == .85 in 5
+
+    * A partial bundle must be repaired even for a direct internal draw.
+    program drop _qba_parse_dist
+    _qba_draw_checked, dist("constant .9") gen(_sp) n(5) invalid(_bad)
+    assert _sp == .9 & !_bad
+
+    * A stale helper can succeed while returning the wrong distribution.
+    program drop _qba_draw_one
+    program define _qba_draw_one
+        version 16.0
+        syntax, DIst(string) GEN(name) N(integer) [U(varname)]
+        quietly generate double `gen' = .5
+    end
+    quietly qba_selection, a(30) b(30) c(20) d(40) ///
+        sela(.5) selb(1) selc(1) seld(1) reps(100) seed(111)
+    assert r(corrected) == 4 & r(n_valid) == 100
 }
 local rc = _rc
 

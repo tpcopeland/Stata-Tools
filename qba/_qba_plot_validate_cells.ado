@@ -1,4 +1,4 @@
-*! _qba_plot_validate_cells Version 1.2.1  2026/11/17
+*! _qba_plot_validate_cells Version 1.2.2  2026/12/15
 *! Internal helper: validate qba_plot 2x2 cell options
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

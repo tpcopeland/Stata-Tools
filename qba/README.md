@@ -2,9 +2,9 @@
 
 # qba — Quantitative bias analysis: how wrong could this estimate be?
 
-**Version 1.2.1** | 2026-11-17
+**Version 1.2.2** | 2026-12-15
 
-[![version](https://img.shields.io/badge/version-1.2.1-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.2.2-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Worked Examples](#worked-examples)** · **[Demo](#demo)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -37,7 +37,7 @@ qba_plot, distribution using("mc_multi_bias.dta") observed(2.15)
 
 ## Features
 
-- **Three biases, one interface.** Exposure or outcome misclassification (nondifferential or differential, by the Greenland/Lash matrix method), selection bias from four stratum-specific selection probabilities, and one unmeasured confounder (the Schneeweiss bias factor, which reproduces Greenland's external adjustment, or a signed shift for a linear coefficient).
+- **Three biases, one interface.** Exposure or outcome misclassification (nondifferential or differential, by the Greenland/Lash matrix method), selection bias from four stratum-specific selection probabilities, and one unmeasured confounder (the Schneeweiss bias factor, with separate input conventions for risk and odds ratios, or a signed shift for a linear coefficient).
 - **Fixed or probabilistic.** Each single-bias command runs with fixed parameters or, with `reps()`, draws them from trapezoidal, triangular, uniform, beta, logit-normal, or constant distributions; the percentile interval is labelled a systematic-error simulation interval, not a corrected confidence interval, and `qba_misclass, totalerror` adds random error.
 - **Several biases in one simulation.** `qba_multi` applies the cell-level corrections in the order you give (`order()`, default misclassification then selection) and the confounding correction last.
 - **E-values that state their scale.** `evalue` uses VanderWeele and Ding (2017), converts an OR or HR for a common outcome with `commonoutcome`, and records the scale used in `r(evalue_rr)` and `r(evalue_conv)`.
@@ -114,7 +114,7 @@ qba_confound, estimate(1.5) measure(OR) ///
     p1(.4) p0(.2) rrcd(2.0) evalue ci_bound(1.1)
 ```
 
-`rrud()` is an alternate name for `rrcd()`: both enter the same Schneeweiss (2006) bias factor. `commonoutcome` applies the VanderWeele-Ding conversion before an E-value is computed for a common outcome.
+`rrud()` is an alternate name for `rrcd()`: both enter the same Schneeweiss (2006) bias factor. Using cohort prevalences and a confounder-disease risk ratio gives an approximate correction for an OR or HR, which can be misleading for common outcomes. To reproduce Greenland's external OR adjustment, use confounder prevalences among controls by exposure group and a common confounder-disease odds ratio within exposure strata. `commonoutcome` changes only the E-value calculation.
 
 ### 4. Correct a coefficient from the last model
 
@@ -158,7 +158,7 @@ qba_multi, a(136) b(297) c(1432) d(6738) reps(10000) ///
     p1(.4) p0(.2) rrcd(2.0) seed(12345)
 ```
 
-Reverse the cell-level order when required by the study design:
+Undo the biases in reverse order. For example, if exposure was classified before sampling and selection depended on recorded exposure, correct selection first.
 
 ```stata
 qba_multi, a(136) b(297) c(1432) d(6738) reps(10000) ///
@@ -168,7 +168,7 @@ qba_multi, a(136) b(297) c(1432) d(6738) reps(10000) ///
 
 ### 7. Explore sensitivity with tornado and tipping-point plots
 
-Tornado plots vary up to three parameters one at a time. Tipping-point plots vary two parameters of the same bias type and classify whether the corrected estimate crosses the null.
+Tornado plots vary up to three parameters one at a time. Tipping-point plots vary two parameters of the same bias type and show a crossing only when the observed and corrected estimates lie on opposite sides of the null.
 
 ```stata
 qba_plot, tornado a(136) b(297) c(1432) d(6738) ///
@@ -225,7 +225,7 @@ qba_misclass, a(#) b(#) c(#) d(#) seca(#) spca(#) ///
 | `dist_se()` `dist_sp()` | Constant at `seca()`/`spca()` | Distributions for group-A sensitivity and specificity in probabilistic mode |
 | `dist_se1()` `dist_sp1()` | Constant at `secb()`/`spcb()` | Distributions for group B in differential probabilistic mode; they require differential mode |
 | `corr()` | `0` | Gaussian-copula correlation in `[-1, 1]` between the two strata's sensitivities and, separately, specificities; requires differential mode |
-| `totalerror` | Off | Add total-error and random-error-only simulation intervals; requires probabilistic mode, whole-number cells, and all four cells greater than zero |
+| `totalerror` | Off | Add total-error and random-error-only simulation intervals. Requires probabilistic mode and positive whole-number cells before and after inflation, with at most 2^53 observations per reallocation stratum |
 | `fcase()` `fctrl()` | `1` | Case and non-case source-population sampling fractions in `(0, 1]`; apply only with `type(outcome)` |
 | `seed()` | Unset | Set the random-number seed |
 | `level()` | `c(level)` (95 by default) | Percentile simulation-interval level |
@@ -279,7 +279,7 @@ qba_confound, [estimate(#) | from_model] ///
 | `rrud()` | Unset | Alternate name for `rrcd()` (same bias factor); must be greater than zero and cannot be combined with `rrcd()` |
 | `confeffect()` | Unset | Signed additive confounder effect for linear `from_model` corrections; required instead of `rrcd()`/`rrud()` |
 | `evalue` | Off | Compute the E-value for the point estimate and, when available, the confidence-limit bound closest to the null |
-| `ci_bound()` | Unset | Positive confidence-limit bound for an E-value when a model-derived interval is unavailable; requires `evalue` |
+| `ci_bound()` | Unset | Positive confidence limit for an E-value. Requires `evalue` and cannot override `from_model` |
 | `commonoutcome` | Off | Apply the Table 2 conversion for a common outcome before an E-value; requires `evalue` |
 | `reps()` | `0` | Simple correction or E-value when omitted or zero; probabilistic correction requires at least 100 replications |
 | `dist_p1()` `dist_p0()` | Constant at `p1()`/`p0()` | Distributions for confounder prevalence in probabilistic mode |
@@ -331,7 +331,7 @@ At least one complete bias-parameter set is required. `qba_multi` does not offer
 
 ```stata
 qba_plot, tornado | distribution | tipping ///
-    [a(#) b(#) c(#) d(#) measure(OR|RR|coefficient) type(exposure|outcome) ///
+    [a(#) b(#) c(#) d(#) measure(OR|RR|HR|IRR|coefficient) type(exposure|outcome) ///
      param1(name) range1(# #) param2(name) range2(# #) ///
      param3(name) range3(# #) steps(#) ///
      base_se(#) base_sp(#) base_sela(#) base_selb(#) ///
@@ -346,7 +346,7 @@ qba_plot, tornado | distribution | tipping ///
 | `tornado` `distribution` `tipping` | None | Choose exactly one plot type |
 | `a()` `b()` `c()` `d()` | Unset | Required for tornado and tipping plots; non-negative and not all zero |
 | `type()` | `exposure` | Misclassification type for tornado and tipping calculations |
-| `measure()` | `OR` for grid plots; inferred for distribution plots | Tornado/tipping accept `OR` or `RR`; distribution also accepts `coefficient` |
+| `measure()` | `OR` for grid plots; inferred for distribution plots | Tornado/tipping accept `OR` or `RR`; distribution also accepts `HR`, `IRR`, and `coefficient` |
 | `param1()` and `range1()` | Unset | Required for all grid plots; sweep a recognized bias parameter across two endpoints |
 | `param2()` and `range2()` | Unset | Required for tipping; optional for tornado |
 | `param3()` and `range3()` | Unset | Optional third tornado parameter; not supported for tipping |
@@ -355,15 +355,15 @@ qba_plot, tornado | distribution | tipping ///
 | `base_sela()` through `base_seld()` | `1` | Baseline selection probabilities for non-swept selection parameters |
 | `base_p1()` `base_p0()` | `0.3`, `0.1` | Baseline confounder prevalence values |
 | `base_rrcd()` | `2` | Baseline Schneeweiss confounder-disease risk ratio |
-| `base_rrud()` | Unset | If supplied, use the Greenland parameterization for confounding sweeps |
-| `using()` | Required for distribution | Saved Monte Carlo dataset containing `corrected_or`, `corrected_rr`, or `corrected_coefficient` |
+| `base_rrud()` | Unset | Same baseline risk ratio as `base_rrcd()`. Takes precedence if both are supplied |
+| `using()` | Required for distribution | Saved Monte Carlo dataset containing `corrected_or`, `corrected_rr`, `corrected_hr`, `corrected_irr`, or `corrected_coefficient` |
 | `observed()` | Required for distribution | Observed measure shown as a reference line |
-| `null()` | `1` for OR/RR; `0` for coefficient distributions; `1` for grid plots | Null reference value |
+| `null()` | `1` for ratios and `0` for coefficients | Null reference value |
 | `scheme()` | Current Stata graph scheme | Graph scheme |
 | `title()` | Plot-specific default | Graph title |
 | `saving()` | None | Export the graph; `replace` overwrites an existing file |
 | `name()` | None | Name the graph in memory; `replace` permits an existing name |
-| `replace` | Off | Replace an existing exported file or named graph; `name(foo, replace)` is also accepted |
+| `replace` | Off | Replace an existing exported file or named graph. The form `name(foo, replace)` replaces only the named graph |
 | `twoway_options` | None | Additional options passed to the underlying `twoway` graph command |
 
 Recognized sweep parameters are `se`/`seca`, `sp`/`spca`, `sela`, `selb`, `selc`, `seld`, `p1`, `p0`, `rrcd`, and `rrud`. Differential `secb()` and `spcb()` are not supported in tornado or tipping plots. Tipping axes must be the same bias type, cannot be selection parameters, and cannot combine `rrcd` with `rrud`.
@@ -393,7 +393,7 @@ Probability parameters are screened against their support after drawing: sensiti
 
 ### Saving and plotting Monte Carlo results
 
-`saving(filename, replace)` is available only in probabilistic analyses. The saved file has one row per requested replication and includes the draws and corrected results needed for downstream inspection; `qba_misclass, totalerror` also saves reallocated and error-source-specific measures. The distribution plot selects a unique `corrected_or`, `corrected_rr`, or `corrected_coefficient` variable automatically, or uses the requested `measure()` when more than one is present.
+`saving(filename, replace)` is available only in probabilistic analyses. Quote a filename containing commas, for example `saving("study, group A.dta", replace)`. An unsuccessful analysis restores the random-number state. If only the save fails, the simulation has already consumed its draws and the analytical results remain in `r()`. The saved file has one row per requested replication and includes the draws and corrected results needed for downstream inspection; `qba_misclass, totalerror` also saves reallocated and error-source-specific measures. The distribution plot selects a unique `corrected_or`, `corrected_rr`, `corrected_hr`, `corrected_irr`, or `corrected_coefficient` variable automatically, or uses the requested `measure()` when more than one is present.
 
 ### E-value scale
 
@@ -443,7 +443,7 @@ Stores the macros `r(plot_type)`, `r(measure)`, and `r(scheme)`. Tornado and tip
 - For outcome misclassification in a case-control study, use `fcase()` and `fctrl()` so the sampled table is inflated to the source population. These options do not apply to exposure misclassification.
 - `qba_confound` corrects ratio measures multiplicatively and linear model coefficients subtractively. E-values require an OR, RR, HR, or IRR; they are skipped for additive coefficients.
 - Without `commonoutcome`, applying an E-value directly to an OR or HR assumes a rare outcome. Use `commonoutcome` when the outcome is common, and interpret the result against plausible confounder-treatment and confounder-outcome associations rather than a universal threshold.
-- `from_model` requires active estimation results from a recognized ratio or additive estimator and can require `coef()` when multiple eligible predictors are present. Cox and proportional-hazards `streg` models are detected as HR; cumulative-hazard, subhazard, and other unsupported link scales are rejected. `tmle` and `ltmle` support is contract-based and is not an estimator supplied by qba.
+- `from_model` requires a converged fit from a recognized ratio or additive estimator and can require `coef()` when multiple eligible predictors are present. Cox and proportional-hazards `streg` models are detected as HR; cumulative-hazard, subhazard, and other unsupported link scales are rejected. `tmle` and `ltmle` support is contract-based and is not an estimator supplied by qba.
 - Tipping plots require two parameters of the same supported bias type, and grid plots can become slow as `steps()` increases, especially because tipping plots evaluate `steps()^2` points.
 
 ## References
@@ -460,6 +460,8 @@ Stores the macros `r(plot_type)`, `r(measure)`, and `r(scheme)`. Tornado and tip
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+- **1.2.2** (2026-12-15) fixes zero-cell decisions in tables and graphs, preserves tiny counts under perfect classification, stabilizes odds and risk ratios at extreme cell sizes, and handles extreme distribution parameters in simulations. Total-error analysis checks both sampled and inflated counts. The two risk-ratio parameter names now agree at full prevalence, and E-values remain stable for extreme ratios. Model-based corrections check convergence, confidence limits, and declared effect scales. They recognize mixed-effects logit and Poisson models and population-averaged panel models fitted through Stata wrappers. Simulation errors restore the random-number state. Filenames retain literal macro text, and warnings use the exact invalid fraction. Plot grids now evaluate whole curves together and protect existing named graphs. Distribution plots support HR and IRR and represent identical draws as a point mass. Model checks reject time-varying hazard ratios. The help explains correction order and when an OR correction is approximate.
 
 - **1.2.1** (2026-11-17): Bug fixes from an external review. An explicitly typed value is never mistaken for an omitted option: `confeffect(-999)`, `observed(-999)` and `null(-999)` are accepted, and out-of-domain values such as `rrud(-1)`, `secb(-1)`, `seca(-1)`, `sela(-1)`, `ci_bound(-999)`, `base_rrud(-1)` or `estimate(-999)` with an active estimator contract now meet their own domain error instead of being ignored. `seed()` must be in 0 to 2147483647 (`set seed` silently took the absolute value of a negative seed). `qba_confound, from_model` now builds its CI with the model's own critical value (Student's t with `e(df_r)` after `regress`, `areg`, `cnsreg`), matching `r(table)`; a linear `from_model` result refuses a ratio `measure()` and accepts `measure(coefficient)`; a ratio estimator contract with a nonpositive CI limit has its CI treated as unavailable (the correction and point E-value still run, no CI E-value is computed from that bound). `qba_misclass, totalerror` masks `reclass_*` in `saving()` on the same invalid replicates as `corrected_*`/`total_*`, and `r(dist_se)`/`r(dist_sp)` report the user-scale value instead of a hex carrier. `saving()` accepts compound-quoted filenames. `qba_selection` probabilistic mode, and `qba_multi` without misclassification, keep an exact corrected value of 0 from a zero observed cell, as simple selection does. Exact internal number transport no longer fails on values near 2^±13, 2^±14, 2^±29, 2^±30 (for example cell counts from 8192 to 32767, or very small model coefficients): such values were re-read as decimal exponent notation and the commands exited with an error. `qba_plot` refuses options that belong to another plot type, refuses a tipping plot whose observed measure is undefined, refuses sweeping `rrcd` and `rrud` together, and places the tornado observed label clear of the null label when they coincide. `qba_multi` refuses `mctype()` without misclassification. Missing distribution draws are counted as invalid. Help: `rrud()` is documented as the same Schneeweiss bias factor as `rrcd()` (Greenland's parameter is an odds ratio), the total-error prevalence is the bias-adjusted one, and the 20% invalid-replicate warning is documented in every command.
 - **1.2.0** (2026-10-13): Plot legibility. The distribution plot draws the median line in a visible green and the null line solid so it no longer disappears into a grid line; the tornado plot labels the observed and null reference lines and keeps both in range; the tornado null line is now solid gray; tipping tiles are drawn without outlines and use opaque lighter colors (`*` intensity instead of `%` opacity) so overlapping tiles no longer stripe; the distribution histogram fill is lighter (`navy%40` to `navy%25`) so the median line shows through cleanly. `qba_confound` help now explains how to choose rare versus common outcome for E-values and gives the bounding-factor formula.

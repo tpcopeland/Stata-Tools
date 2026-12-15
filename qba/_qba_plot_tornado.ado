@@ -1,4 +1,4 @@
-*! _qba_plot_tornado Version 1.2.1  2026/11/17
+*! _qba_plot_tornado Version 1.2.2  2026/12/15
 *! Internal helper: qba tornado plot branch
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -8,25 +8,23 @@ program define _qba_plot_tornado, rclass
     version 16.0
     local _saved_varabbrev = c(varabbrev)
     local _restore_needed = 0
-    local graph_rc = 0
     local n_missing = .
     set varabbrev off
     capture noisily {
 
-        syntax , A(real) B(real) C(real) D(real) ///
+        syntax , A(string) B(string) C(string) D(string) ///
             MEAsure(string) TYpe(string) ///
-            PARAM1(string) RANGE1(numlist min=2 max=2) ///
+            PARAM1(string) RANGE1(string) ///
             P1type(string) P1label(string) ///
-            Steps(integer) BASE_se(real) BASE_sp(real) ///
-            BASE_sela(real) BASE_selb(real) BASE_selc(real) BASE_seld(real) ///
-            BASE_p1(real) BASE_p0(real) BASE_conf_rr(real) BASE_conf_formula(string) ///
-            NUll(real) SCHeme(string) MEASURElabel(string) ///
-            [PARAM2(string) RANGE2(numlist min=2 max=2) ///
+            Steps(integer) BASE_se(string) BASE_sp(string) ///
+            BASE_sela(string) BASE_selb(string) BASE_selc(string) BASE_seld(string) ///
+            BASE_p1(string) BASE_p0(string) BASE_conf_rr(string) ///
+            NUll(string) SCHeme(string) MEASURElabel(string) ///
+            [PARAM2(string) RANGE2(string) ///
              P2type(string) P2label(string) ///
-             PARAM3(string) RANGE3(numlist min=2 max=2) ///
+             PARAM3(string) RANGE3(string) ///
              P3type(string) P3label(string) ///
-             TItle(string) SAving(string) name(string) ///
-             EXPORT_replace(string) GRAPH_replace(string) PLOTOPTSFILE(string)]
+             TItle(string) RENDERname(name) PLOTOPTSFILE(string)]
 
         local param1type "`p1type'"
         local param1label `"`p1label'"'
@@ -34,6 +32,9 @@ program define _qba_plot_tornado, rclass
         local param2label `"`p2label'"'
         local param3type "`p3type'"
         local param3label `"`p3label'"'
+        local graph_name ""
+        if "`rendername'" != "" local graph_name "name(`rendername')"
+
         local plotopts ""
         if `"`plotoptsfile'"' != "" {
             tempname _plotopts_fh
@@ -49,33 +50,21 @@ program define _qba_plot_tornado, rclass
             exit 198
         }
 
-        local M1 = `a' + `b'
-        local M0 = `c' + `d'
-        local N1 = `a' + `c'
-        local N0 = `b' + `d'
-        if `b' * `c' != 0 {
-            local obs_or = (`a' * `d') / (`b' * `c')
-        }
-        else {
-            local obs_or = .
-        }
+        tempname observed_value
         if "`measure'" == "RR" {
-            if `N1' != 0 & `N0' != 0 & `b' != 0 {
-                local obs_meas = (`a' / `N1') / (`b' / `N0')
-            }
-            else {
-                local obs_meas = .
-            }
+            _qba_rr `a' `b' `c' `d'
+            scalar `observed_value' = r(rr)
         }
         else {
-            local obs_meas = `obs_or'
+            _qba_or `a' `b' `c' `d'
+            scalar `observed_value' = r(or)
         }
+        local obs_meas = scalar(`observed_value')
 
         local n_params = 0
         forvalues p = 1/3 {
             if "`param`p''" != "" {
                 local ++n_params
-                local pnames "`pnames' `param`p''"
             }
         }
 
@@ -86,112 +75,24 @@ program define _qba_plot_tornado, rclass
             local total_rows = `n_params' * `steps'
             set obs `total_rows'
 
-            gen str20 parameter = ""
             gen double param_value = .
             gen double corrected = .
-            gen int param_id = .
+            gen byte param_id = ceil(_n / `steps')
 
-            local row = 0
             forvalues p = 1/`n_params' {
-                local pname : word `p' of `pnames'
                 local lo : word 1 of `range`p''
                 local hi : word 2 of `range`p''
-                local step_size = (`hi' - `lo') / (`steps' - 1)
+                local first = (`p' - 1) * `steps' + 1
+                local last = `p' * `steps'
+                replace param_value = cond(_n == `last', `hi', ///
+                    `lo' + (`hi' - `lo') * ((_n - `first') / (`steps' - 1))) in `first'/`last'
 
-                forvalues s = 1/`steps' {
-                    local ++row
-                    local val = `lo' + (`s' - 1) * `step_size'
-                    replace parameter = "`pname'" in `row'
-                    replace param_value = `val' in `row'
-                    replace param_id = `p' in `row'
-
-                    if "`param`p'type'" == "misclass" {
-                        local se_val = `base_se'
-                        local sp_val = `base_sp'
-                        if "`pname'" == "se" | "`pname'" == "seca" {
-                            local se_val = `val'
-                        }
-                        else if "`pname'" == "sp" | "`pname'" == "spca" {
-                            local sp_val = `val'
-                        }
-
-                        if `se_val' + `sp_val' <= 1 {
-                            replace corrected = . in `row'
-                        }
-                        else {
-                            if "`type'" == "exposure" {
-                                local a_c = (`a' - (1 - `sp_val') * `M1') / (`se_val' + `sp_val' - 1)
-                                local b_c = `M1' - `a_c'
-                                local c_c = (`c' - (1 - `sp_val') * `M0') / (`se_val' + `sp_val' - 1)
-                                local d_c = `M0' - `c_c'
-                            }
-                            else {
-                                local a_c = (`a' - (1 - `sp_val') * `N1') / (`se_val' + `sp_val' - 1)
-                                local c_c = `N1' - `a_c'
-                                local b_c = (`b' - (1 - `sp_val') * `N0') / (`se_val' + `sp_val' - 1)
-                                local d_c = `N0' - `b_c'
-                            }
-                            if `a_c' > 0 & `b_c' > 0 & `c_c' > 0 & `d_c' > 0 {
-                                if "`measure'" == "OR" {
-                                    replace corrected = (`a_c' * `d_c') / (`b_c' * `c_c') in `row'
-                                }
-                                else {
-                                    local n1c = `a_c' + `c_c'
-                                    local n0c = `b_c' + `d_c'
-                                    replace corrected = (`a_c' / `n1c') / (`b_c' / `n0c') in `row'
-                                }
-                            }
-                        }
-                    }
-                    else if "`param`p'type'" == "selection" {
-                        local t_sela = `base_sela'
-                        local t_selb = `base_selb'
-                        local t_selc = `base_selc'
-                        local t_seld = `base_seld'
-                        local t_`pname' = `val'
-                        local a_c = `a' / `t_sela'
-                        local b_c = `b' / `t_selb'
-                        local c_c = `c' / `t_selc'
-                        local d_c = `d' / `t_seld'
-                        if "`measure'" == "OR" {
-                            if `b_c' * `c_c' != 0 {
-                                replace corrected = (`a_c' * `d_c') / (`b_c' * `c_c') in `row'
-                            }
-                        }
-                        else {
-                            local n1c = `a_c' + `c_c'
-                            local n0c = `b_c' + `d_c'
-                            if `n1c' != 0 & `n0c' != 0 {
-                                replace corrected = (`a_c' / `n1c') / (`b_c' / `n0c') in `row'
-                            }
-                        }
-                    }
-                    else if "`param`p'type'" == "confound" {
-                        local t_p1 = `base_p1'
-                        local t_p0 = `base_p0'
-                        local t_rr_val = `base_conf_rr'
-                        local t_formula "`base_conf_formula'"
-                        if "`pname'" == "p1" local t_p1 = `val'
-                        else if "`pname'" == "p0" local t_p0 = `val'
-                        else if "`pname'" == "rrcd" {
-                            local t_rr_val = `val'
-                            local t_formula "rrcd"
-                        }
-                        else if "`pname'" == "rrud" {
-                            local t_rr_val = `val'
-                            local t_formula "rrud"
-                        }
-                        if "`t_formula'" == "rrud" {
-                            local t_bf = (`t_p1' * `t_rr_val' + (1 - `t_p1')) / (`t_p0' * `t_rr_val' + (1 - `t_p0'))
-                        }
-                        else {
-                            local t_bf = (`t_p1' * (`t_rr_val' - 1) + 1) / (`t_p0' * (`t_rr_val' - 1) + 1)
-                        }
-                        if `t_bf' != 0 & `obs_meas' < . {
-                            replace corrected = `obs_meas' / `t_bf' in `row'
-                        }
-                    }
-                }
+                _qba_plot_grid corrected in `first'/`last', ///
+                    family(`param`p'type') type(`type') measure(`measure') ///
+                    a(`a') b(`b') c(`c') d(`d') observed(scalar(`observed_value')) ///
+                    param1(`param`p'') x(param_value) se(`base_se') sp(`base_sp') ///
+                    sela(`base_sela') selb(`base_selb') selc(`base_selc') seld(`base_seld') ///
+                    p1(`base_p1') p0(`base_p0') rrcd(`base_conf_rr')
             }
 
             count if corrected < .
@@ -244,7 +145,7 @@ program define _qba_plot_tornado, rclass
                     ytitle("Corrected `measurelabel'") ///
                     xtitle("`param1label'") ///
                     title(`"`title'"') ///
-                    scheme(`scheme') ///
+                    scheme(`scheme') `graph_name' ///
                     `plotopts'
             }
             else if `n_params' == 2 {
@@ -255,7 +156,7 @@ program define _qba_plot_tornado, rclass
                     xtitle("Parameter value") ///
                     title(`"`title'"') ///
                     legend(order(1 "`param1label'" 2 "`param2label'") rows(1) pos(6)) ///
-                    scheme(`scheme') ///
+                    scheme(`scheme') `graph_name' ///
                     `plotopts'
             }
             else {
@@ -267,26 +168,10 @@ program define _qba_plot_tornado, rclass
                     xtitle("Parameter value") ///
                     title(`"`title'"') ///
                     legend(order(1 "`param1label'" 2 "`param2label'" 3 "`param3label'") rows(1) pos(6)) ///
-                    scheme(`scheme') ///
+                    scheme(`scheme') `graph_name' ///
                     `plotopts'
             }
 
-            if `"`saving'"' != "" {
-                capture noisily graph export `"`saving'"', `export_replace'
-                local graph_rc = _rc
-            }
-            if `"`name'"' != "" {
-                local _rename_replace ""
-                if "`graph_replace'" != "" {
-                    quietly graph dir
-                    local _graph_list " `r(list)' "
-                    if strpos("`_graph_list'", " `name' ") {
-                        local _rename_replace "`graph_replace'"
-                    }
-                }
-                capture noisily graph rename Graph `name', `_rename_replace'
-                if _rc & !`graph_rc' local graph_rc = _rc
-            }
             count if missing(corrected)
             local n_missing = r(N)
         }
@@ -299,6 +184,5 @@ program define _qba_plot_tornado, rclass
     set varabbrev `_saved_varabbrev'
     if `rc' exit `rc'
 
-    return scalar graph_rc = `graph_rc'
     return scalar n_missing = `n_missing'
 end

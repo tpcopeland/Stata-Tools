@@ -1,4 +1,4 @@
-*! qba_misclass Version 1.2.1  2026/11/17
+*! qba_misclass Version 1.2.2  2026/12/15
 *! Misclassification bias analysis for 2x2 tables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -53,9 +53,9 @@ program define qba_misclass, rclass
     version 16.0
     local _saved_varabbrev = c(varabbrev)
     set varabbrev off
+    local restore_rng = 0
+    local restore_data = 0
     capture noisily {
-
-    _qba_require_distributions
 
         * Validate the complete original grammar before reparsing raw bytes.
         * Scientific-notation locals from this first parse are discarded.
@@ -86,7 +86,7 @@ program define qba_misclass, rclass
 
         * Record which options the caller supplied BEFORE filling defaults;
         * presence, not a reserved value, decides differential mode.
-        foreach _numopt in secb spcb seed {
+        foreach _numopt in secb spcb seed fcase fctrl {
             local has_`_numopt' = (`"`macval(`_numopt')'"' != "")
         }
         * User-scale text of Se/Sp for the r(dist_se)/r(dist_sp) labels; the
@@ -100,7 +100,7 @@ program define qba_misclass, rclass
         if `"`macval(fcase)'"' == "" local fcase 1
         if `"`macval(fctrl)'"' == "" local fctrl 1
         foreach _numopt in a b c d seca spca secb spcb corr fcase fctrl {
-            local `_numopt' : display "(" regexr(string(``_numopt'', "%21x"), "^[+]", "") ")"
+            _qba_number `_numopt' ``_numopt''
         }
 
 	    if missing(`reps') | `reps' < 0 {
@@ -117,7 +117,7 @@ program define qba_misclass, rclass
 	        }
 	    }
 	    if `reps' == 0 {
-	        if `"`saving'"' != "" {
+	        if `"`macval(saving)'"' != "" {
 	            display as error "saving() requires reps()"
 	            exit 198
 	        }
@@ -157,9 +157,9 @@ program define qba_misclass, rclass
 
     local savefile ""
     local save_replace ""
-    if `"`saving'"' != "" {
-        _qba_parse_saving, saving(`saving')
-        local savefile `"`r(filename)'"'
+    if `"`macval(saving)'"' != "" {
+        _qba_parse_saving, saving(`macval(saving)')
+        local savefile = r(filename)
         local save_replace "`r(replace)'"
     }
 
@@ -188,7 +188,7 @@ program define qba_misclass, rclass
 	        display as error "spca() must be in (0, 1]"
 	        exit 198
 	    }
-    if `seca' + `spca' <= 1 {
+    if cond(`seca' == 1, `spca', cond(`spca' == 1, `seca', `seca' + `spca' - 1)) <= 0 {
         display as error "seca() + spca() must be > 1 for identifiability"
         exit 198
     }
@@ -206,7 +206,7 @@ program define qba_misclass, rclass
         display as error "measure() must be OR or RR"
         exit 198
     }
-    if "`type'" == "exposure" & (`fcase' != 1 | `fctrl' != 1) {
+    if "`type'" == "exposure" & (`has_fcase' | `has_fctrl') {
         display as error ///
             "fcase()/fctrl() apply to type(outcome); exposure misclassification is corrected within outcome strata and needs no sampling-fraction adjustment"
         exit 198
@@ -226,7 +226,7 @@ program define qba_misclass, rclass
 	            display as error "spcb() must be in (0, 1]"
 	            exit 198
 	        }
-        if `secb' + `spcb' <= 1 {
+        if cond(`secb' == 1, `spcb', cond(`spcb' == 1, `secb', `secb' + `spcb' - 1)) <= 0 {
             display as error "secb() + spcb() must be > 1 for identifiability"
             exit 198
         }
@@ -250,79 +250,98 @@ program define qba_misclass, rclass
         exit 198
     }
 
-    * Set seed
-    if `has_seed' {
-        set seed `seed'
-    }
-
     * Inflate the sampled table to the source population before correcting
     * outcome misclassification in a case-control study.
-    local cc_sampling = 0
-    local a_obs : display "(" regexr(string(`a', "%21x"), "^[+]", "") ")"
-    local b_obs : display "(" regexr(string(`b', "%21x"), "^[+]", "") ")"
-    local c_obs : display "(" regexr(string(`c', "%21x"), "^[+]", "") ")"
-    local d_obs : display "(" regexr(string(`d', "%21x"), "^[+]", "") ")"
-    if `fcase' != 1 | `fctrl' != 1 {
-        local cc_sampling = 1
-        local a : display "(" regexr(string(`a' / `fcase', "%21x"), "^[+]", "") ")"
-        local b : display "(" regexr(string(`b' / `fcase', "%21x"), "^[+]", "") ")"
-        local c : display "(" regexr(string(`c' / `fctrl', "%21x"), "^[+]", "") ")"
-        local d : display "(" regexr(string(`d' / `fctrl', "%21x"), "^[+]", "") ")"
+    local cc_sampling = `has_fcase' | `has_fctrl'
+    local a_obs `a'
+    local b_obs `b'
+    local c_obs `c'
+    local d_obs `d'
+    if `cc_sampling' {
+        _qba_number a `a' / `fcase'
+        _qba_number b `b' / `fcase'
+        _qba_number c `c' / `fctrl'
+        _qba_number d `d' / `fctrl'
+    }
+
+    if "`totalerror'" != "" {
+        * Validate supplied counts independently of source-population counts.
+        * An inflated integer may round in division (7/.07). Reconstruct the
+        * supplied fraction to distinguish it from a truly fractional count.
+        foreach cell in a b c d {
+            local fraction `fcase'
+            if inlist("`cell'", "c", "d") local fraction `fctrl'
+            if ``cell'_obs' != floor(``cell'_obs') {
+                display as error "totalerror requires integer cell counts in the observed table"
+                exit 198
+            }
+            if missing(``cell'') | ``cell'' != floor(``cell'') {
+                if missing(``cell'') | `fraction' != ``cell'_obs' / round(``cell'') {
+                    display as error "totalerror requires integer cell counts after applying fcase()/fctrl()"
+                    exit 198
+                }
+                local `cell' : display "(" regexr(string(round(``cell''), "%21x"), "^[+]", "") ")"
+            }
+        }
+        if `a' == 0 | `b' == 0 | `c' == 0 | `d' == 0 {
+            display as error "totalerror requires all four cells > 0"
+            exit 198
+        }
     }
 
     * Compute observed measure (guard division by zero)
-    local M1 : display "(" regexr(string(`a' + `b', "%21x"), "^[+]", "") ")"
-    local M0 : display "(" regexr(string(`c' + `d', "%21x"), "^[+]", "") ")"
-    local N1 : display "(" regexr(string(`a' + `c', "%21x"), "^[+]", "") ")"
-    local N0 : display "(" regexr(string(`b' + `d', "%21x"), "^[+]", "") ")"
-    if `b' * `c' != 0 {
-        local obs_or : display "(" regexr(string((`a' * `d') / (`b' * `c'), "%21x"), "^[+]", "") ")"
-    }
-    else {
-        local obs_or : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+    _qba_number N1 `a' + `c'
+    _qba_number N0 `b' + `d'
+    if "`measure'" == "OR" {
+        _qba_or `a' `b' `c' `d'
+        _qba_number obs_or r(or)
     }
     if "`measure'" == "RR" {
-        if `N1' != 0 & `N0' != 0 & `b' != 0 {
-            local obs_rr : display "(" regexr(string((`a' / `N1') / (`b' / `N0'), "%21x"), "^[+]", "") ")"
-        }
-        else {
-            local obs_rr : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
-        }
+        _qba_rr `a' `b' `c' `d'
+        _qba_number obs_rr r(rr)
     }
 
     * SIMPLE BIAS ANALYSIS
     if `reps' == 0 {
-        if "`type'" == "exposure" {
-            * Correct exposure misclassification within disease strata
-            if `differential' == 0 {
-                * Nondifferential: same Se/Sp in cases and non-cases
-                local a_corr : display "(" regexr(string((`a' - (1 - `spca') * `M1') / (`seca' + `spca' - 1), "%21x"), "^[+]", "") ")"
-                local b_corr : display "(" regexr(string(`M1' - `a_corr', "%21x"), "^[+]", "") ")"
-                local c_corr : display "(" regexr(string((`c' - (1 - `spca') * `M0') / (`seca' + `spca' - 1), "%21x"), "^[+]", "") ")"
-                local d_corr : display "(" regexr(string(`M0' - `c_corr', "%21x"), "^[+]", "") ")"
+        * In each stratum invert both equations directly (Greenland 1996,
+        * eqs. 5-6). Comparing Se/Sp with the observed proportions preserves
+        * exact zeros. A perfect rate preserves even a very small count.
+        if "`type'" == "exposure" local pairs "a b c d"
+        else local pairs "a c b d"
+        foreach group in a b {
+            gettoken x pairs : pairs
+            gettoken y pairs : pairs
+            local se `seca'
+            local sp `spca'
+            if "`group'" == "b" & `differential' {
+                local se `secb'
+                local sp `spcb'
             }
-            else {
-                * Differential: Se1/Sp1 for cases, Se0/Sp0 for non-cases
-                local a_corr : display "(" regexr(string((`a' - (1 - `spca') * `M1') / (`seca' + `spca' - 1), "%21x"), "^[+]", "") ")"
-                local b_corr : display "(" regexr(string(`M1' - `a_corr', "%21x"), "^[+]", "") ")"
-                local c_corr : display "(" regexr(string((`c' - (1 - `spcb') * `M0') / (`secb' + `spcb' - 1), "%21x"), "^[+]", "") ")"
-                local d_corr : display "(" regexr(string(`M0' - `c_corr', "%21x"), "^[+]", "") ")"
+            tempname margin denom pos neg
+            scalar `margin' = ``x'' + ``y''
+            * Take the exact complement of the larger rate before subtracting.
+            scalar `denom' = cond(`se' >= `sp', `sp' - (1 - `se'), `se' - (1 - `sp'))
+            scalar `pos' = `sp' * ``x'' - (1 - `sp') * ``y''
+            scalar `neg' = `se' * ``y'' - (1 - `se') * ``x''
+            * A rounded margin may match the entered rate even when a
+            * sizable corrected count remains after dividing by the determinant.
+            scalar `pos' = cond(`sp' < 1 & `sp' == ``y'' / `margin' & ///
+                abs(`pos') <= sqrt(c(epsdouble)) * ``x'' * `denom', 0, `pos') / `denom'
+            scalar `neg' = cond(`se' < 1 & `se' == ``x'' / `margin' & ///
+                abs(`neg') <= sqrt(c(epsdouble)) * ``y'' * `denom', 0, `neg') / `denom'
+            if inrange(`denom', 0, sqrt(c(epsdouble))) & `se' < 1 & `sp' < 1 & ///
+                `margin' > 0 & `margin' < . {
+                _qba_near_pair ``x'' ``y'', se(`se') sp(`sp') total(`margin') ///
+                    denom(`denom') pos(`pos') neg(`neg')
             }
-        }
-        else {
-            * Correct outcome misclassification within exposure strata
-            if `differential' == 0 {
-                local a_corr : display "(" regexr(string((`a' - (1 - `spca') * `N1') / (`seca' + `spca' - 1), "%21x"), "^[+]", "") ")"
-                local c_corr : display "(" regexr(string(`N1' - `a_corr', "%21x"), "^[+]", "") ")"
-                local b_corr : display "(" regexr(string((`b' - (1 - `spca') * `N0') / (`seca' + `spca' - 1), "%21x"), "^[+]", "") ")"
-                local d_corr : display "(" regexr(string(`N0' - `b_corr', "%21x"), "^[+]", "") ")"
+            if inrange(`denom', 0, sqrt(c(epsdouble))) & !missing(`pos', `neg', `margin') & ///
+                `pos' >= 0 & `neg' >= 0 & ///
+                abs((`pos' + `neg') - `margin') > 16 * c(epsdouble) * `margin' {
+                display as error "near-singular misclassification correction could not preserve the stratum total"
+                exit 498
             }
-            else {
-                local a_corr : display "(" regexr(string((`a' - (1 - `spca') * `N1') / (`seca' + `spca' - 1), "%21x"), "^[+]", "") ")"
-                local c_corr : display "(" regexr(string(`N1' - `a_corr', "%21x"), "^[+]", "") ")"
-                local b_corr : display "(" regexr(string((`b' - (1 - `spcb') * `N0') / (`secb' + `spcb' - 1), "%21x"), "^[+]", "") ")"
-                local d_corr : display "(" regexr(string(`N0' - `b_corr', "%21x"), "^[+]", "") ")"
-            }
+            _qba_number `x'_corr `pos'
+            _qba_number `y'_corr `neg'
         }
 
         * Warn if any corrected cell is not strictly positive. Zero counts as
@@ -340,26 +359,18 @@ program define qba_misclass, rclass
         }
 
         * Compute corrected measure
-        if `n_bad' > 0 {
-            local corr_or : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
-        }
-        else if `b_corr' * `c_corr' != 0 {
-            local corr_or : display "(" regexr(string((`a_corr' * `d_corr') / (`b_corr' * `c_corr'), "%21x"), "^[+]", "") ")"
-        }
-        else {
-            local corr_or : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+        if "`measure'" == "OR" {
+            local corr_or .
+            if `n_bad' == 0 {
+                _qba_or `a_corr' `b_corr' `c_corr' `d_corr'
+                _qba_number corr_or r(or)
+            }
         }
         if "`measure'" == "RR" {
-            local N1_corr : display "(" regexr(string(`a_corr' + `c_corr', "%21x"), "^[+]", "") ")"
-            local N0_corr : display "(" regexr(string(`b_corr' + `d_corr', "%21x"), "^[+]", "") ")"
-            if `n_bad' > 0 {
-                local corr_rr : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
-            }
-            else if `N1_corr' != 0 & `N0_corr' != 0 {
-                local corr_rr : display "(" regexr(string((`a_corr' / `N1_corr') / (`b_corr' / `N0_corr'), "%21x"), "^[+]", "") ")"
-            }
-            else {
-                local corr_rr : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+            local corr_rr .
+            if `n_bad' == 0 {
+                _qba_rr `a_corr' `b_corr' `c_corr' `d_corr'
+                _qba_number corr_rr r(rr)
             }
         }
 
@@ -428,7 +439,7 @@ program define qba_misclass, rclass
                 display as text "  Corrected OR: " as result "undefined"
             }
             if `obs_or' != 0 & `obs_or' < . & `corr_or' < . {
-                local ratio : display "(" regexr(string(`corr_or' / `obs_or', "%21x"), "^[+]", "") ")"
+                _qba_number ratio `corr_or' / `obs_or'
                 display as text "  Ratio (corrected/observed): " as result %6.4f `ratio'
             }
         }
@@ -441,7 +452,7 @@ program define qba_misclass, rclass
                 display as text "  Corrected RR: " as result "undefined"
             }
             if `obs_rr' != 0 & `obs_rr' < . & `corr_rr' < . {
-                local ratio : display "(" regexr(string(`corr_rr' / `obs_rr', "%21x"), "^[+]", "") ")"
+                _qba_number ratio `corr_rr' / `obs_rr'
                 display as text "  Ratio (corrected/observed): " as result %6.4f `ratio'
             }
         }
@@ -496,34 +507,6 @@ program define qba_misclass, rclass
                 "100 is a floor, not a stability guarantee; Fox, MacLehose & Lash (2023) use 10^5-10^6 replications"
             exit 198
         }
-        if "`totalerror'" != "" {
-            * The reclassification step reallocates the OBSERVED cells with
-            * binomial draws, so the observed table must be whole counts.
-            foreach _cell in a b c d {
-                if abs(``_cell'' - round(``_cell'')) > 1e-8 {
-                    display as error ///
-                        "totalerror requires integer cell counts; `_cell' is ``_cell''"
-                    if `cc_sampling' {
-                        display as error ///
-                            "(cells were divided by fcase()/fctrl(); the source-population table must also be whole counts)"
-                    }
-                    exit 198
-                }
-                local `_cell' = round(``_cell'')
-            }
-            if `a' == 0 | `b' == 0 | `c' == 0 | `d' == 0 {
-                display as error ///
-                    "totalerror requires all four cells > 0; the Beta prevalence and binomial reallocation steps are undefined on an empty cell"
-                exit 198
-            }
-            * Margins must agree with the snapped cells: the reallocation
-            * derives one cell per stratum as (margin - drawn cell).
-            local M1 : display "(" regexr(string(`a' + `b', "%21x"), "^[+]", "") ")"
-            local M0 : display "(" regexr(string(`c' + `d', "%21x"), "^[+]", "") ")"
-            local N1 : display "(" regexr(string(`a' + `c', "%21x"), "^[+]", "") ")"
-            local N0 : display "(" regexr(string(`b' + `d', "%21x"), "^[+]", "") ")"
-        }
-
         * Set default distributions if not specified. The draws use the
         * exact %21x carrier; r(dist_se)/r(dist_sp) report the user-scale
         * text the caller typed, never the hex carrier.
@@ -542,10 +525,16 @@ program define qba_misclass, rclass
             if "`dist_sp1'" == "" local dist_sp1 "constant `spcb'"
         }
 
+        * Roll back even unseeded draws if a later distribution is invalid.
+        local saved_rng `c(rngstate)'
+        local restore_rng = 1
+        if `has_seed' set seed `seed'
         preserve
+        local restore_data = 1
         quietly {
             clear
             set obs `reps'
+            _qba_require_distributions
 
             gen byte _draw_invalid = 0
 
@@ -569,16 +558,16 @@ program define qba_misclass, rclass
                 local u_sp1 "u(_u_sp1)"
             }
 
-            _qba_draw_checked, dist(`"`dist_se'"') gen(_se0) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_se'"') gen(_se0) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1) loweropen `u_se0'
-            _qba_draw_checked, dist(`"`dist_sp'"') gen(_sp0) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_sp'"') gen(_sp0) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1) loweropen `u_sp0'
             _qba_flag_misclass_pair, se(_se0) sp(_sp0) invalid(_draw_invalid)
 
             if `differential' {
-                _qba_draw_checked, dist(`"`dist_se1'"') gen(_se1) n(`reps') ///
+                _qba_draw_checked, bundled dist(`"`dist_se1'"') gen(_se1) n(`reps') ///
                     invalid(_draw_invalid) lower(0) upper(1) loweropen `u_se1'
-                _qba_draw_checked, dist(`"`dist_sp1'"') gen(_sp1) n(`reps') ///
+                _qba_draw_checked, bundled dist(`"`dist_sp1'"') gen(_sp1) n(`reps') ///
                     invalid(_draw_invalid) lower(0) upper(1) loweropen `u_sp1'
                 _qba_flag_misclass_pair, se(_se1) sp(_sp1) invalid(_draw_invalid)
             }
@@ -589,49 +578,28 @@ program define qba_misclass, rclass
             count if _draw_invalid == 1
             local n_draw_invalid = r(N)
 
-            * Correct table for each rep
-            gen double _a_corr = .
-            gen double _b_corr = .
-            gen double _c_corr = .
-            gen double _d_corr = .
-
+            * Match the scalar inversion on both sides of each stratum.
+            local se_second _se0
+            local sp_second _sp0
+            if `differential' {
+                local se_second _se1
+                local sp_second _sp1
+            }
             if "`type'" == "exposure" {
-                if `differential' == 0 {
-                    replace _a_corr = (`a' - (1 - _sp0) * `M1') / (_se0 + _sp0 - 1)
-                    replace _b_corr = `M1' - _a_corr
-                    replace _c_corr = (`c' - (1 - _sp0) * `M0') / (_se0 + _sp0 - 1)
-                    replace _d_corr = `M0' - _c_corr
-                }
-                else {
-                    replace _a_corr = (`a' - (1 - _sp0) * `M1') / (_se0 + _sp0 - 1)
-                    replace _b_corr = `M1' - _a_corr
-                    replace _c_corr = (`c' - (1 - _sp1) * `M0') / (_se1 + _sp1 - 1)
-                    replace _d_corr = `M0' - _c_corr
-                }
+                _qba_invert_pair `a' `b', se(_se0) sp(_sp0) generate(_a_corr _b_corr)
+                _qba_invert_pair `c' `d', se(`se_second') sp(`sp_second') generate(_c_corr _d_corr)
             }
             else {
-                if `differential' == 0 {
-                    replace _a_corr = (`a' - (1 - _sp0) * `N1') / (_se0 + _sp0 - 1)
-                    replace _c_corr = `N1' - _a_corr
-                    replace _b_corr = (`b' - (1 - _sp0) * `N0') / (_se0 + _sp0 - 1)
-                    replace _d_corr = `N0' - _b_corr
-                }
-                else {
-                    replace _a_corr = (`a' - (1 - _sp0) * `N1') / (_se0 + _sp0 - 1)
-                    replace _c_corr = `N1' - _a_corr
-                    replace _b_corr = (`b' - (1 - _sp1) * `N0') / (_se1 + _sp1 - 1)
-                    replace _d_corr = `N0' - _b_corr
-                }
+                _qba_invert_pair `a' `c', se(_se0) sp(_sp0) generate(_a_corr _c_corr)
+                _qba_invert_pair `b' `d', se(`se_second') sp(`sp_second') generate(_b_corr _d_corr)
             }
 
             * Compute corrected measure
             if "`measure'" == "OR" {
-                gen double _result = (_a_corr * _d_corr) / (_b_corr * _c_corr)
+                _qba_or _a_corr _b_corr _c_corr _d_corr, generate(_result)
             }
             else {
-                gen double _N1c = _a_corr + _c_corr
-                gen double _N0c = _b_corr + _d_corr
-                gen double _result = (_a_corr / _N1c) / (_b_corr / _N0c)
+                _qba_rr _a_corr _b_corr _c_corr _d_corr, generate(_result)
             }
 
             * A bias-adjusted cell of exactly zero is as incompatible with the
@@ -652,58 +620,39 @@ program define qba_misclass, rclass
 
             * TOTAL-ERROR ARM
             if "`totalerror'" != "" {
-                * Per-stratum bias parameters. Stratum 0 is the cases row for
-                * type(exposure) and the exposed column for type(outcome);
-                * nondifferential misclassification reuses one Se/Sp pair.
-                gen double _se_s0 = _se0
-                gen double _sp_s0 = _sp0
-                if `differential' {
-                    gen double _se_s1 = _se1
-                    gen double _sp_s1 = _sp1
+                * FML (2023), Table 1, step 3. Use the same Se/Sp draws
+                * as the table correction. The second stratum may share them.
+                if "`type'" == "exposure" local pairs "a b c d"
+                else local pairs "a c b d"
+                local se_0 _se0
+                local sp_0 _sp0
+                local se_1 `se_second'
+                local sp_1 `sp_second'
+                forvalues j = 0/1 {
+                    gettoken x pairs : pairs
+                    gettoken y pairs : pairs
+                    local x_`j' `x'
+                    local y_`j' `y'
+                    * rbeta() has narrower shape limits than invibeta().
+                    gen double _prev`j' = rbeta(_`x'_corr, _`y'_corr)
+                    replace _prev`j' = invibeta(_`x'_corr, _`y'_corr, runiform()) ///
+                        if missing(_prev`j') & !missing(_result)
                 }
-                else {
-                    gen double _se_s1 = _se0
-                    gen double _sp_s1 = _sp0
-                }
-
-                * Source (2): bias-adjusted (true) prevalence within each
-                * stratum drawn Beta(bias-adjusted cell, complement) (FML
-                * 2023 Table 1 step 3), then
-                * converted to PPV/NPV and used to reallocate the OBSERVED
-                * cells by binomial draws.
-                if "`type'" == "exposure" {
-                    gen double _prev0 = rbeta(_a_corr, _b_corr)
-                    gen double _prev1 = rbeta(_c_corr, _d_corr)
-                }
-                else {
-                    gen double _prev0 = rbeta(_a_corr, _c_corr)
-                    gen double _prev1 = rbeta(_b_corr, _d_corr)
-                }
-
-                gen double _ppv0 = (_se_s0 * _prev0) / ///
-                    ((_se_s0 * _prev0) + (1 - _sp_s0) * (1 - _prev0))
-                gen double _npv0 = (_sp_s0 * (1 - _prev0)) / ///
-                    ((1 - _se_s0) * _prev0 + _sp_s0 * (1 - _prev0))
-                gen double _ppv1 = (_se_s1 * _prev1) / ///
-                    ((_se_s1 * _prev1) + (1 - _sp_s1) * (1 - _prev1))
-                gen double _npv1 = (_sp_s1 * (1 - _prev1)) / ///
-                    ((1 - _se_s1) * _prev1 + _sp_s1 * (1 - _prev1))
-
-                gen double _ab = .
-                gen double _bb = .
-                gen double _cb = .
-                gen double _db = .
-                if "`type'" == "exposure" {
-                    replace _ab = rbinomial(`a', _ppv0) + rbinomial(`b', 1 - _npv0)
-                    replace _bb = `M1' - _ab
-                    replace _cb = rbinomial(`c', _ppv1) + rbinomial(`d', 1 - _npv1)
-                    replace _db = `M0' - _cb
-                }
-                else {
-                    replace _ab = rbinomial(`a', _ppv0) + rbinomial(`c', 1 - _npv0)
-                    replace _cb = `N1' - _ab
-                    replace _bb = rbinomial(`b', _ppv1) + rbinomial(`d', 1 - _npv1)
-                    replace _db = `N0' - _bb
+                forvalues j = 0/1 {
+                    local x `x_`j''
+                    local y `y_`j''
+                    local se `se_`j''
+                    local sp `sp_`j''
+                    * Compute the false omission rate directly. Subtracting
+                    * an NPV near one from one loses rare events.
+                    gen double _ppv = cond(`sp' == 1, 1, (`se' * _prev`j') / ///
+                        (`se' * _prev`j' + (1 - `sp') * (1 - _prev`j')))
+                    gen double _forate = cond(`se' == 1, 0, ((1 - `se') * _prev`j') / ///
+                        ((1 - `se') * _prev`j' + `sp' * (1 - _prev`j')))
+                    _qba_reallocate, positive(``x'') negative(``y'') ppv(_ppv) ///
+                        forate(_forate) measure(_result) generate(_`x'b)
+                    gen double _`y'b = (``x'' + ``y'') - _`x'b
+                    drop _ppv _forate _prev`j'
                 }
 
                 * Source (3): random error, from the SE of the log measure
@@ -719,8 +668,7 @@ program define qba_misclass, rclass
                 }
                 gen double _result_te = exp(ln(_result_bb) - rnormal() * _se_log)
 
-                replace _result_te = . if _draw_invalid == 1
-                replace _result_te = . if _cells_bad
+                replace _result_te = . if missing(_result)
                 replace _result_te = . if _ab <= 0 | _bb <= 0 | _cb <= 0 | _db <= 0
                 replace _result_te = . if _result_te <= 0 | _result_te >= .
                 * The reclassified measure is undefined on the same draws: a
@@ -741,11 +689,11 @@ program define qba_misclass, rclass
                 * own log SE, for a like-for-like interval-width comparison.
                 if "`measure'" == "OR" {
                     local se_log_obs : display "(" regexr(string(sqrt(1/`a' + 1/`b' + 1/`c' + 1/`d'), "%21x"), "^[+]", "") ")"
-                    local obs_meas : display "(" regexr(string(`obs_or', "%21x"), "^[+]", "") ")"
+                    local obs_meas `obs_or'
                 }
                 else {
                     local se_log_obs : display "(" regexr(string(sqrt(1/`a' + 1/`b' - 1/`N1' - 1/`N0'), "%21x"), "^[+]", "") ")"
-                    local obs_meas : display "(" regexr(string(`obs_rr', "%21x"), "^[+]", "") ")"
+                    local obs_meas `obs_rr'
                 }
                 gen double _result_re = ///
                     exp(ln(`obs_meas') - rnormal() * `se_log_obs')
@@ -753,13 +701,12 @@ program define qba_misclass, rclass
         }
 
         if `n_valid' == 0 {
-            restore
             display as error "all Monte Carlo replicates produced invalid results"
             exit 198
         }
 
-        local pct_invalid = round(100 * (1 - `n_valid'/`reps'), 0.1)
-        if `pct_invalid' > 20 {
+        local pct_invalid = round(100 * (`reps' - `n_valid') / `reps', .001)
+        if 5 * (`reps' - `n_valid') > `reps' {
             display as text "{bf:Warning:} `pct_invalid'% of replicates produced" ///
                 " invalid results (negative cells or undefined measure)."
             if `n_draw_invalid' > 0 {
@@ -771,29 +718,32 @@ program define qba_misclass, rclass
 	        local save_rc = 0
 	        quietly {
             _qba_mc_summary _result, level(`level')
-            local mc_mean : display "(" regexr(string(r(mean), "%21x"), "^[+]", "") ")"
-            local mc_median : display "(" regexr(string(r(median), "%21x"), "^[+]", "") ")"
-            local mc_sd : display "(" regexr(string(r(sd), "%21x"), "^[+]", "") ")"
-            local mc_lo : display "(" regexr(string(r(ci_lower), "%21x"), "^[+]", "") ")"
-            local mc_hi : display "(" regexr(string(r(ci_upper), "%21x"), "^[+]", "") ")"
+            tempname mc_mean mc_median mc_sd mc_lo mc_hi
+            scalar `mc_mean' = r(mean)
+            scalar `mc_median' = r(median)
+            scalar `mc_sd' = r(sd)
+            scalar `mc_lo' = r(ci_lower)
+            scalar `mc_hi' = r(ci_upper)
 
             if "`totalerror'" != "" {
                 if `n_valid_te' > 0 {
                     _qba_mc_summary _result_te, level(`level')
-                    local te_mean : display "(" regexr(string(r(mean), "%21x"), "^[+]", "") ")"
-                    local te_median : display "(" regexr(string(r(median), "%21x"), "^[+]", "") ")"
-                    local te_sd : display "(" regexr(string(r(sd), "%21x"), "^[+]", "") ")"
-                    local te_lo : display "(" regexr(string(r(ci_lower), "%21x"), "^[+]", "") ")"
-                    local te_hi : display "(" regexr(string(r(ci_upper), "%21x"), "^[+]", "") ")"
+                    tempname te_mean te_median te_sd te_lo te_hi
+                    scalar `te_mean' = r(mean)
+                    scalar `te_median' = r(median)
+                    scalar `te_sd' = r(sd)
+                    scalar `te_lo' = r(ci_lower)
+                    scalar `te_hi' = r(ci_upper)
                 }
                 _qba_mc_summary _result_re, level(`level')
-                local re_median : display "(" regexr(string(r(median), "%21x"), "^[+]", "") ")"
-                local re_lo : display "(" regexr(string(r(ci_lower), "%21x"), "^[+]", "") ")"
-                local re_hi : display "(" regexr(string(r(ci_upper), "%21x"), "^[+]", "") ")"
+                tempname re_median re_lo re_hi
+                scalar `re_median' = r(median)
+                scalar `re_lo' = r(ci_lower)
+                scalar `re_hi' = r(ci_upper)
             }
 
             * Save if requested
-            if `"`saving'"' != "" {
+            if `"`macval(saving)'"' != "" {
                 local keepvars "_se0 _sp0"
                 if `differential' local keepvars "`keepvars' _se1 _sp1"
                 local keepvars "`keepvars' _a_corr _b_corr _c_corr _d_corr _result"
@@ -802,6 +752,8 @@ program define qba_misclass, rclass
                         "`keepvars' _ab _bb _cb _db _result_bb _result_te _result_re"
                 }
                 keep `keepvars'
+                * Outcome correction works by column. The saved table is row-major.
+                order `keepvars'
                 rename _result corrected_`=strlower("`measure'")'
                 rename _a_corr a_corr
                 rename _b_corr b_corr
@@ -823,15 +775,16 @@ program define qba_misclass, rclass
 	                    rename _result_re random_`=strlower("`measure'")'
 	                }
 	                if "`save_replace'" != "" {
-	                    capture noisily save `"`savefile'"', replace
+	                    capture noisily save `"`macval(savefile)'"', replace
 	                }
 	                else {
-	                    capture noisily save `"`savefile'"'
+	                    capture noisily save `"`macval(savefile)'"'
 	                }
 	                local save_rc = _rc
 	            }
 	        }
 	        restore
+        local restore_data = 0
 
         * Display results
         display as text ""
@@ -948,6 +901,7 @@ program define qba_misclass, rclass
 	        return local interval "systematic-error simulation interval"
 	        return local dist_se `"`dist_se_label'"'
 	        return local dist_sp `"`dist_sp_label'"'
+        local restore_rng = 0
 	        if `save_rc' {
 	            display as error "saving() failed; analytical results are posted in r()"
 	            exit `save_rc'
@@ -956,6 +910,8 @@ program define qba_misclass, rclass
 
     }
     local rc = _rc
+    if `restore_data' capture restore
+    if `restore_rng' capture set rngstate `saved_rng'
     set varabbrev `_saved_varabbrev'
     if `rc' exit `rc'
 end

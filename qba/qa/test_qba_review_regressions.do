@@ -16,6 +16,7 @@ if _rc {
     do "qa/_qba_qa_common.do"
 }
 _qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 local qa_dir `"`r(qa_dir)'"'
 local pkg_dir `"`r(pkg_dir)'"'
 
@@ -659,13 +660,14 @@ capture noisily {
     preserve
     clear
     set obs 5
-    gen double u = cond(_n == 1, 0, .5)
-    * logit-normal at u = 0 is invlogit(invnormal(0)) = missing
+    gen double u = cond(_n == 1, ., cond(_n == 2, 0, .5))
+    * A missing quantile and the exact zero endpoint both violate (0,+inf).
     _qba_draw_checked, dist("logit-normal 0 1") gen(x) n(5) invalid(bad) ///
         u(u) lower(0) loweropen
-    assert r(n_invalid) == 1
+    assert r(n_invalid) == 2
     assert missing(x[1]) & bad[1] == 1
-    assert bad[2] == 0
+    assert x[2] == 0 & bad[2] == 1
+    assert x == .5 & bad == 0 in 3/5
     restore
 }
 if _rc == 0 {
@@ -682,10 +684,10 @@ display as result "review regression results: `pass_count'/`test_count' passed, 
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: test_qba_review_regressions tests=`test_count' pass=`pass_count' fail=`fail_count'"
     exit 1
 }
 
-capture ado uninstall qba
+`qa_restore'
 display "RESULT: test_qba_review_regressions tests=`test_count' pass=`pass_count' fail=`fail_count'"

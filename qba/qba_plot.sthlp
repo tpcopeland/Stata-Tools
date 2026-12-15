@@ -38,7 +38,7 @@
 {syntab:Data (tornado and tipping)}
 {synopt:{opt a(#)} {opt b(#)} {opt c(#)} {opt d(#)}}2x2 table cells{p_end}
 {synopt:{opt ty:pe(exposure|outcome)}}misclass type; default {cmd:exposure}{p_end}
-{synopt:{opt mea:sure(OR|RR|coefficient)}}estimate to plot{p_end}
+{synopt:{opt mea:sure(OR|RR|HR|IRR|coefficient)}}estimate to plot{p_end}
 
 {syntab:Parameters to sweep}
 {synopt:{opt param1(name)} {opt range1(# #)}}first parameter and range{p_end}
@@ -93,15 +93,16 @@ edge of the plot.
 {bf:distribution} - Histogram and kernel density plot of corrected estimates
 from a probabilistic bias analysis. Displays the saved systematic-error
 distribution with reference lines for the observed estimate (red dashed), the
-null value (gray solid), and the median (green dashed). Requires a saved
-Monte Carlo dataset from a {cmd:saving()} option.
+null value (gray solid), and the median (green dashed). If all nonmissing
+draws are equal, the plot shows a single point with probability mass one. Requires a
+saved Monte Carlo dataset from a {cmd:saving()} option.
 
 {phang}
 {bf:tipping} - Heatmap showing combinations of two bias parameters. Points are
-colored by whether the corrected estimate crosses the null (cranberry),
-remains above the observed (blue), or falls below the observed
-(green). Identifies which parameter combinations would change the study
-conclusion.
+cranberry when the corrected and observed estimates lie on opposite sides of
+the null. Other points are blue when the corrected estimate is above the
+observed estimate and green when it is at or below. When either estimate
+equals the null, the point is colored blue or green by the same comparison.
 
 
 {marker options}{...}
@@ -133,17 +134,18 @@ corrected estimates when sweeping misclassification parameters. Default is
 {cmd:exposure}.
 
 {phang}
-{opt measure(OR|RR|coefficient)} specifies the estimate to plot. Tornado and
+{opt measure(OR|RR|HR|IRR|coefficient)} specifies the estimate to plot. Tornado and
 tipping plots support {cmd:OR} and {cmd:RR}. Distribution plots support
-{cmd:OR}, {cmd:RR}, and {cmd:coefficient}; if omitted, the measure is inferred
-from the saved result variable when exactly one of {cmd:corrected_or},
-{cmd:corrected_rr}, or {cmd:corrected_coefficient} is present.
+{cmd:OR}, {cmd:RR}, {cmd:HR}, {cmd:IRR}, and {cmd:coefficient}. When the
+file contains a single corrected result variable, the command infers
+the measure from its name.
 
 {dlgtab:Parameters to sweep}
 
 {phang}
 {opt param1(name)}, {opt param2(name)}, {opt param3(name)} specify which bias
-parameters to vary. Recognized parameter names are:
+parameters to vary. Specify them in order. A third parameter requires
+{opt param2()} and {opt range2()}. Recognized parameter names are:
 
 {p2colset 12 30 32 2}{...}
 {p2col:{cmd:se} or {cmd:seca}}sensitivity (misclassification){p_end}
@@ -173,7 +175,9 @@ than 0.
 {phang}
 {opt s:teps(#)} specifies the number of grid points per parameter. Default is
 {cmd:20}. Minimum is {cmd:2}. For tipping plots, the total number of computed
-points is steps^2, so values above 50 may be slow.
+points is steps^2. Both types of grid plot omit misclassification points
+where sensitivity plus specificity is at most one or any corrected cell is
+nonpositive. These points contribute to {cmd:r(n_missing)}.
 
 {dlgtab:Baseline values}
 
@@ -192,7 +196,8 @@ confounding parameters for non-swept confounding parameters. Defaults are 0.3,
 0.1, 2, and unset, respectively. Specify {opt base_rrud()} to hold the
 confounder-disease parameter at that value for p1/p0 sweeps; otherwise p1/p0
 sweeps use {opt base_rrcd()}. Both names enter the same Schneeweiss (2006)
-bias factor (see {helpb qba_confound}).
+bias factor. With cohort risk inputs the OR curves are approximate. See
+{helpb qba_confound} for the external odds-ratio parameterization.
 
 {pmore}
 Baseline values are validated on the same support as their corresponding
@@ -203,21 +208,20 @@ sweep parameters.
 {phang}
 {opt using(filename)} specifies the Stata dataset containing Monte Carlo
 results, saved by a previous {cmd:saving()} option from any {cmd:qba_*}
-command. The dataset must contain a variable named {cmd:corrected_or} or
-{cmd:corrected_rr}, or {cmd:corrected_coefficient} for saved linear-model
-confounding analyses. If multiple corrected result variables are present,
-specify {opt measure()}.
+command. The supported names are {cmd:corrected_or}, {cmd:corrected_rr},
+{cmd:corrected_hr}, {cmd:corrected_irr}, and {cmd:corrected_coefficient}. If
+multiple corrected result variables are present, specify {opt measure()}.
 
 {phang}
 {opt observed(#)} specifies the observed measure value, shown as a red
-dashed reference line. Required for distribution plots.
+dashed reference line. Required for distribution plots. On a ratio scale,
+{opt observed()} and all nonmissing saved draws must be nonnegative.
 
 {phang}
 {opt null(#)} specifies the null value shown as a gray solid reference line. If
-omitted, the default is {cmd:1} for OR/RR plots and {cmd:0} for coefficient plots; on
-the OR/RR scale (tornado, tipping, and OR/RR distribution plots)
-{opt observed()} and {opt null()} must be positive; a coefficient distribution
-plot accepts any nonmissing value.
+omitted, the default is {cmd:1} for ratios and {cmd:0} for coefficients. A
+ratio plot requires a positive {opt null()}. A coefficient distribution
+accepts any nonmissing reference value.
 
 {dlgtab:Graph options}
 
@@ -231,12 +235,17 @@ title is generated based on the plot type and measure.
 
 {phang}
 {opt saving(filename)} exports the graph to the specified file. Use with
-{opt replace} to overwrite existing files.
+{opt replace} to overwrite existing files. Stata requires a drawn graph for
+export. With {opt nodraw}, the plot stays in memory and {opt saving()} returns
+error 693.
 
 {phang}
-{opt name(name)} assigns a name to the graph window in memory. Use with
-{opt replace} to replace an existing named graph. The graph-style form
-{cmd:name(}{it:name}{cmd:, replace)} is also accepted.
+{opt name(name)} assigns a name to the graph window in memory. Naming the
+plot preserves any existing default graph under {cmd:Graph} unless that is
+the requested name. Use {opt replace} to replace an existing named graph. The
+graph-style form
+{cmd:name(}{it:name}{cmd:, replace)} replaces only the named graph. Overwriting
+a file specified by {opt saving()} requires a separate {opt replace} option.
 
 {phang}
 {it:twoway_options} — any additional options are passed through to the
@@ -337,7 +346,7 @@ parameters are held at their baseline values ({opt base_p1()},
 
 {p2col 5 20 24 2: Macros}{p_end}
 {synopt:{cmd:r(plot_type)}}plot type ({cmd:tornado}, {cmd:distribution}, or {cmd:tipping}){p_end}
-{synopt:{cmd:r(measure)}}plotted measure ({cmd:OR}, {cmd:RR}, or {cmd:coefficient}){p_end}
+{synopt:{cmd:r(measure)}}plotted measure ({cmd:OR}, {cmd:RR}, {cmd:HR}, {cmd:IRR}, or {cmd:coefficient}){p_end}
 {synopt:{cmd:r(scheme)}}graph scheme used{p_end}
 
 

@@ -1,4 +1,4 @@
-*! qba_plot Version 1.2.1  2026/11/17
+*! qba_plot Version 1.2.2  2026/12/15
 *! Visualization for quantitative bias analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -23,11 +23,11 @@ program define qba_plot, rclass
     local _had_gm_span : list posof "T_gm_fix_span" in _entry_globals
     mata: st_local("_old_gm_span", st_global("T_gm_fix_span"))
     local _saved_varabbrev = c(varabbrev)
-    local _raw_syntax `"`0'"'
+    local _raw_syntax : copy local 0
+    local scratch_graph ""
+    local graph_created 0
     set varabbrev off
     capture noisily {
-
-    _qba_require_distributions
 
     * Presence pass: record which route-specific options the caller typed.
     * Several carry defaults (steps(20), base_se(.9), ...) or would otherwise
@@ -45,9 +45,13 @@ program define qba_plot, rclass
     foreach _o in a b c d type param1 range1 param2 range2 param3 range3 ///
         steps base_se base_sp base_sela base_selb base_selc base_seld ///
         base_p1 base_p0 base_rrcd base_rrud using observed null {
-        local has_`_o' = (`"``_o''"' != "")
+        local has_`_o' = (`"`macval(`_o')'"' != "")
     }
-    local 0 `"`_raw_syntax'"'
+    foreach _o in a b c d base_se base_sp base_sela base_selb base_selc ///
+        base_seld base_p1 base_p0 base_rrcd base_rrud observed null range1 range2 range3 {
+        local _raw_`_o' : copy local `_o'
+    }
+    local 0 : copy local _raw_syntax
 
     syntax , [TORnado DISTribution TIPping ///
         A(real -1) B(real -1) C(real -1) D(real -1) ///
@@ -63,6 +67,24 @@ program define qba_plot, rclass
         SCHeme(string) TItle(string) SAving(string) ///
         name(string) replace ///
         *]
+
+    * The typed parse validates the grammar, but numlist can shorten a
+    * literal endpoint enough to move it onto a zero-cell boundary. Keep
+    * the caller's two literal values, retaining expanded numlist syntax.
+    foreach _o in range1 range2 range3 {
+        if `: word count `_raw_`_o''' == 2 {
+            local _literal = 1
+            foreach _v of local _raw_`_o' {
+                capture confirm number `_v'
+                if _rc local _literal = 0
+            }
+            if `_literal' local `_o' : copy local _raw_`_o'
+        }
+    }
+    foreach _o in a b c d base_se base_sp base_sela base_selb base_selc ///
+        base_seld base_p1 base_p0 base_rrcd base_rrud observed null {
+        if `has_`_o'' local `_o' : copy local _raw_`_o'
+    }
 
     * Must specify exactly one plot type
     local n_types = ("`tornado'" != "") + ("`distribution'" != "") + ("`tipping'" != "")
@@ -144,24 +166,16 @@ program define qba_plot, rclass
 	    if "`type'" == "" local type "exposure"
 	    local type = strlower("`type'")
 
-    * Accept graph-style name(foo, replace) without treating it as file replace.
-    local _raw_lower = lower(`"`_raw_syntax'"')
-    local _name_had_replace = regexm(`"`_raw_lower'"', "name\([^)]*,[ ]*replace[ ]*\)")
-    local _raw_without_name = regexr(`"`_raw_lower'"', "name\([^)]*\)", "")
-    local _standalone_replace = regexm(`"`_raw_without_name'"', "(^|[ ,])replace([ ,]|$)")
-    if `_name_had_replace' {
-        local name_replace "replace"
-        if !`_standalone_replace' local replace ""
-    }
-
-    * Also accept name() content left unsplit by syntax in unusual quoting cases.
-    if `"`name'"' != "" {
+    * Only the parsed name() option controls graph-only replacement.
+    * Titles, notes and filenames can themselves contain "name(..., replace)".
+    if `"`macval(name)'"' != "" {
         gettoken _graph_name _graph_name_opts : name, parse(",")
-        local _graph_name = strtrim(`"`_graph_name'"')
-        local _graph_name_opts = subinstr(`"`_graph_name_opts'"', ",", "", 1)
-        local _graph_name_opts = strtrim(`"`_graph_name_opts'"')
-        if `"`_graph_name_opts'"' != "" {
-            if lower(`"`_graph_name_opts'"') == "replace" {
+        local _graph_name = strtrim(`"`macval(_graph_name)'"')
+        confirm name `macval(_graph_name)'
+        local _graph_name_opts = subinstr(`"`macval(_graph_name_opts)'"', ",", "", 1)
+        local _graph_name_opts = strtrim(`"`macval(_graph_name_opts)'"')
+        if `"`macval(_graph_name_opts)'"' != "" {
+            if lower(`"`macval(_graph_name_opts)'"') == "replace" {
                 local name_replace "replace"
             }
             else {
@@ -169,17 +183,17 @@ program define qba_plot, rclass
                 exit 198
             }
         }
-        local name `"`_graph_name'"'
+        local name : copy local _graph_name
     }
     local graph_replace "`replace'"
     if "`name_replace'" != "" local graph_replace "replace"
 
-    if !inlist("`measure'", "OR", "RR", "COEFFICIENT") {
-        display as error "measure() must be OR, RR, or coefficient"
+    if !inlist("`measure'", "OR", "RR", "HR", "IRR", "COEFFICIENT") {
+        display as error "measure() must be OR, RR, HR, IRR, or coefficient"
         exit 198
     }
-    if "`measure'" == "COEFFICIENT" & "`distribution'" == "" {
-        display as error "measure(coefficient) is only supported with distribution plots"
+    if "`distribution'" == "" & !inlist("`measure'", "OR", "RR") {
+        display as error "tornado and tipping plots require measure(OR) or measure(RR)"
         exit 198
     }
     if !inlist("`type'", "exposure", "outcome") {
@@ -208,6 +222,10 @@ program define qba_plot, rclass
 	        display as error "param3() is only supported with tornado plots"
 	        exit 198
 	    }
+        if "`param3'" != "" & "`param2'" == "" {
+            display as error "param3() requires param2() and range2()"
+            exit 198
+        }
 	    foreach _p in param1 param2 param3 {
 	        if "``_p''" != "" {
 	            local `_p' = strlower("``_p''")
@@ -296,17 +314,6 @@ program define qba_plot, rclass
 
     * Validate sweep ranges and baselines against parameter support.
     if "`tornado'" != "" | "`tipping'" != "" {
-        local _needs_misclass = (strpos(" `_norm_params' ", " seca ") > 0 | ///
-            strpos(" `_norm_params' ", " spca ") > 0)
-        local _needs_selection = (strpos(" `_norm_params' ", " sela ") > 0 | ///
-            strpos(" `_norm_params' ", " selb ") > 0 | ///
-            strpos(" `_norm_params' ", " selc ") > 0 | ///
-            strpos(" `_norm_params' ", " seld ") > 0)
-        local _needs_confound = (strpos(" `_norm_params' ", " p1 ") > 0 | ///
-            strpos(" `_norm_params' ", " p0 ") > 0 | ///
-            strpos(" `_norm_params' ", " rrcd ") > 0 | ///
-            strpos(" `_norm_params' ", " rrud ") > 0)
-
         forvalues _i = 1/3 {
             if "`param`_i''" != "" {
                 local _np "`param`_i''"
@@ -353,70 +360,82 @@ program define qba_plot, rclass
             }
         }
 
-        if `_needs_misclass' {
-            if `base_se' <= 0 | `base_se' > 1 {
-                display as error "base_se() must be in (0,1]"
-                exit 198
-            }
-            if `base_sp' <= 0 | `base_sp' > 1 {
-                display as error "base_sp() must be in (0,1]"
+        foreach _base in base_se base_sp base_sela base_selb base_selc base_seld {
+            if ``_base'' <= 0 | ``_base'' > 1 {
+                display as error "`_base'() must be in (0,1]"
                 exit 198
             }
         }
-        if `_needs_selection' {
-            foreach _base in base_sela base_selb base_selc base_seld {
-                if ``_base'' <= 0 | ``_base'' > 1 {
-                    display as error "`_base'() must be in (0,1]"
-                    exit 198
-                }
+        foreach _base in base_p1 base_p0 {
+            if !inrange(``_base'', 0, 1) {
+                display as error "`_base'() must be in [0,1]"
+                exit 198
             }
         }
-        if `_needs_confound' {
-            if `base_p1' < 0 | `base_p1' > 1 {
-                display as error "base_p1() must be in [0,1]"
-                exit 198
-            }
-            if `base_p0' < 0 | `base_p0' > 1 {
-                display as error "base_p0() must be in [0,1]"
-                exit 198
-            }
-	            if missing(`base_rrcd') | `base_rrcd' <= 0 {
-	                display as error "base_rrcd() must be > 0"
-	                exit 198
-	            }
-	            if `has_base_rrud' & (missing(`base_rrud') | `base_rrud' <= 0) {
-	                display as error "base_rrud() must be > 0"
-	                exit 198
-            }
+        if missing(`base_rrcd') | `base_rrcd' <= 0 {
+            display as error "base_rrcd() must be > 0"
+            exit 198
         }
     }
 
-	    local base_conf_rr = `base_rrcd'
-	    local base_conf_formula "rrcd"
-	    if `has_base_rrud' {
-	        local base_conf_rr = `base_rrud'
-	        local base_conf_formula "rrud"
-	    }
-	    local graph_rc = 0
+    local base_conf_rr "`base_rrcd'"
+    if `has_base_rrud' local base_conf_rr "`base_rrud'"
+    local graph_rc = 0
     local n_missing ""
     local measure_branch "`measure'"
 
+    * Native graph parsing reinterprets macro characters. Encode the title
+    * characters as SMCL, which the graph renderer resolves after parsing.
     local _plot_title ""
-    if `"`title'"' != "" local _plot_title `"title(`"`title'"')"'
-    local _plot_saving ""
-    if `"`saving'"' != "" local _plot_saving `"saving(`"`saving'"')"'
+    if `"`macval(title)'"' != "" {
+        local title = subinstr(`"`macval(title)'"', char(36), "{c 36}", .)
+        local title = subinstr(`"`macval(title)'"', char(96), "{c 96}", .)
+        local _plot_title `"title(`"`title'"')"'
+    }
+
+    * A named plot renders under a fresh name, so either the rename
+    * succeeds or the caller's original graph remains intact.
     local _plot_name ""
-    if `"`name'"' != "" local _plot_name `"name(`"`name'"')"'
-    local _plot_export_replace ""
-    if "`replace'" != "" local _plot_export_replace "export_replace(`replace')"
-    local _plot_graph_replace ""
-    if "`graph_replace'" != "" local _plot_graph_replace "graph_replace(`graph_replace')"
+    local rendered_graph "Graph"
+    local name_taken 0
+    if "`name'" != "" {
+        quietly graph dir
+        local _graph_list " `r(list)' "
+        local name_taken = strpos("`_graph_list'", " `name' ") > 0
+        tempname _graph_candidate
+        while strpos("`_graph_list'", " `_graph_candidate' ") | "`_graph_candidate'" == "`name'" {
+            tempname _graph_candidate
+        }
+        local scratch_graph "`_graph_candidate'"
+        local _plot_name "rendername(`scratch_graph')"
+        local rendered_graph "`scratch_graph'"
+    }
+
+    * Native graph export reparses the filename. Stage macro-like names
+    * and use the built-in copy command for the literal destination.
+    local _stage_export = strpos(`"`macval(saving)'"', char(36)) | ///
+        strpos(`"`macval(saving)'"', char(96))
+    local export_path : copy local saving
+    if `_stage_export' {
+        tempfile _graph_file
+        local export_path "`_graph_file'"
+    }
+    * graph export can treat everything after the first dot as the
+    * suffix. Use the actual final format for names such as results.v2.svg.
+    local _export_options "`replace'"
+    if regexm(lower(`"`macval(saving)'"'), "[.](ps|eps|svg|emf|pdf|png|tif|gif|jpg)$") {
+        local _export_options "as(`=regexs(1)') `replace'"
+    }
     local _plotopts ""
-    if `"`options'"' != "" {
+    if `"`macval(options)'"' != "" {
+        * Preserve compound quotes in option syntax when escaping literal
+        * macro characters within option text.
+        local options = subinstr(`"`macval(options)'"', char(36), "{c 36}", .)
+        local options = ustrregexra(`"`macval(options)'"', char(96)+"(?!"+char(34)+")", "{c 96}")
         tempfile _plotopts_file
         tempname _plotopts_fh
         file open `_plotopts_fh' using "`_plotopts_file'", write text replace
-        file write `_plotopts_fh' `"`options'"' _n
+        file write `_plotopts_fh' `"`macval(options)'"' _n
         file close `_plotopts_fh'
         local _plotopts `"plotoptsfile(`"`_plotopts_file'"')"'
     }
@@ -442,20 +461,16 @@ program define qba_plot, rclass
             base_sela(`base_sela') base_selb(`base_selb') ///
             base_selc(`base_selc') base_seld(`base_seld') ///
             base_p1(`base_p1') base_p0(`base_p0') ///
-            base_conf_rr(`base_conf_rr') base_conf_formula("`base_conf_formula'") ///
+            base_conf_rr(`base_conf_rr') ///
             null(`null') scheme("`scheme'") measurelabel(`"`measure_label'"') ///
-            `_plot_title' `_plot_saving' `_plot_name' ///
-            `_plot_export_replace' `_plot_graph_replace' `_plotopts'
-        local graph_rc = r(graph_rc)
+            `_plot_title' `_plot_name' `_plotopts'
         local n_missing = r(n_missing)
     }
 
     if "`distribution'" != "" {
-        _qba_plot_distribution, using(`"`using'"') observed(`observed') ///
+        _qba_plot_distribution, using(`"`macval(using)'"') observed(`observed') ///
             null(`null') measure("`measure'") measureuser(`measure_user') ///
-            scheme("`scheme'") `_plot_title' `_plot_saving' `_plot_name' ///
-            `_plot_export_replace' `_plot_graph_replace' `_plotopts'
-        local graph_rc = r(graph_rc)
+            scheme("`scheme'") `_plot_title' `_plot_name' `_plotopts'
         local measure_branch "`r(measure)'"
     }
 
@@ -468,36 +483,66 @@ program define qba_plot, rclass
             p1label(`"`param1_label'"') p2label(`"`param2_label'"') ///
             steps(`steps') base_se(`base_se') base_sp(`base_sp') ///
             base_p1(`base_p1') base_p0(`base_p0') ///
-            base_conf_rr(`base_conf_rr') base_conf_formula("`base_conf_formula'") ///
+            base_conf_rr(`base_conf_rr') ///
             null(`null') scheme("`scheme'") measurelabel(`"`measure_label'"') ///
-            `_plot_title' `_plot_saving' `_plot_name' ///
-            `_plot_export_replace' `_plot_graph_replace' `_plotopts'
-        local graph_rc = r(graph_rc)
+            `_plot_title' `_plot_name' `_plotopts'
         local n_missing = r(n_missing)
     }
+    local graph_created 1
+
+    * Export by the rendered name while its window is still available.
+    * A name collision must not create an export from the rejected plot.
+    if (!`name_taken' | "`graph_replace'" != "") & `"`macval(export_path)'"' != "" {
+        capture noisily graph export `"`macval(export_path)'"', name(`rendered_graph') `_export_options'
+        local graph_rc = _rc
+    }
+    if "`scratch_graph'" != "" {
+        capture noisily graph rename `scratch_graph' `name', `graph_replace'
+        local rename_rc = _rc
+        if !`rename_rc' local scratch_graph ""
+        else if !`graph_rc' local graph_rc = `rename_rc'
+    }
+    if `_stage_export' & !`graph_rc' {
+        capture noisily copy `"`_graph_file'"' `"`macval(saving)'"', `replace'
+        local graph_rc = _rc
+    }
+
+    }
+    local rc = _rc
+    if "`scratch_graph'" != "" {
+        capture graph drop `scratch_graph'
+        if _rc & `graph_created' {
+            noisily display as error "could not drop temporary graph `scratch_graph'"
+        }
+    }
+    local span_restore_rc = 0
+    if `_had_gm_span' {
+        capture mata: st_global("T_gm_fix_span", st_local("_old_gm_span"))
+        local span_restore_rc = _rc
+    }
+    else {
+        local _exit_globals : all globals
+        local _has_gm_span : list posof "T_gm_fix_span" in _exit_globals
+        if `_has_gm_span' {
+            capture macro drop T_gm_fix_span
+            local span_restore_rc = _rc
+        }
+    }
+    set varabbrev `_saved_varabbrev'
+    if `span_restore_rc' {
+        display as error "could not restore graphics session state"
+    }
+    if `rc' exit `rc'
 
     return local plot_type "`tornado'`distribution'`tipping'"
     return local scheme "`scheme'"
     local measure_return "`measure_branch'"
     if "`measure_branch'" == "COEFFICIENT" local measure_return "coefficient"
     return local measure "`measure_return'"
-	    if "`n_missing'" != "" {
-	        return scalar n_missing = `n_missing'
-	    }
-	    if `graph_rc' {
-	        display as error "graph export or rename failed; plot metadata are posted in r()"
-	        exit `graph_rc'
-	    }
-
+    if "`n_missing'" != "" return scalar n_missing = `n_missing'
+    if `graph_rc' {
+        display as error "graph export or rename failed; plot metadata are posted in r()"
+        exit `graph_rc'
     }
-    local rc = _rc
-    if `_had_gm_span' {
-        * stata-dev-ignore: capture-rc — cleanup after `local rc = _rc' already saved the block's code; restoring the global must not replace it
-        capture mata: st_global("T_gm_fix_span", st_local("_old_gm_span"))
-    }
-    else {
-        capture macro drop T_gm_fix_span
-    }
-    set varabbrev `_saved_varabbrev'
-    if `rc' exit `rc'
+    if `span_restore_rc' exit `span_restore_rc'
 end

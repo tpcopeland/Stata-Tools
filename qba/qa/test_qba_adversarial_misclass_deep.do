@@ -18,36 +18,16 @@ if _rc {
     local qa_dir "`pkg_dir'/qa"
 }
 
-local orig_plus "`c(sysdir_plus)'"
-local orig_personal "`c(sysdir_personal)'"
 local orig_varabbrev "`c(varabbrev)'"
-tempfile plus_stub personal_stub
-local plusdir "`plus_stub'_dir"
-local personaldir "`personal_stub'_dir"
-* A Stata process that aborted before its cleanup leaves this exact
-* tempfile-derived name behind, and tempfile names are keyed to the PID, which
-* the OS recycles. A bare mkdir onto an existing directory is r(693) -- a
-* spurious failure in a later, unrelated run. Clear the stale leftover: the
-* name is this process's own tempfile, so nothing else can own it.
-capture mkdir "`plusdir'"
-if _rc {
-    capture shell rm -rf "`plusdir'"
-    mkdir "`plusdir'"
-}
-capture mkdir "`personaldir'"
-if _rc {
-    capture shell rm -rf "`personaldir'"
-    mkdir "`personaldir'"
-}
-sysdir set PLUS "`plusdir'"
-sysdir set PERSONAL "`personaldir'"
-
-capture ado uninstall qba
-quietly net install qba, from("`pkg_dir'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 capture findfile _qba_distributions.ado
 if _rc {
     display as error "_qba_distributions.ado not found after install"
+    `qa_restore'
     exit 111
 }
 run "`r(fn)'"
@@ -348,10 +328,7 @@ else {
     local failed_tests "`failed_tests' D7"
 }
 
-capture ado uninstall qba
-capture sysdir set PLUS "`orig_plus'"
-capture sysdir set PERSONAL "`orig_personal'"
-capture shell rm -rf "`plusdir'" "`personaldir'"
+`qa_restore'
 set varabbrev `orig_varabbrev'
 
 display as text ""

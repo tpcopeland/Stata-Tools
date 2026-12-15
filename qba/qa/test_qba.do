@@ -12,6 +12,7 @@ if _rc {
     do "qa/_qba_qa_common.do"
 }
 _qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 local qa_dir `"`r(qa_dir)'"'
 local pkg_dir `"`r(pkg_dir)'"'
 
@@ -59,6 +60,7 @@ capture findfile _qba_distributions.ado
 if _rc == 0 run "`r(fn)'"
 else {
     display as error "_qba_distributions.ado not found after install"
+    `qa_restore'
     exit 111
 }
 
@@ -1333,12 +1335,12 @@ display as result "Results: `pass_count'/`test_count' passed, `fail_count' faile
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: test_qba tests=`test_count' pass=`pass_count' fail=`fail_count'"
     exit 1
 }
 else {
     display as result "ALL TESTS PASSED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: test_qba tests=`test_count' pass=`pass_count' fail=`fail_count'"
 }

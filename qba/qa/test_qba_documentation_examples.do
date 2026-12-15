@@ -7,6 +7,7 @@ version 16.0
 capture do "_qba_qa_common.do"
 if _rc do "qa/_qba_qa_common.do"
 _qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -342,5 +343,6 @@ if `rc' local ++fail_count
 else local ++pass_count
 _qba_doc_result "additive tmle contract correctly skips E-value" `rc'
 
+`qa_restore'
 display "RESULT: test_qba_documentation_examples tests=`test_count' pass=`pass_count' fail=`fail_count' skip=0"
 if `fail_count' > 0 exit 1

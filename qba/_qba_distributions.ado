@@ -1,4 +1,4 @@
-*! _qba_distributions Version 1.2.1  2026/11/17
+*! _qba_distributions Version 1.2.2  2026/12/15
 *! Internal helper: random draws from distributions for probabilistic QBA
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -14,8 +14,8 @@ Supported distributions:
   logit-normal mean sd
   constant value
 
-Every distribution is drawn by inverse CDF from a uniform variate. The
-u() option supplies that variate instead of generating it, which is what
+With u(), every distribution is drawn by inverse CDF. Supplying the
+uniform variate instead of generating it internally is what
 lets a caller induce dependence between two bias parameters by feeding
 correlated uniforms (Gaussian copula; Fox, MacLehose & Lash 2023 draw
 case and non-case sensitivities this way).
@@ -162,6 +162,29 @@ program define _qba_draw_one
     local dtype "`r(dtype)'"
     local params "`r(params)'"
 
+    * Inverse CDFs use differences and products of interval widths.
+    * Rescale extreme supports before evaluating those intermediates,
+    * keeping ordinary draws and the sequence of uniforms unchanged.
+    local rescale = 0
+    if inlist("`dtype'", "uniform", "triangular", "trapezoidal") {
+        tempname scale
+        local first : word 1 of `params'
+        local last : word `: word count `params'' of `params'
+        scalar `scale' = max(abs(`first'), abs(`last'))
+        if `scale' > 0 & !inrange(`scale', 1e-140, 1e140) {
+            local rescale = 1
+            if "`u'" == "" {
+                tempvar u
+                quietly generate double `u' = runiform() in 1/`n'
+            }
+            local normalized ""
+            foreach point of local params {
+                local normalized "`normalized' (`point'/`scale')"
+            }
+            local params : copy local normalized
+        }
+    }
+
     * When u() is supplied every distribution is inverted from that variate,
     * so correlated uniforms carry their dependence through to the parameter.
     * Without u() the original direct-generator calls are kept verbatim: they
@@ -174,6 +197,7 @@ program define _qba_draw_one
         local lo : word 1 of `params'
         local hi : word 2 of `params'
         if "`u'" != "" {
+            * stata-dev-ignore: unchecked-commit — the input uniforms and output draws are temporary simulation columns. Callers screen the draws and reject an empty valid sample.
             quietly gen double `gen' = `lo' + (`hi' - `lo') * `u' in 1/`n'
         }
         else {
@@ -186,6 +210,10 @@ program define _qba_draw_one
         if "`u'" != "" {
             quietly gen double `gen' = invibeta(`a', `b', `u') in 1/`n'
         }
+        else if !inrange(`a', .05, 1e5) | !inrange(`b', .15, 1e5) {
+            * invibeta supports shapes outside rbeta's direct generator.
+            quietly generate double `gen' = invibeta(`a', `b', runiform()) in 1/`n'
+        }
         else {
             quietly gen double `gen' = rbeta(`a', `b') in 1/`n'
         }
@@ -193,11 +221,19 @@ program define _qba_draw_one
     else if "`dtype'" == "logit-normal" {
         local mu : word 1 of `params'
         local sd : word 2 of `params'
+        tempvar z
         if "`u'" != "" {
-            quietly gen double `gen' = invlogit(`mu' + `sd' * invnormal(`u')) in 1/`n'
+            quietly gen double `z' = `mu' + `sd' * invnormal(`u') in 1/`n'
         }
         else {
-            quietly gen double `gen' = invlogit(`mu' + `sd' * rnormal()) in 1/`n'
+            quietly gen double `z' = `mu' + `sd' * rnormal() in 1/`n'
+        }
+        quietly gen double `gen' = invlogit(`z') in 1/`n'
+        * exp(z) rounds to zero before the subnormal tail in Stata.
+        quietly replace `gen' = exp(`z' / 2) * exp(`z' / 2) ///
+            if `gen' == 0 & !missing(`z') in 1/`n'
+        if "`u'" != "" {
+            quietly replace `gen' = `u' if inlist(`u', 0, 1) in 1/`n'
         }
     }
     else if "`dtype'" == "triangular" {
@@ -257,6 +293,14 @@ program define _qba_draw_one
         quietly replace `gen' = `d' - sqrt((1 - `uvar') * (`d' - `c') * (`d' + `c' - `a' - `b')) ///
             if `uvar' > (`area1' + `area2') in 1/`n'
         }
+    }
+
+    if `rescale' quietly replace `gen' = `gen' * `scale' in 1/`n'
+    * With widely separated bounds the smaller endpoint can be lost
+    * during scaling or subtraction. Preserve both supplied quantiles.
+    if "`u'" != "" & "`first'" != "" {
+        quietly replace `gen' = `first' if `u' == 0 in 1/`n'
+        quietly replace `gen' = `last' if `u' == 1 in 1/`n'
     }
 
     }

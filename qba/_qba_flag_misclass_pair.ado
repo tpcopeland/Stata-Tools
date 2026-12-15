@@ -1,4 +1,4 @@
-*! _qba_flag_misclass_pair Version 1.2.1  2026/11/17
+*! _qba_flag_misclass_pair Version 1.2.2  2026/12/15
 *! Internal helper: flag nonidentifiable Se/Sp draw pairs
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -16,7 +16,10 @@ program define _qba_flag_misclass_pair, rclass
         if _rc {
             quietly gen byte `invalid' = 0
         }
-        quietly replace `invalid' = 1 if `se' + `sp' <= 1
+        * With one perfect rate the determinant is the other rate, even
+        * when adding that small positive rate to one would round to one.
+        quietly replace `invalid' = 1 if missing(`se', `sp') | ///
+            cond(`se' == 1, `sp', cond(`sp' == 1, `se', `se' + `sp' - 1)) <= 0
 
         quietly count if `invalid' == 1
         return scalar n_invalid = r(N)

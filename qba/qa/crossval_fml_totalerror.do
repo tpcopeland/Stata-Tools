@@ -88,23 +88,6 @@ program define _qba_crossval_fml_main
         exit 601
     }
 
-    * The oracle needs base R only -- no contributed packages -- so an
-    * available Rscript is sufficient. A missing Rscript is a real gap, not a
-    * skip: install R rather than weakening this suite.
-    * Have R create the sentinel itself so the guard is independent of the
-    * user's interactive shell syntax.
-    tempfile r_ok
-    capture erase "`r_ok'"
-    local r_ok_path = subinstr("`r_ok'", "\", "/", .)
-    shell Rscript -e "writeLines('ok', '`r_ok_path'')"
-    capture confirm file "`r_ok'"
-    if _rc {
-        display as error "Rscript is not available; install R to run this cross-validation"
-        exit 1
-    }
-
-    capture ado uninstall qba
-    quietly net install qba, from("`pkg_dir'") replace
 
     tempfile oracle_csv oracle_dta
     * The oracle writes the sentinel only after the CSV is complete.
@@ -113,7 +96,7 @@ program define _qba_crossval_fml_main
     shell Rscript "`oracle_script'" "`oracle_csv'" `seed' `sims' "`oracle_ok'"
     capture confirm file "`oracle_ok'"
     if _rc {
-        display as error "author-reference oracle failed (error `=_rc')"
+        display as error "author-reference oracle failed (error `=_rc'). Check Rscript and the output above."
         exit 1
     }
 
@@ -339,34 +322,14 @@ program define _qba_crossval_fml_main
     display as result "ALL TESTS PASSED"
 end
 
-local _orig_plus "`c(sysdir_plus)'"
-local _orig_personal "`c(sysdir_personal)'"
-tempfile _qba_plus_stub _qba_personal_stub
-local _qba_plus "`_qba_plus_stub'_dir"
-local _qba_personal "`_qba_personal_stub'_dir"
-* A Stata process that aborted before its cleanup leaves this exact
-* tempfile-derived name behind, and tempfile names are keyed to the PID, which
-* the OS recycles. A bare mkdir onto an existing directory is r(693) -- a
-* spurious failure in a later, unrelated run. Clear the stale leftover: the
-* name is this process's own tempfile, so nothing else can own it.
-capture mkdir "`_qba_plus'"
-if _rc {
-    capture shell rm -rf "`_qba_plus'"
-    mkdir "`_qba_plus'"
-}
-capture mkdir "`_qba_personal'"
-if _rc {
-    capture shell rm -rf "`_qba_personal'"
-    mkdir "`_qba_personal'"
-}
-sysdir set PLUS "`_qba_plus'"
-sysdir set PERSONAL "`_qba_personal'"
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 capture noisily _qba_crossval_fml_main `SIMS' `SEED'
 local rc = _rc
 
-capture ado uninstall qba
-sysdir set PLUS "`_orig_plus'"
-sysdir set PERSONAL "`_orig_personal'"
+`qa_restore'
 
 if `rc' exit `rc'

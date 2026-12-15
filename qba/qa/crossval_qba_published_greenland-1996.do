@@ -17,6 +17,7 @@ if _rc {
     do "qa/_qba_qa_common.do"
 }
 _qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -155,7 +156,7 @@ else {
 }
 
 display as result "Greenland (1996) reproduction: `pass_count'/`test_count' passed, `fail_count' failed"
-capture ado uninstall qba
+`qa_restore'
 if `fail_count' > 0 {
     display "RESULT: crossval_qba_published_greenland-1996 tests=`test_count' pass=`pass_count' fail=`fail_count'"
     exit 1

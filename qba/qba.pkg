@@ -7,7 +7,7 @@ d Supports multi-bias analysis and visualization.
 d
 d Requires: Stata version 16+
 d
-d Distribution-Date: 20261117
+d Distribution-Date: 20261215
 d License: MIT
 d
 d Author: Timothy P Copeland, Karolinska Institutet
@@ -44,3 +44,11 @@ f _qba_plot_validate_cells.ado
 f _qba_plot_tornado.ado
 f _qba_plot_distribution.ado
 f _qba_plot_tipping.ado
+f _qba_invert_pair.ado
+f _qba_plot_grid.ado
+f _qba_reallocate.ado
+f _qba_or.ado
+f _qba_rr.ado
+f _qba_number.ado
+f _qba_adjust_ratio.ado
+f _qba_near_pair.ado

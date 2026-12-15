@@ -223,10 +223,20 @@ capture noisily {
     qba_misclass, a(50.01) b(49.99) c(50.01) d(49.99) ///
         seca(.5001) spca(.5)
     _assert_close `=r(corrected_a)' 100 .000001
-    _assert_close `=r(corrected_b)' 0 .000001
     _assert_close `=r(corrected_c)' 100 .000001
-    _assert_close `=r(corrected_d)' 0 .000001
-    assert r(corrected) < .
+    * Both observed positive shares equal Se. An entirely positive true
+    * stratum in both rows gives a 0/0 odds ratio.
+    assert r(corrected_b) == 0 & r(corrected_d) == 0
+    assert missing(r(corrected)) & missing(r(ratio))
+
+    * Halfway between the false-positive rate and Se, the true split
+    * is 50:50 in each row and the odds ratio is defined.
+    qba_misclass, a(50.005) b(49.995) c(50.005) d(49.995) ///
+        seca(.5001) spca(.5)
+    foreach cell in a b c d {
+        assert !missing(r(corrected_`cell')) & abs(r(corrected_`cell') - 50) < 1e-6
+    }
+    assert !missing(r(corrected)) & abs(r(corrected) - 1) < 1e-12
 
     capture qba_misclass, a(50) b(50) c(50) d(50) ///
         seca(.9) spca(.9) secb(.5) spcb(.5)

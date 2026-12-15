@@ -12,11 +12,13 @@
 #   breast cancer, chained through misclass(), selection(), confounders().
 
 args <- commandArgs(trailingOnly = TRUE)
-if (!length(args) %in% c(1, 2)) {
-    stop("usage: oracle_external_qba.R <output_csv> [sentinel]", call. = FALSE)
+if (!length(args) %in% c(1, 2, 4)) {
+    stop("usage: oracle_external_qba.R <output_csv> [sentinel [R_ready episensr_ready]]", call. = FALSE)
 }
 
+if (length(args) == 4) writeLines("ok", args[3])
 suppressPackageStartupMessages(library(episensr))
+if (length(args) == 4) writeLines("ok", args[4])
 
 rows <- data.frame(name = character(), value = numeric())
 
@@ -71,6 +73,15 @@ put("conf_tyndall_observed_rr", conf_tyndall$obs_measures[1, 1])
 put("conf_tyndall_corrected_rr", conf_tyndall$adj_measures[1, 1])
 put("conf_tyndall_bf", conf_tyndall$adj_measures[1, 2])
 
+# Additive correction. Fit the full individual-level model with the
+# confounder observed. No bias-factor or omitted-variable formula is used.
+x <- rep(0:1, each = 4)
+u <- c(0, 0, 0, 1, 0, 1, 1, 1)
+y <- c(7, 9, 8, 5, 10.5, 6.5, 7.5, 8.5)
+adjusted <- lm(y ~ x + u)
+put("linear_adjusted", coef(adjusted)["x"])
+put("linear_confounder", coef(adjusted)["u"])
+
 # E-value: Victoria et al. breast-feeding RR example.
 eval_victoria <- confounders_evalue(est = 3.9, type = "RR")
 put("evalue_victoria_point", eval_victoria[2, 1])
@@ -100,6 +111,6 @@ put("multi_chien_final_or", multi_conf$adj_measures[1, 1])
 put("multi_chien_bf", multi_conf$adj_measures[1, 2])
 
 write.csv(rows, args[1], row.names = FALSE)
-if (length(args) == 2) {
+if (length(args) >= 2) {
     writeLines("ok", args[2])
 }

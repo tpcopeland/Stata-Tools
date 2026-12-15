@@ -36,26 +36,64 @@ else {
     local ++fail_count
 }
 
-**# B2: standard bootstrap installs qba from detected root
+**# B2: a standalone bootstrap preserves an existing installation byte for byte.
 local ++test_count
+_qba_qa_root
+local source `"`r(pkg_dir)'"'
+_qba_qa_isolate
+local caller_plus `"`r(orig_plus)'"'
+local caller_personal `"`r(orig_personal)'"'
+local outer_plus `"`r(plusdir)'"'
+local outer_personal `"`r(personaldir)'"'
 capture noisily {
+    * The fixture writes only within this test's outer private PLUS.
+    _qba_qa_install, from("`source'")
+    tempname sentinel
+    file open `sentinel' using "`outer_plus'/q/qba.ado", write append text
+    file write `sentinel' "* preserve this caller-owned installation" _n
+    file close `sentinel'
+    tempfile before_ado before_trk
+    copy "`outer_plus'/q/qba.ado" "`before_ado'"
+    copy "`outer_plus'/stata.trk" "`before_trk'"
+    * A literal install destination otherwise keeps pointing at the outer
+    * installation even after sysdir set PLUS redirects to the inner sandbox.
+    net set ado "`outer_plus'"
     _qba_qa_bootstrap
-    local pkg_dir `"`r(pkg_dir)'"'
-    which qba
-    findfile _qba_distributions.ado
-    confirm file "`r(fn)'"
-    * the bootstrapped install must actually be usable, not merely resolvable
+    local restore `"`r(restore)'"'
+    local inner `"`r(plusdir)'"'
+    assert "`c(sysdir_plus)'" != "`outer_plus'/"
+    assert "`c(sysdir_personal)'" != "`outer_personal'/"
+    confirm file "`inner'/q/qba.ado"
     qba_misclass, a(80) b(120) c(200) d(600) seca(.8) spca(.9)
-    assert !missing(r(corrected))
-    assert r(corrected) > 0
-    capture ado uninstall qba
+    assert !missing(r(corrected)) & r(corrected) > 0
+    `restore'
+    assert "`c(sysdir_plus)'" == "`outer_plus'/"
+    assert "`c(sysdir_personal)'" == "`outer_personal'/"
+    assert fileread("`outer_plus'/q/qba.ado") == fileread("`before_ado'")
+    assert fileread("`outer_plus'/stata.trk") == fileread("`before_trk'")
+    confirm file "`outer_plus'/q/qba.ado"
+    * A subsequent ordinary install should land in the restored private
+    * PLUS. A stale net destination may still name the deleted inner tree.
+    copy "`source'/stata.toc" "`outer_personal'/stata.toc"
+    file open `sentinel' using "`outer_personal'/qba_probe.pkg", write text
+    file write `sentinel' "v 3" _n "d QA destination probe" _n "f qba_probe.ado" _n
+    file close `sentinel'
+    file open `sentinel' using "`outer_personal'/qba_probe.ado", write text
+    file write `sentinel' "* QA destination probe" _n
+    file close `sentinel'
+    quietly net install qba_probe, from("`outer_personal'")
+    confirm file "`outer_plus'/q/qba_probe.ado"
 }
-if _rc == 0 {
-    display as result "  PASS: B2 standard bootstrap"
+local outcome = _rc
+net set ado PLUS
+_qba_qa_restore_isolation, origplus("`caller_plus'") origpersonal("`caller_personal'") ///
+    plusdir("`outer_plus'") personaldir("`outer_personal'")
+if `outcome' == 0 {
+    display as result "  PASS: B2 caller installation preserved"
     local ++pass_count
 }
 else {
-    display as error "  FAIL: B2 standard bootstrap (error `=_rc')"
+    display as error "  FAIL: B2 caller installation changed (error `outcome')"
     local ++fail_count
 }
 
@@ -98,6 +136,49 @@ else {
     capture _qba_qa_restore_isolation, origplus("`before_plus'") ///
         origpersonal("`before_personal'") plusdir("`plusdir'") ///
         personaldir("`personaldir'") uninstall
+    local ++fail_count
+}
+
+**# B4: a failed isolated install must not leave the caller in the sandbox
+local ++test_count
+local cwd "`c(pwd)'"
+local before_plus "`c(sysdir_plus)'"
+local before_personal "`c(sysdir_personal)'"
+tempfile stem
+local broken "`stem'_broken"
+capture noisily {
+    _qba_qa_root
+    local source "`r(pkg_dir)'"
+    mkdir "`broken'"
+    mkdir "`broken'/qa"
+    copy "`source'/stata.toc" "`broken'/stata.toc"
+    copy "`source'/qa/run_all.do" "`broken'/qa/run_all.do"
+    tempname fh
+    file open `fh' using "`broken'/qba.pkg", write text
+    file write `fh' "v 3" _n "d Incomplete test distribution" _n "f missing.ado" _n
+    file close `fh'
+    quietly cd "`broken'/qa"
+    capture _qba_qa_bootstrap, isolated
+    local rc = _rc
+    assert `rc' == 601
+    assert c(sysdir_plus) == "`before_plus'"
+    assert c(sysdir_personal) == "`before_personal'"
+}
+local outcome = _rc
+quietly cd "`cwd'"
+sysdir set PLUS "`before_plus'"
+sysdir set PERSONAL "`before_personal'"
+capture erase "`broken'/qa/run_all.do"
+capture erase "`broken'/stata.toc"
+capture erase "`broken'/qba.pkg"
+capture rmdir "`broken'/qa"
+capture rmdir "`broken'"
+if `outcome' == 0 {
+    display as result "  PASS: B4 failed install restores directories"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: B4 failed install cleanup (error `outcome')"
     local ++fail_count
 }
 

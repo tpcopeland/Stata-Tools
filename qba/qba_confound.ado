@@ -1,4 +1,4 @@
-*! qba_confound Version 1.2.1  2026/11/17
+*! qba_confound Version 1.2.2  2026/12/15
 *! Unmeasured confounding bias analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -52,9 +52,9 @@ program define qba_confound, rclass
     version 16.0
     local _saved_varabbrev = c(varabbrev)
     set varabbrev off
+    local restore_rng = 0
+    local restore_data = 0
     capture noisily {
-
-    _qba_require_distributions
 
         * Validate the complete original grammar before reparsing raw bytes.
         * Scientific-notation locals from this first parse are discarded.
@@ -93,7 +93,7 @@ program define qba_confound, rclass
         * Keep raw continuous values after native type validation.
         foreach _numopt in estimate p1 p0 rrcd rrud confeffect ci_bound {
             if !`has_`_numopt'' local `_numopt' .
-            local `_numopt' : display "(" regexr(string(``_numopt'', "%21x"), "^[+]", "") ")"
+            _qba_number `_numopt' ``_numopt''
         }
         * seed() was validated as an integer by the first parse; set seed
         * accepts 0 to 2^31-1 and silently folds a negative seed onto its
@@ -119,7 +119,7 @@ program define qba_confound, rclass
 	        exit 198
 	    }
 	    if `reps' == 0 {
-	        if `"`saving'"' != "" {
+	        if `"`macval(saving)'"' != "" {
 	            display as error "saving() requires reps()"
 	            exit 198
 	        }
@@ -136,15 +136,15 @@ program define qba_confound, rclass
 
     local savefile ""
     local save_replace ""
-    if `"`saving'"' != "" {
-        _qba_parse_saving, saving(`saving')
-        local savefile `"`r(filename)'"'
+    if `"`macval(saving)'"' != "" {
+        _qba_parse_saving, saving(`macval(saving)')
+        local savefile = r(filename)
         local save_replace "`r(replace)'"
     }
 
     * Get estimate from model, active estimator contract, or option
     local is_linear = 0
-    local se_treat : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+    local se_treat .
     local contract_flag = 0
     local contract_source ""
     local contract_cmd ""
@@ -162,6 +162,14 @@ program define qba_confound, rclass
             display as error "no estimation results found; run a model first"
             exit 301
         }
+        if e(converged) == 0 {
+            display as error "the active model did not converge"
+            exit 430
+        }
+        if `has_ci_bound' {
+            display as error "ci_bound() cannot be combined with from_model"
+            exit 198
+        }
         * Get treatment variable: eligible coefficients are the main-equation
         * terms only. Ancillary parameters (streg /ln_p, /lnsigma, /lngamma;
         * nbreg /lnalpha; melogit variance components; etc.) sit in a separate
@@ -169,6 +177,10 @@ program define qba_confound, rclass
         local names : colnames e(b)
         local eqs   : coleq e(b)
         local main_eq : word 1 of `eqs'
+        if "`e(cmd2)'" == "stcox" & "`main_eq'" == "tvc" {
+            display as error "the active stcox model has only time-varying coefficients"
+            exit 198
+        }
         local ncols  : word count `names'
         local n_coefs = 0
         local first_coef ""
@@ -222,8 +234,8 @@ program define qba_confound, rclass
             display as error "available: `eligible_names'"
             exit 198
         }
-        local b_treat : display "(" regexr(string(_b[`treat_var'], "%21x"), "^[+]", "") ")"
-        local se_treat : display "(" regexr(string(_se[`treat_var'], "%21x"), "^[+]", "") ")"
+        _qba_number b_treat _b[`treat_var']
+        _qba_number se_treat _se[`treat_var']
         * Exponentiate only for log-scale models (logistic, Cox, Poisson, etc.)
         * For the st-family, e(cmd) holds the distribution ("cox", "weibull",
         * "lnormal", ...) while e(cmd2) holds the st-command ("stcox"/"streg");
@@ -231,8 +243,39 @@ program define qba_confound, rclass
         * in e(cmd), and its exponentiated coefficient is a subhazard ratio.
         local ecmd "`e(cmd)'"
         local ecmd2 "`e(cmd2)'"
+        * The mixed and population-averaged wrappers identify the fitted
+        * command in e(cmd2). A generic meglm or xtgee can use another link.
+        if ("`ecmd'" == "meglm" & inlist("`ecmd2'", "melogit", "mepoisson")) | ///
+            ("`ecmd'" == "xtgee" & inlist("`ecmd2'", "xtlogit", "xtpoisson", "xtnbreg")) {
+            local ecmd "`ecmd2'"
+        }
         local st_cmd ""
         if inlist("`ecmd2'", "stcox", "streg") local st_cmd "`ecmd2'"
+        if inlist("`st_cmd'", "stcox", "streg") {
+            * Compare the predictors in each fitted term, including factor
+            * variables and interactions (e.g. 2.drug versus tvc(drug)).
+            local varying_predictors ""
+            forvalues i = 1/`ncols' {
+                local eq : word `i' of `eqs'
+                local v : word `i' of `names'
+                if inlist("`eq'", "`main_eq'", "/") | "`v'" == "_cons" continue
+                if strpos("`v'", "b.") | strpos("`v'", "o.") continue
+                local parts : subinstr local v "#" " ", all
+                foreach part of local parts {
+                    local predictor = regexr("`part'", "^.*[.]", "")
+                    local varying_predictors `varying_predictors' `predictor'
+                }
+            }
+            local parts : subinstr local treat_var "#" " ", all
+            foreach part of local parts {
+                local predictor = regexr("`part'", "^.*[.]", "")
+                if `: list predictor in varying_predictors' {
+                    display as error "the effect of `predictor' varies with time in the active `st_cmd' model"
+                    display as error "a single hazard ratio cannot be derived from coef(`treat_var')"
+                    exit 198
+                }
+            }
+        }
         if "`ecmd'" == "cloglog" {
             display as error ///
                 "cloglog coefficients are cumulative-hazard ratios, not risk ratios"
@@ -297,6 +340,9 @@ program define qba_confound, rclass
         * e(df_r) degrees of freedom whenever the estimator posts a positive
         * e(df_r) (regress, areg, cnsreg, svy, ...), and the normal otherwise.
         * Reuse the same rule so the reported interval is the model's interval.
+        * In a saturated regression _se[] can return zero although the
+        * model reports no SE or confidence limits for the coefficient.
+        if e(df_r) == 0 local se_treat .
         if !missing(e(df_r)) & e(df_r) > 0 {
             local ci_crit : display "(" regexr(string(invttail(e(df_r), (100-`level')/200), "%21x"), "^[+]", "") ")"
         }
@@ -304,15 +350,15 @@ program define qba_confound, rclass
             local ci_crit : display "(" regexr(string(invnormal((100+`level')/200), "%21x"), "^[+]", "") ")"
         }
         if `is_logscale' {
-            local estimate : display "(" regexr(string(exp(`b_treat'), "%21x"), "^[+]", "") ")"
-            local est_lo : display "(" regexr(string(exp(`b_treat' - `ci_crit' * `se_treat'), "%21x"), "^[+]", "") ")"
-            local est_hi : display "(" regexr(string(exp(`b_treat' + `ci_crit' * `se_treat'), "%21x"), "^[+]", "") ")"
+            _qba_number estimate exp(`b_treat')
+            _qba_number est_lo exp(`b_treat' - `ci_crit' * `se_treat')
+            _qba_number est_hi exp(`b_treat' + `ci_crit' * `se_treat')
         }
         else if `is_linearscale' {
             * Linear model: use coefficient directly
-            local estimate : display "(" regexr(string(`b_treat', "%21x"), "^[+]", "") ")"
-            local est_lo : display "(" regexr(string(`b_treat' - `ci_crit' * `se_treat', "%21x"), "^[+]", "") ")"
-            local est_hi : display "(" regexr(string(`b_treat' + `ci_crit' * `se_treat', "%21x"), "^[+]", "") ")"
+            local estimate `b_treat'
+            _qba_number est_lo `b_treat' - `ci_crit' * `se_treat'
+            _qba_number est_hi `b_treat' + `ci_crit' * `se_treat'
             local is_linear = 1
         }
         else {
@@ -353,10 +399,10 @@ program define qba_confound, rclass
         if !`has_estimate' {
             _qba_detect_contract
             if r(has_contract) {
-                local estimate : display "(" regexr(string(r(estimate), "%21x"), "^[+]", "") ")"
-                local est_lo : display "(" regexr(string(r(ci_lo), "%21x"), "^[+]", "") ")"
-                local est_hi : display "(" regexr(string(r(ci_hi), "%21x"), "^[+]", "") ")"
-                local se_treat : display "(" regexr(string(r(se), "%21x"), "^[+]", "") ")"
+                _qba_number estimate r(estimate)
+                _qba_number est_lo r(ci_lo)
+                _qba_number est_hi r(ci_hi)
+                _qba_number se_treat r(se)
                 local contract_flag = 1
                 local contract_source "`r(source)'"
                 local contract_cmd "`r(cmd)'"
@@ -367,7 +413,11 @@ program define qba_confound, rclass
                 local ecmd "`contract_cmd'"
                 local from_model_flag = 0
                 if "`contract_measure'" == "OR" | "`contract_measure'" == "RR" {
-                    if "`measure'" == "" local measure "`contract_measure'"
+                    if "`measure'" != "" & strupper("`measure'") != "`contract_measure'" {
+                        display as error "measure() conflicts with the active `contract_source' contract (`contract_measure')"
+                        exit 198
+                    }
+                    local measure "`contract_measure'"
                 }
                 else {
                     local is_linear = 1
@@ -420,11 +470,25 @@ program define qba_confound, rclass
         exit 198
     }
     local has_est_ci = 0
+    local ci_label "`level'% CI"
     if `from_model_flag' {
-        local has_est_ci = 1
+        local has_est_ci = !missing(`est_lo', `est_hi')
+        if !`is_linear' & `est_lo' <= 0 local has_est_ci = 0
+        if !`has_est_ci' {
+            display as text "{bf:Note:} a confidence interval is unavailable for the selected coefficient."
+        }
     }
     else if `contract_flag' {
+        * The source supplied the interval. level() only controls new
+        * calculations and cannot change the coverage of those limits.
+        local ci_label "CI"
+        if e(level) > 0 & e(level) < 100 local ci_label "`=e(level)'% CI"
         if `est_lo' < . & `est_hi' < . local has_est_ci = 1
+        if `has_est_ci' & `est_lo' > `est_hi' {
+            local has_est_ci = 0
+            display as text "{bf:Note:} the active `contract_source' confidence limits are reversed."
+            display as text "  The contract CI is not used."
+        }
         * A ratio measure lives on (0, inf); a contract interval with a
         * nonpositive limit is on another scale. It is treated as unavailable:
         * the correction and the point E-value still run, but no CI is
@@ -503,18 +567,14 @@ program define qba_confound, rclass
 	        else {
 	            if `has_rrud' {
 	                local use_rrud = 1
-	                local rr_val : display "(" regexr(string(`rrud', "%21x"), "^[+]", "") ")"
+	                local rr_val `rrud'
 	            }
 	            else {
 	                local use_rrud = 0
-	                local rr_val : display "(" regexr(string(`rrcd', "%21x"), "^[+]", "") ")"
+	                local rr_val `rrcd'
 	            }
 	        }
 	    }
-
-    if `has_seed' {
-        set seed `seed'
-    }
 
 	    * E-VALUE
     if "`evalue'" != "" {
@@ -542,63 +602,57 @@ program define qba_confound, rclass
                     local eval_conv "hrcommon"
                 }
             }
-            local rr_for_eval : display "(" regexr(string(`estimate', "%21x"), "^[+]", "") ")"
-            if "`eval_conv'" == "sqrtor" {
-                local rr_for_eval : display "(" regexr(string(sqrt(`estimate'), "%21x"), "^[+]", "") ")"
-            }
-            else if "`eval_conv'" == "hrcommon" {
-                local rr_for_eval : display "(" regexr(string( ///
-                    (1 - 0.5^sqrt(`estimate')) / (1 - 0.5^sqrt(1/`estimate')), "%21x"), "^[+]", "") ")"
-            }
-
-            * E-value for point estimate
-            if `rr_for_eval' >= 1 {
-                local eval_point : display "(" regexr(string(`rr_for_eval' + sqrt(`rr_for_eval' * (`rr_for_eval' - 1)), "%21x"), "^[+]", "") ")"
-            }
-            else {
-                local rr_inv : display "(" regexr(string(1 / `rr_for_eval', "%21x"), "^[+]", "") ")"
-                local eval_point : display "(" regexr(string(`rr_inv' + sqrt(`rr_inv' * (`rr_inv' - 1)), "%21x"), "^[+]", "") ")"
-            }
-
-            * E-value for CI bound. The null-crossing test is on the ORIGINAL
-            * scale; both conversions are monotone and map 1 to 1, so the
-            * direction of the limit relative to the null is unchanged.
-            local eval_ci : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
-            local ci_use : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+            * Select the bound on the original scale. Both conversions
+            * are monotone and map 1 to 1.
+            local ci_use .
             if `has_ci_bound' {
-	                if missing(`ci_bound') | `ci_bound' <= 0 {
-	                    display as error "ci_bound() must be > 0"
-	                    exit 198
-	                }
-                local ci_use : display "(" regexr(string(`ci_bound', "%21x"), "^[+]", "") ")"
+                if missing(`ci_bound') | `ci_bound' <= 0 {
+                    display as error "ci_bound() must be > 0"
+                    exit 198
+                }
+                local ci_use `ci_bound'
+            }
+            else if `from_model_flag' & !missing(`se_treat') {
+                * Even when the far limit overflows on exponentiation, the
+                * near limit and whether the log interval crosses zero are known.
+                if abs(`b_treat') <= `ci_crit' * `se_treat' local ci_use 1
+                else if `estimate' >= 1 local ci_use `est_lo'
+                else local ci_use `est_hi'
             }
             else if `has_est_ci' {
-                * Use the limit nearest the null (Table 1)
-                if `estimate' >= 1 {
-                    local ci_use : display "(" regexr(string(`est_lo', "%21x"), "^[+]", "") ")"
-                }
-                else {
-                    local ci_use : display "(" regexr(string(`est_hi', "%21x"), "^[+]", "") ")"
-                }
+                if `estimate' >= 1 local ci_use `est_lo'
+                else local ci_use `est_hi'
             }
-            if `ci_use' < . {
-                if (`estimate' >= 1 & `ci_use' <= 1) | (`estimate' < 1 & `ci_use' >= 1) {
-                    * Limit includes the null
-                    local eval_ci : display "(" regexr(string(1, "%21x"), "^[+]", "") ")"
+
+            tempname eval_point eval_ci rr_for_eval rr_eval
+            scalar `eval_ci' = .
+            foreach target in point ci {
+                local x `estimate'
+                if "`target'" == "ci" {
+                    if missing(`ci_use') continue
+                    if (`estimate' >= 1 & `ci_use' <= 1) | ///
+                        (`estimate' < 1 & `ci_use' >= 1) {
+                        scalar `eval_ci' = 1
+                        continue
+                    }
+                    local x `ci_use'
                 }
-                else {
-                    local rr_ci : display "(" regexr(string(`ci_use', "%21x"), "^[+]", "") ")"
-                    if "`eval_conv'" == "sqrtor" {
-                        local rr_ci : display "(" regexr(string(sqrt(`ci_use'), "%21x"), "^[+]", "") ")"
-                    }
-                    else if "`eval_conv'" == "hrcommon" {
-                        local rr_ci : display "(" regexr(string( ///
-                            (1 - 0.5^sqrt(`ci_use')) / (1 - 0.5^sqrt(1/`ci_use')), "%21x"), "^[+]", "") ")"
-                    }
-                    if `rr_ci' < 1 {
-                        local rr_ci : display "(" regexr(string(1 / `rr_ci', "%21x"), "^[+]", "") ")"
-                    }
-                    local eval_ci : display "(" regexr(string(`rr_ci' + sqrt(`rr_ci' * (`rr_ci' - 1)), "%21x"), "^[+]", "") ")"
+                scalar `rr_eval' = `x'
+                if "`eval_conv'" == "sqrtor" {
+                    scalar `rr_eval' = sqrt(`x')
+                }
+                else if "`eval_conv'" == "hrcommon" {
+                    * expm1 retains small 1 - 0.5^z terms in Table 2.
+                    scalar `rr_eval' = expm1(-ln(2) * sqrt(`x')) / ///
+                        expm1(-ln(2) / sqrt(`x'))
+                }
+                if "`target'" == "point" scalar `rr_for_eval' = `rr_eval'
+                if `rr_eval' < 1 scalar `rr_eval' = 1 / `rr_eval'
+                * Factor out RR so the square root never needs RR squared.
+                scalar `eval_`target'' = `rr_eval' * (1 + sqrt((`rr_eval' - 1) / `rr_eval'))
+                if missing(`eval_`target'') {
+                    display as error "E-value is outside the numeric range"
+                    exit 198
                 }
             }
         }
@@ -618,18 +672,20 @@ program define qba_confound, rclass
 	            if `is_linear' {
 	                * Subtractive correction for linear coefficients
 	                * MD_adj = MD_obs - (p1 - p0) * confounder_effect
-	                local corrected : display "(" regexr(string(`estimate' - (`p1' - `p0') * `confeffect', "%21x"), "^[+]", "") ")"
+	                _qba_number corrected `estimate' - (`p1' - `p0') * `confeffect'
             }
             else {
-                if `use_rrud' {
-                    * Greenland/Schneeweiss: BF = (p1*RRud + (1-p1)) / (p0*RRud + (1-p0))
-                    local bf : display "(" regexr(string((`p1' * `rr_val' + (1 - `p1')) / (`p0' * `rr_val' + (1 - `p0')), "%21x"), "^[+]", "") ")"
+                * Schneeweiss (1a) for both aliases. A weighted sum avoids
+                * losing small positive RRs when prevalence is near one.
+                tempname bf corrected ratio
+                scalar `bf' = (`p1' * `rr_val' + (1 - `p1')) / ///
+                    (`p0' * `rr_val' + (1 - `p0'))
+                scalar `corrected' = `estimate' / `bf'
+                scalar `ratio' = 1 / `bf'
+                if missing(`bf', `corrected', `ratio') | min(`bf', `corrected', `ratio') <= 0 {
+                    display as error "confounding correction is outside the numeric range"
+                    exit 198
                 }
-                else {
-                    * Schneeweiss: BF = (p1*(RRcd-1) + 1) / (p0*(RRcd-1) + 1)
-                    local bf : display "(" regexr(string((`p1' * (`rr_val' - 1) + 1) / (`p0' * (`rr_val' - 1) + 1), "%21x"), "^[+]", "") ")"
-                }
-                local corrected : display "(" regexr(string(`estimate' / `bf', "%21x"), "^[+]", "") ")"
             }
         }
 
@@ -640,7 +696,7 @@ program define qba_confound, rclass
         display as text "  Observed `meas_label': " as result %9.4f `estimate'
 
         if `has_est_ci' {
-            display as text "  `level'% CI:     " as result %9.4f `est_lo' ///
+            display as text "  `ci_label':     " as result %9.4f `est_lo' ///
                 as text " - " as result %9.4f `est_hi'
             if `from_model_flag' {
                 display as text "  (from last estimation command)"
@@ -677,9 +733,9 @@ program define qba_confound, rclass
             else {
                 display as text "  Bias factor:     " as result %9.4f `bf'
                 display as text "  Corrected `meas_label':  " as result %9.4f `corrected'
-                if `estimate' != 0 & `estimate' < . {
-                    local ratio : display "(" regexr(string(`corrected' / `estimate', "%21x"), "^[+]", "") ")"
-                    display as text "  Ratio (corrected/observed): " as result %6.4f `ratio'
+                display as text "  Ratio (corrected/observed): " as result %6.4f `ratio'
+                if inlist("`measure'", "OR", "HR") {
+                    display as text "  With cohort risk inputs, the RR bias factor gives an approximate `measure'."
                 }
             }
         }
@@ -773,22 +829,27 @@ program define qba_confound, rclass
 	            if "`dist_rr'" == "" local dist_rr "constant `rr_val'"
 	        }
 
+        local saved_rngstate = c(rngstate)
+        local restore_rng = 1
+        if `has_seed' set seed `seed'
         preserve
+        local restore_data = 1
 	        quietly {
 	            clear
 	            set obs `reps'
+	            _qba_require_distributions
 
 		            gen byte _draw_invalid = 0
-		            _qba_draw_checked, dist(`"`dist_p1'"') gen(_p1) n(`reps') ///
+		            _qba_draw_checked, bundled dist(`"`dist_p1'"') gen(_p1) n(`reps') ///
 		                invalid(_draw_invalid) lower(0) upper(1)
-		            _qba_draw_checked, dist(`"`dist_p0'"') gen(_p0) n(`reps') ///
+		            _qba_draw_checked, bundled dist(`"`dist_p0'"') gen(_p0) n(`reps') ///
 		                invalid(_draw_invalid) lower(0) upper(1)
 		            if `is_linear' {
-		                _qba_draw_checked, dist(`"`dist_confeffect'"') gen(_conf_eff) ///
+		                _qba_draw_checked, bundled dist(`"`dist_confeffect'"') gen(_conf_eff) ///
 		                    n(`reps') invalid(_draw_invalid)
 		            }
 		            else {
-		                _qba_draw_checked, dist(`"`dist_rr'"') gen(_rr) n(`reps') ///
+		                _qba_draw_checked, bundled dist(`"`dist_rr'"') gen(_rr) n(`reps') ///
 		                    invalid(_draw_invalid) lower(0) loweropen
 		            }
 		            count if _draw_invalid == 1
@@ -801,13 +862,8 @@ program define qba_confound, rclass
 	                replace _result = . if _result >= .
             }
             else {
-                if `use_rrud' {
-                    gen double _bf = (_p1 * _rr + (1 - _p1)) / (_p0 * _rr + (1 - _p0))
-                }
-                else {
-                    gen double _bf = (_p1 * (_rr - 1) + 1) / (_p0 * (_rr - 1) + 1)
-                }
-                gen double _result = `estimate' / _bf
+                gen double _result = `estimate'
+                _qba_adjust_ratio _result, p1(_p1) p0(_p0) rr(_rr) factor(_bf)
                 replace _result = . if _draw_invalid == 1
                 replace _result = . if _result <= 0 | _result >= .
             }
@@ -817,13 +873,12 @@ program define qba_confound, rclass
         }
 
         if `n_valid' == 0 {
-            restore
             display as error "all replicates produced invalid results"
             exit 198
         }
 
-        local pct_invalid = round(100 * (1 - `n_valid'/`reps'), 0.1)
-        if `pct_invalid' > 20 {
+        local pct_invalid = round(100 * (`reps' - `n_valid') / `reps', .001)
+        if 5 * (`reps' - `n_valid') > `reps' {
             display as text "{bf:Warning:} `pct_invalid'% of replicates produced" ///
                 " invalid results."
             if `n_draw_invalid' > 0 {
@@ -835,13 +890,14 @@ program define qba_confound, rclass
 	        local save_rc = 0
 	        quietly {
 		            _qba_mc_summary _result, level(`level')
-		            local mc_mean : display "(" regexr(string(r(mean), "%21x"), "^[+]", "") ")"
-	            local mc_median : display "(" regexr(string(r(median), "%21x"), "^[+]", "") ")"
-	            local mc_sd : display "(" regexr(string(r(sd), "%21x"), "^[+]", "") ")"
-	            local mc_lo : display "(" regexr(string(r(ci_lower), "%21x"), "^[+]", "") ")"
-	            local mc_hi : display "(" regexr(string(r(ci_upper), "%21x"), "^[+]", "") ")"
+		            tempname mc_mean mc_median mc_sd mc_lo mc_hi
+		            scalar `mc_mean' = r(mean)
+	            scalar `mc_median' = r(median)
+	            scalar `mc_sd' = r(sd)
+	            scalar `mc_lo' = r(ci_lower)
+	            scalar `mc_hi' = r(ci_upper)
 
-	            if `"`saving'"' != "" {
+	            if `"`macval(saving)'"' != "" {
 	                if `is_linear' {
 	                    keep _p1 _p0 _conf_eff _result
 	                }
@@ -859,15 +915,18 @@ program define qba_confound, rclass
 	                    rename _rr rr_confounder
 	                }
 	                if "`save_replace'" != "" {
-	                    capture noisily save `"`savefile'"', replace
+	                    capture noisily save `"`macval(savefile)'"', replace
 	                }
 	                else {
-	                    capture noisily save `"`savefile'"'
+	                    capture noisily save `"`macval(savefile)'"'
 	                }
 	                local save_rc = _rc
 	            }
 	        }
-	        restore
+        restore
+        local restore_data = 0
+        * A failed export still posts a successful analysis and consumes draws.
+        local restore_rng = 0
 
         * Display
         display as text ""
@@ -879,6 +938,9 @@ program define qba_confound, rclass
         display as text "  Observed `meas_label':  " as result %9.4f `estimate'
         display as text ""
         display as text "{bf:Corrected `meas_label' (Monte Carlo)}"
+        if inlist("`measure'", "OR", "HR") {
+            display as text "  With cohort risk inputs, the RR bias factor gives an approximate `measure'."
+        }
         display as text "  Median:   " as result %9.4f `mc_median'
         display as text "  Mean:     " as result %9.4f `mc_mean'
         display as text "  SD:       " as result %9.4f `mc_sd'
@@ -940,6 +1002,8 @@ program define qba_confound, rclass
 
     }
     local rc = _rc
+    if `restore_data' capture restore
+    if `restore_rng' capture set rngstate `saved_rngstate'
     set varabbrev `_saved_varabbrev'
     if `rc' exit `rc'
 end

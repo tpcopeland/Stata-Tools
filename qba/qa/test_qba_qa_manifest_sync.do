@@ -57,21 +57,29 @@ else {
 * rather than a hand-kept list, so a new helper cannot be forgotten here too.
 local ++test_count
 capture noisily {
-    local shipped : dir "`pkg_dir'" files "*.ado"
-    local n_checked = 0
-    foreach f of local shipped {
-        _qba_qa_assert_file_contains using "`pkg_dir'/qba.pkg", pattern("f `f'")
-        local ++n_checked
+    * Read the manifest once. A renamed file such as qba.ado.disabled
+    * must not satisfy the qba.ado requirement.
+    tempname fp
+    local listed ""
+    file open `fp' using "`pkg_dir'/qba.pkg", read text
+    file read `fp' line
+    while !r(eof) {
+        if regexm(strtrim(`"`macval(line)'"'), "^f +([^ ]+)$") {
+            local listed "`listed' `=regexs(1)'"
+        }
+        file read `fp' line
     }
-    if `n_checked' < 15 {
-        display as error "only `n_checked' .ado files enumerated; expected the full package"
+    file close `fp'
+    local shipped : dir "`pkg_dir'" files "*.ado"
+    local helps : dir "`pkg_dir'" files "*.sthlp"
+    local surface : list shipped | helps
+    local absent : list surface - listed
+    local duplicates : list dups listed
+    if `"`absent'`duplicates'"' != "" {
+        display as error `"Missing manifest files: `absent'. Duplicate files: `duplicates'."'
         exit 9
     }
-    * and every .sthlp likewise
-    local helps : dir "`pkg_dir'" files "*.sthlp"
-    foreach f of local helps {
-        _qba_qa_assert_file_contains using "`pkg_dir'/qba.pkg", pattern("f `f'")
-    }
+    assert `: word count `shipped'' >= 15
 }
 if _rc == 0 {
     display as result "  PASS: M3 qba.pkg lists every shipped .ado and .sthlp"
@@ -88,23 +96,30 @@ else {
 * the directory instead of trusting a hand-kept list.
 local ++test_count
 capture noisily {
+    quietly do "`qa_dir'/run_all.do" _inventory
     local suites ""
     foreach pat in test_*.do validation_*.do crossval_*.do {
         local found : dir "`qa_dir'" files "`pat'"
-        local suites `"`suites' `found'"'
+        foreach f of local found {
+            local stem = substr("`f'", 1, strlen("`f'") - 3)
+            local suites "`suites' `stem'"
+        }
     }
-    local n_checked = 0
-    foreach f of local suites {
-        * The runner itself and the shared helper are not suites.
-        if "`f'" == "run_all.do" | "`f'" == "_qba_qa_common.do" continue
-        local stem = subinstr("`f'", ".do", "", .)
-        _qba_qa_assert_file_contains using "`qa_dir'/run_all.do", pattern("`stem'")
-        local ++n_checked
-    }
-    if `n_checked' < 30 {
-        display as error "only `n_checked' suites enumerated; expected the full qa/ directory"
+    local absent : list suites - inventory
+    local stale : list inventory - suites
+    local duplicates : list dups inventory
+    if "`absent'`stale'`duplicates'" != "" {
+        display as error "Unscheduled: `absent'. Absent: `stale'. Duplicated: `duplicates'."
         exit 9
     }
+    * The fast launcher's two jobs must cover exactly the same inventory.
+    local parallel `parallel_main' `parallel_reference'
+    local absent : list inventory - parallel
+    local stale : list parallel - inventory
+    local duplicates : list dups parallel
+    assert "`absent'`stale'`duplicates'" == ""
+    assert strpos(" `parallel_reference' ", " test_qba_documentation_examples ") > 0
+    assert `: word count `suites'' >= 30
 }
 if _rc == 0 {
     display as result "  PASS: M4 every qa/ suite is wired into run_all.do"

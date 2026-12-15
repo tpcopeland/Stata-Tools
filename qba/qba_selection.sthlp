@@ -139,8 +139,11 @@ syntax.
 
 {phang}
 {opt seed(#)} sets the random number seed for reproducibility. It must be an
-integer from 0 to 2147483647, the range {cmd:set seed} documents; a negative
-seed is refused because {cmd:set seed} would silently use its absolute value.
+integer from 0 to 2147483647. Negative seeds are refused because
+{cmd:set seed} would silently use their absolute value. If the analysis
+fails, the command restores the prior random-number state. If only
+{opt saving()} fails, the simulation consumes its usual draws and leaves
+the analytical results in {cmd:r()}.
 
 {phang}
 {opt level(#)} specifies the confidence level for the percentile interval. The

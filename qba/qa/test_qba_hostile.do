@@ -1,12 +1,12 @@
 * test_qba_hostile.do - deterministic hostile parser/state contract checks
 clear all
 version 16.0
-capture log close _all
+if "`1'" != "_qba_lane" capture log close _all
 log using "test_qba_hostile.log", replace text name(_qba_hostile)
-local q "`c(pwd)'"
-local p = regexr("`q'", "/qa$", "")
-capture ado uninstall qba
-quietly net install qba, from("`p'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 local tests = 0
 local pass = 0
 local fail = 0
@@ -44,6 +44,7 @@ capture noisily {
 }
 if _rc == 0 local ++pass
 else local ++fail
+`qa_restore'
 display "RESULT: test_qba_hostile tests=`tests' pass=`pass' fail=`fail'"
-if `fail' exit 1
 log close _qba_hostile
+if `fail' exit 1

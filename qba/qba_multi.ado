@@ -1,4 +1,4 @@
-*! qba_multi Version 1.2.1  2026/11/17
+*! qba_multi Version 1.2.2  2026/12/15
 *! Multi-bias analysis combining misclassification, selection, and confounding
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -11,12 +11,12 @@ single Monte Carlo simulation framework.
 Only biases with parameters specified are corrected. At least one bias
 type should be specified.
 
-Default order follows Fox/MacLehose/Lash (2021) recommendation:
+The default undoes misclassification in an already selected sample.
   misclassification -> selection -> confounding
 
 Confounding is a measure-level correction (divides the final measure
 by the bias factor) and is always applied after cell-level corrections
-(misclassification, selection), regardless of position in order().
+(misclassification, selection). Only cell-level steps belong in order().
 
 Percentiles of the chained bias-adjusted measures form a SYSTEMATIC-ERROR
 simulation interval (Fox, MacLehose & Lash 2023): they propagate uncertainty
@@ -38,9 +38,8 @@ program define qba_multi, rclass
     version 16.0
     local _saved_varabbrev = c(varabbrev)
     set varabbrev off
+    local restore_rng = 0
     capture noisily {
-
-    _qba_require_distributions
 
         * Validate the complete original grammar before reparsing raw bytes.
         * Scientific-notation locals from this first parse are discarded.
@@ -89,7 +88,7 @@ program define qba_multi, rclass
         }
         if `"`macval(corr)'"' == "" local corr 0
         foreach _numopt in a b c d seca spca secb spcb corr sela selb selc seld p1 p0 rrcd rrud {
-            local `_numopt' : display "(" regexr(string(``_numopt'', "%21x"), "^[+]", "") ")"
+            _qba_number `_numopt' ``_numopt''
         }
 
 	    if missing(`reps') {
@@ -108,9 +107,9 @@ program define qba_multi, rclass
 
     local savefile ""
     local save_replace ""
-    if `"`saving'"' != "" {
-        _qba_parse_saving, saving(`saving')
-        local savefile `"`r(filename)'"'
+    if `"`macval(saving)'"' != "" {
+        _qba_parse_saving, saving(`macval(saving)')
+        local savefile = r(filename)
         local save_replace "`r(replace)'"
     }
 
@@ -240,7 +239,7 @@ program define qba_multi, rclass
 	            display as error "spca() must be in (0, 1]"
 	            exit 198
         }
-        if `seca' + `spca' <= 1 {
+        if cond(`seca' == 1, `spca', cond(`spca' == 1, `seca', `seca' + `spca' - 1)) <= 0 {
             display as error "seca() + spca() must be > 1 for identifiability"
             exit 198
         }
@@ -337,44 +336,33 @@ program define qba_multi, rclass
 	            display as error "spcb() must be in (0, 1]"
 	            exit 198
         }
-        if `secb' + `spcb' <= 1 {
+        if cond(`secb' == 1, `spcb', cond(`spcb' == 1, `secb', `secb' + `spcb' - 1)) <= 0 {
             display as error "secb() + spcb() must be > 1 for identifiability"
             exit 198
         }
     }
 
-    * Confounding RR choice
+    * Both spellings denote the same confounder-disease risk ratio.
     if `do_confound' {
-        if `has_rrud' {
-            local use_rrud = 1
-            local rr_val : display "(" regexr(string(`rrud', "%21x"), "^[+]", "") ")"
-        }
-        else {
-            local use_rrud = 0
-            local rr_val : display "(" regexr(string(`rrcd', "%21x"), "^[+]", "") ")"
-        }
+        if `has_rrud' local rr_val `rrud'
+        else local rr_val `rrcd'
     }
 
+    local saved_rng `c(rngstate)'
+    local restore_rng = 1
     if `has_seed' {
         set seed `seed'
     }
 
-    * Compute observed measure (guard division by zero)
-    local N1 : display "(" regexr(string(`a' + `c', "%21x"), "^[+]", "") ")"
-    local N0 : display "(" regexr(string(`b' + `d', "%21x"), "^[+]", "") ")"
-    if `b' * `c' != 0 {
-        local obs_or : display "(" regexr(string((`a' * `d') / (`b' * `c'), "%21x"), "^[+]", "") ")"
+    * Compute only the requested observed measure.
+    tempname obs_or obs_rr
+    if "`measure'" == "OR" {
+        _qba_or `a' `b' `c' `d'
+        scalar `obs_or' = r(or)
     }
     else {
-        local obs_or : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
-    }
-    if "`measure'" == "RR" {
-        if `N1' != 0 & `N0' != 0 & `b' != 0 {
-            local obs_rr : display "(" regexr(string((`a' / `N1') / (`b' / `N0'), "%21x"), "^[+]", "") ")"
-        }
-        else {
-            local obs_rr : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
-        }
+        _qba_rr `a' `b' `c' `d'
+        scalar `obs_rr' = r(rr)
     }
 
     * MONTE CARLO SIMULATION
@@ -382,6 +370,7 @@ program define qba_multi, rclass
     quietly {
         clear
         set obs `reps'
+        _qba_require_distributions
 
         gen byte _draw_invalid = 0
 
@@ -406,17 +395,17 @@ program define qba_multi, rclass
                 local u_se1 "u(_u_se1)"
                 local u_sp1 "u(_u_sp1)"
             }
-            _qba_draw_checked, dist(`"`dist_se'"') gen(_mc_se0) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_se'"') gen(_mc_se0) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1) loweropen `u_se0'
-            _qba_draw_checked, dist(`"`dist_sp'"') gen(_mc_sp0) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_sp'"') gen(_mc_sp0) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1) loweropen `u_sp0'
             _qba_flag_misclass_pair, se(_mc_se0) sp(_mc_sp0) invalid(_draw_invalid)
             if `mc_differential' {
                 if "`dist_se1'" == "" local dist_se1 "constant `secb'"
                 if "`dist_sp1'" == "" local dist_sp1 "constant `spcb'"
-                _qba_draw_checked, dist(`"`dist_se1'"') gen(_mc_se1) n(`reps') ///
+                _qba_draw_checked, bundled dist(`"`dist_se1'"') gen(_mc_se1) n(`reps') ///
                     invalid(_draw_invalid) lower(0) upper(1) loweropen `u_se1'
-                _qba_draw_checked, dist(`"`dist_sp1'"') gen(_mc_sp1) n(`reps') ///
+                _qba_draw_checked, bundled dist(`"`dist_sp1'"') gen(_mc_sp1) n(`reps') ///
                     invalid(_draw_invalid) lower(0) upper(1) loweropen `u_sp1'
                 _qba_flag_misclass_pair, se(_mc_se1) sp(_mc_sp1) invalid(_draw_invalid)
             }
@@ -430,13 +419,13 @@ program define qba_multi, rclass
             if "`dist_selb'" == "" local dist_selb "constant `selb'"
             if "`dist_selc'" == "" local dist_selc "constant `selc'"
             if "`dist_seld'" == "" local dist_seld "constant `seld'"
-            _qba_draw_checked, dist(`"`dist_sela'"') gen(_sel_a) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_sela'"') gen(_sel_a) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1) loweropen
-            _qba_draw_checked, dist(`"`dist_selb'"') gen(_sel_b) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_selb'"') gen(_sel_b) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1) loweropen
-            _qba_draw_checked, dist(`"`dist_selc'"') gen(_sel_c) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_selc'"') gen(_sel_c) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1) loweropen
-            _qba_draw_checked, dist(`"`dist_seld'"') gen(_sel_d) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_seld'"') gen(_sel_d) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1) loweropen
         }
 
@@ -444,11 +433,11 @@ program define qba_multi, rclass
             if "`dist_p1'" == "" local dist_p1 "constant `p1'"
             if "`dist_p0'" == "" local dist_p0 "constant `p0'"
             if "`dist_rr'" == "" local dist_rr "constant `rr_val'"
-            _qba_draw_checked, dist(`"`dist_p1'"') gen(_cf_p1) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_p1'"') gen(_cf_p1) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1)
-            _qba_draw_checked, dist(`"`dist_p0'"') gen(_cf_p0) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_p0'"') gen(_cf_p0) n(`reps') ///
                 invalid(_draw_invalid) lower(0) upper(1)
-            _qba_draw_checked, dist(`"`dist_rr'"') gen(_cf_rr) n(`reps') ///
+            _qba_draw_checked, bundled dist(`"`dist_rr'"') gen(_cf_rr) n(`reps') ///
                 invalid(_draw_invalid) lower(0) loweropen
         }
 
@@ -465,41 +454,15 @@ program define qba_multi, rclass
         * (confounding is measure-level, applied after computing the measure)
         foreach step of local order {
             if "`step'" == "misclass" & `do_misclass' {
-                * Compute row/column totals from current working table
-                gen double _wM1 = _wa + _wb
-                gen double _wM0 = _wc + _wd
-                gen double _wN1 = _wa + _wc
-                gen double _wN0 = _wb + _wd
-
+                local second = `mc_differential'
                 if "`mctype'" == "exposure" {
-                    if `mc_differential' == 0 {
-                        replace _wa = (_wa - (1 - _mc_sp0) * _wM1) / (_mc_se0 + _mc_sp0 - 1)
-                        replace _wb = _wM1 - _wa
-                        replace _wc = (_wc - (1 - _mc_sp0) * _wM0) / (_mc_se0 + _mc_sp0 - 1)
-                        replace _wd = _wM0 - _wc
-                    }
-                    else {
-                        replace _wa = (_wa - (1 - _mc_sp0) * _wM1) / (_mc_se0 + _mc_sp0 - 1)
-                        replace _wb = _wM1 - _wa
-                        replace _wc = (_wc - (1 - _mc_sp1) * _wM0) / (_mc_se1 + _mc_sp1 - 1)
-                        replace _wd = _wM0 - _wc
-                    }
+                    _qba_invert_pair _wa _wb, se(_mc_se0) sp(_mc_sp0) generate(_wa _wb)
+                    _qba_invert_pair _wc _wd, se(_mc_se`second') sp(_mc_sp`second') generate(_wc _wd)
                 }
                 else {
-                    if `mc_differential' == 0 {
-                        replace _wa = (_wa - (1 - _mc_sp0) * _wN1) / (_mc_se0 + _mc_sp0 - 1)
-                        replace _wc = _wN1 - _wa
-                        replace _wb = (_wb - (1 - _mc_sp0) * _wN0) / (_mc_se0 + _mc_sp0 - 1)
-                        replace _wd = _wN0 - _wb
-                    }
-                    else {
-                        replace _wa = (_wa - (1 - _mc_sp0) * _wN1) / (_mc_se0 + _mc_sp0 - 1)
-                        replace _wc = _wN1 - _wa
-                        replace _wb = (_wb - (1 - _mc_sp1) * _wN0) / (_mc_se1 + _mc_sp1 - 1)
-                        replace _wd = _wN0 - _wb
-                    }
+                    _qba_invert_pair _wa _wc, se(_mc_se0) sp(_mc_sp0) generate(_wa _wc)
+                    _qba_invert_pair _wb _wd, se(_mc_se`second') sp(_mc_sp`second') generate(_wb _wd)
                 }
-                drop _wM1 _wM0 _wN1 _wN0
             }
 
             if "`step'" == "selection" & `do_selection' {
@@ -512,25 +475,15 @@ program define qba_multi, rclass
 
         * Compute final corrected measure from cells
         if "`measure'" == "OR" {
-            gen double _result = (_wa * _wd) / (_wb * _wc)
+            _qba_or _wa _wb _wc _wd, generate(_result)
         }
         else {
-            gen double _fN1 = _wa + _wc
-            gen double _fN0 = _wb + _wd
-            gen double _result = (_wa / _fN1) / (_wb / _fN0)
+            _qba_rr _wa _wb _wc _wd, generate(_result)
         }
 
         * Apply confounding correction at measure level (divide by bias factor)
         if `do_confound' {
-            if `use_rrud' {
-                gen double _bf = (_cf_p1 * _cf_rr + (1 - _cf_p1)) / ///
-                    (_cf_p0 * _cf_rr + (1 - _cf_p0))
-            }
-            else {
-                gen double _bf = (_cf_p1 * (_cf_rr - 1) + 1) / ///
-                    (_cf_p0 * (_cf_rr - 1) + 1)
-            }
-            replace _result = _result / _bf
+            _qba_adjust_ratio _result, p1(_cf_p1) p0(_cf_p0) rr(_cf_rr)
         }
 
         * Drop invalid
@@ -563,8 +516,8 @@ program define qba_multi, rclass
         exit 198
     }
 
-    local pct_invalid = round(100 * (1 - `n_valid'/`reps'), 0.1)
-    if `pct_invalid' > 20 {
+    local pct_invalid = round(100 * (`reps' - `n_valid') / `reps', .001)
+    if 5 * (`reps' - `n_valid') > `reps' {
         display as text "{bf:Warning:} `pct_invalid'% of replicates produced" ///
             " invalid results (negative cells or undefined measure)."
         if `n_draw_invalid' > 0 {
@@ -573,16 +526,17 @@ program define qba_multi, rclass
         display as text "Consider narrowing the bias parameter distributions."
     }
 
-		    local save_rc = 0
-		    quietly {
-		        _qba_mc_summary _result, level(`level')
-		        local mc_mean : display "(" regexr(string(r(mean), "%21x"), "^[+]", "") ")"
-	        local mc_median : display "(" regexr(string(r(median), "%21x"), "^[+]", "") ")"
-	        local mc_sd : display "(" regexr(string(r(sd), "%21x"), "^[+]", "") ")"
-	        local mc_lo : display "(" regexr(string(r(ci_lower), "%21x"), "^[+]", "") ")"
-	        local mc_hi : display "(" regexr(string(r(ci_upper), "%21x"), "^[+]", "") ")"
+    local save_rc = 0
+    tempname mc_mean mc_median mc_sd mc_lo mc_hi
+    quietly {
+        _qba_mc_summary _result, level(`level')
+        scalar `mc_mean' = r(mean)
+        scalar `mc_median' = r(median)
+        scalar `mc_sd' = r(sd)
+        scalar `mc_lo' = r(ci_lower)
+        scalar `mc_hi' = r(ci_upper)
 
-        if `"`saving'"' != "" {
+        if `"`macval(saving)'"' != "" {
             keep _wa _wb _wc _wd _result
             rename _wa a_corr
             rename _wb b_corr
@@ -590,15 +544,17 @@ program define qba_multi, rclass
 	            rename _wd d_corr
 	            rename _result corrected_`=strlower("`measure'")'
 	            if "`save_replace'" != "" {
-	                capture noisily save `"`savefile'"', replace
+	                capture noisily save `"`macval(savefile)'"', replace
 	            }
 	            else {
-	                capture noisily save `"`savefile'"'
+	                capture noisily save `"`macval(savefile)'"'
 	            }
 	            local save_rc = _rc
 	        }
 	    }
 	    restore
+
+    local restore_rng = 0
 
     * Display
     display as text ""
@@ -618,6 +574,9 @@ program define qba_multi, rclass
     }
     if `do_confound' {
         display as text "  [x] Unmeasured confounding (measure-level, applied last)"
+        if "`measure'" == "OR" {
+            display as text "  With cohort risk inputs, the RR bias factor gives an approximate OR."
+        }
     }
     display as text ""
 
@@ -678,6 +637,7 @@ program define qba_multi, rclass
 
 	    }
     local rc = _rc
+    if `restore_rng' capture set rngstate `saved_rng'
     set varabbrev `_saved_varabbrev'
     if `rc' exit `rc'
 end

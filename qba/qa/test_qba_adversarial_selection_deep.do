@@ -5,7 +5,7 @@
 clear all
 version 16.0
 
-capture log close _all
+if "`1'" != "_qba_lane" capture log close _all
 
 * Bootstrap from package root derived from qa/ working directory.
 local qa_dir "`c(pwd)'"
@@ -21,32 +21,11 @@ if _rc {
     local qa_dir "`pkg_dir'/qa"
 }
 
-local _orig_plus "`c(sysdir_plus)'"
-local _orig_personal "`c(sysdir_personal)'"
 local _orig_varabbrev "`c(varabbrev)'"
-tempfile _qba_plus_stub _qba_personal_stub
-local _qba_plus "`_qba_plus_stub'_dir"
-local _qba_personal "`_qba_personal_stub'_dir"
-* A Stata process that aborted before its cleanup leaves this exact
-* tempfile-derived name behind, and tempfile names are keyed to the PID, which
-* the OS recycles. A bare mkdir onto an existing directory is r(693) -- a
-* spurious failure in a later, unrelated run. Clear the stale leftover: the
-* name is this process's own tempfile, so nothing else can own it.
-capture mkdir "`_qba_plus'"
-if _rc {
-    capture shell rm -rf "`_qba_plus'"
-    mkdir "`_qba_plus'"
-}
-capture mkdir "`_qba_personal'"
-if _rc {
-    capture shell rm -rf "`_qba_personal'"
-    mkdir "`_qba_personal'"
-}
-sysdir set PLUS "`_qba_plus'"
-sysdir set PERSONAL "`_qba_personal'"
-
-capture ado uninstall qba
-quietly net install qba, from("`pkg_dir'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -351,10 +330,7 @@ else {
     local ++fail_count
 }
 
-sysdir set PLUS "`_orig_plus'"
-sysdir set PERSONAL "`_orig_personal'"
-capture shell rm -rf "`_qba_plus'" "`_qba_personal'"
-capture ado uninstall qba
+`qa_restore'
 set varabbrev `_orig_varabbrev'
 
 display as result "Results: `pass_count'/`test_count' passed, `fail_count' failed"

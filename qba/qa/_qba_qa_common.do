@@ -88,14 +88,24 @@ program define _qba_qa_restore_isolation
     syntax , ORIGPLUS(string) ORIGPERSONAL(string) ///
         [PLUSDIR(string) PERSONALDIR(string) UNINSTALL]
 
-    if "`uninstall'" != "" {
-        capture ado uninstall qba
-    }
+    * Removing the private installation tree also removes its tracker; an
+    * ado uninstall here could target a directory restored by a prior cleanup.
     capture sysdir set PLUS "`origplus'"
     capture sysdir set PERSONAL "`origpersonal'"
+    net set ado PLUS
     if `"`plusdir'"' != "" | `"`personaldir'"' != "" {
         capture shell rm -rf "`plusdir'" "`personaldir'"
     }
+end
+
+* Point net at the current private PLUS even if the session used net set ado
+* SITE or a custom path. This session setting remains PLUS after QA.
+capture program drop _qba_qa_install
+program define _qba_qa_install
+    version 16.0
+    syntax , FROM(string)
+    net set ado PLUS
+    quietly net install qba, from("`from'") replace
 end
 
 capture program drop _qba_qa_bootstrap
@@ -106,26 +116,42 @@ program define _qba_qa_bootstrap, rclass
     _qba_qa_root
     local qa_dir `"`r(qa_dir)'"'
     local pkg_dir `"`r(pkg_dir)'"'
+    _qba_qa_isolate
+    local orig_plus `"`r(orig_plus)'"'
+    local orig_personal `"`r(orig_personal)'"'
+    local plusdir `"`r(plusdir)'"'
+    local personaldir `"`r(personaldir)'"'
+    local restore `"_qba_qa_restore_isolation, origplus("`orig_plus'") origpersonal("`orig_personal'") plusdir("`plusdir'") personaldir("`personaldir'")"'
 
-    if "`isolated'" != "" {
-        _qba_qa_isolate
-        local orig_plus `"`r(orig_plus)'"'
-        local orig_personal `"`r(orig_personal)'"'
-        local plusdir `"`r(plusdir)'"'
-        local personaldir `"`r(personaldir)'"'
+    capture noisily _qba_qa_install, from("`pkg_dir'")
+    local rc = _rc
+    if `rc' {
+        `restore'
+        display as error "Could not install qba from `pkg_dir' (error `rc')"
+        exit `rc'
     }
-
-    capture ado uninstall qba
-    quietly net install qba, from("`pkg_dir'") replace
-
     return local qa_dir `"`qa_dir'"'
     return local pkg_dir `"`pkg_dir'"'
-    if "`isolated'" != "" {
-        return local orig_plus `"`orig_plus'"'
-        return local orig_personal `"`orig_personal'"'
-        return local plusdir `"`plusdir'"'
-        return local personaldir `"`personaldir'"'
-    }
+    return local orig_plus `"`orig_plus'"'
+    return local orig_personal `"`orig_personal'"'
+    return local plusdir `"`plusdir'"'
+    return local personaldir `"`personaldir'"'
+    return local restore `"`restore'"'
+end
+
+* Only a single matching, nonempty and fully passed result is a success.
+* Read the fresh text log directly, ignoring echoed display commands.
+capture program drop _qba_qa_check_result
+program define _qba_qa_check_result
+    version 16.0
+    syntax using/ , SUITE(string)
+
+    local pattern "(?m)^RESULT: `suite' tests=([1-9][0-9]*) pass=([1-9][0-9]*) fail=0( skip=0)?$"
+    if !ustrregexm(fileread("`using'"), "`pattern'") exit 9
+    if ustrregexs(1) != ustrregexs(2) exit 9
+    * Reject contradictory statuses and duplicate reports, even if indented.
+    local conflict "(?ms)^[ \t]*(FAIL(ED)?|SKIP(PED)?):|^[ \t]*RESULT:.*?^[ \t]*RESULT:"
+    if ustrregexm(fileread("`using'"), "`conflict'") exit 9
 end
 
 capture program drop _qba_qa_assert_close
@@ -134,14 +160,16 @@ program define _qba_qa_assert_close
     args actual expected tolerance
     if "`tolerance'" == "" local tolerance = 0.0001
 
+    if missing(`tolerance') | (`tolerance') < 0 exit 9
     if missing(`actual') | missing(`expected') {
         assert missing(`actual') & missing(`expected')
         exit
     }
 
-    local diff = abs(`actual' - `expected')
-    if `diff' > `tolerance' {
-        display as error "Expected: `expected', Got: `actual' (diff: `diff')"
+    * Compare as doubles before converting any values to text.
+    if abs((`actual') - (`expected')) > (`tolerance') {
+        display as error "Expected: `expected', Got: `actual' (diff: " ///
+            %21.17g abs((`actual') - (`expected')) ")"
         exit 9
     }
 end
@@ -192,11 +220,10 @@ program define _qba_qa_assert_file_equals
     version 16.0
     syntax using/ , Text(string)
 
-    tempname fh
-    file open `fh' using "`using'", read text
-    file read `fh' line
-    file close `fh'
-    assert `"`line'"' == `"`text'"'
+    * A text sentinel may end in LF or CRLF. Reject any appended data.
+    confirm file "`using'"
+    assert inlist(fileread("`using'"), `"`macval(text)'"', ///
+        `"`macval(text)'"' + char(10), `"`macval(text)'"' + char(13) + char(10))
 end
 
 capture program drop _assert_text_file_contains

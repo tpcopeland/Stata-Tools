@@ -10,6 +10,7 @@ if _rc {
     do "qa/_qba_qa_common.do"
 }
 _qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 local qa_dir `"`r(qa_dir)'"'
 local pkg_dir `"`r(pkg_dir)'"'
 
@@ -137,8 +138,14 @@ capture noisily {
     qba_misclass, a(100) b(200) c(50) d(300) seca(.85) spca(.95) ///
         reps(10000) dist_se("trapezoidal .75 .82 .88 .95") ///
         dist_sp("trapezoidal .90 .93 .97 1.0") seed(12345) saving(mc_misclass, replace)
+    local reference = r(observed)
+    assert `reference' == (100*300)/(200*50)
+    foreach source in mc_misclass mc_results {
+        assert strpos(fileread("`pkg_dir'/qba.sthlp"), ///
+            "distribution using(`source') observed(`reference')")
+    }
     confirm file "mc_misclass.dta"
-    qba_plot, distribution using(mc_misclass) observed(2.15)
+    qba_plot, distribution using(mc_misclass) observed(`reference')
     assert "`r(plot_type)'" == "distribution"
     capture graph close _all
     capture erase "mc_misclass.dta"
@@ -212,6 +219,19 @@ else {
     local ++fail_count
 }
 
+**# Both names represent the same risk-ratio parameter in plot baselines.
+local ++test_count
+capture noisily {
+    assert strpos(fileread("`pkg_dir'/README.md"), "Same baseline risk ratio as")
+    assert !strpos(fileread("`pkg_dir'/README.md"), "Greenland parameterization for confounding sweeps")
+    assert strpos(fileread("`pkg_dir'/qba_plot.sthlp"), "Both names enter the same Schneeweiss")
+}
+if _rc {
+    local ++fail_count
+    display as error "FAIL: plot baseline names disagree across the documentation"
+}
+else local ++pass_count
+
 * D6: Every shipped help file renders cleanly; the oracle catches a known defect
 local ++test_count
 capture noisily {
@@ -249,12 +269,12 @@ display as result "Documentation QA: `pass_count'/`test_count' passed, `fail_cou
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: test_qba_docs tests=`test_count' pass=`pass_count' fail=`fail_count'"
     exit 1
 }
 else {
     display as result "ALL TESTS PASSED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: test_qba_docs tests=`test_count' pass=`pass_count' fail=`fail_count'"
 }

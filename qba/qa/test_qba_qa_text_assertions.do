@@ -55,9 +55,14 @@ else {
     local ++fail_count
 }
 
-**# T3: exact first-line helper checks full line content
+**# T3: a matching first line does not excuse appended file content
 local ++test_count
 capture noisily {
+    capture _qba_qa_assert_file_equals using "`textfile'", text("alpha beta")
+    assert _rc == 9
+    file open `fh' using "`textfile'", write text replace
+    file write `fh' "alpha beta" _n
+    file close `fh'
     _qba_qa_assert_file_equals using "`textfile'", text("alpha beta")
     capture _qba_qa_assert_file_equals using "`textfile'", text("alpha")
     assert _rc == 9

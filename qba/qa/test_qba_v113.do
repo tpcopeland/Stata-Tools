@@ -10,6 +10,7 @@ if _rc {
     do "qa/_qba_qa_common.do"
 }
 _qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 local qa_dir `"`r(qa_dir)'"'
 local pkg_dir `"`r(pkg_dir)'"'
 
@@ -189,10 +190,10 @@ display as result "v1.1.3 Test Results: `pass_count'/`test_count' passed, `fail_
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: test_qba_v113 tests=`test_count' pass=`pass_count' fail=`fail_count'"
     exit 1
 }
 
-capture ado uninstall qba
+`qa_restore'
 display "RESULT: test_qba_v113 tests=`test_count' pass=`pass_count' fail=`fail_count'"

@@ -18,8 +18,10 @@ if _rc {
     local qa_dir "`pkg_dir'/qa"
 }
 
-capture ado uninstall qba
-net install qba, from("`pkg_dir'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -395,12 +397,12 @@ display as result "Boundary validation: `pass_count'/`test_count' passed, `fail_
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: validation_qba_boundaries tests=`test_count' pass=`pass_count' fail=`fail_count'"
     exit 1
 }
 else {
     display as result "ALL TESTS PASSED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: validation_qba_boundaries tests=`test_count' pass=`pass_count' fail=`fail_count'"
 }

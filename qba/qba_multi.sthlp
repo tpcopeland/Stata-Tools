@@ -91,7 +91,8 @@ any combination of one, two, or all three bias types by specifying their
 parameters. At least one bias type must be specified.
 
 {pstd}
-The default correction order follows Fox, MacLehose, and Lash (2021, Chapter 12):
+The default order assumes classification took place after selection. See
+{help qba_multi##remarks:Remarks} for choosing an order that fits the study.
 
 {phang2}1. {bf:Misclassification} (cell-level correction){p_end}
 {phang2}2. {bf:Selection bias} (cell-level correction){p_end}
@@ -195,7 +196,9 @@ fixed values are used.
 confounding parameters. All three must be specified to activate confounding
 correction. {opt p1()} and {opt p0()} must be in [0, 1]; {opt rrcd()} and
 {opt rrud()} must be positive. {opt rrud()} is an alternate name for the same
-Schneeweiss (2006) bias-factor parameter as {opt rrcd()}; see {helpb qba_confound}.
+Schneeweiss (2006) bias-factor parameter as {opt rrcd()}. With cohort risk inputs
+the corrected OR is approximate. See {helpb qba_confound} for the control prevalences and odds ratio used in
+external OR adjustment.
 
 {phang}
 {opt dist_p1(distribution)}, {opt dist_p0(distribution)}, and {opt dist_rr(distribution)}
@@ -213,7 +216,7 @@ fixed values are used.
 entries are {cmd:misclass} and {cmd:selection}. {cmd:confound} cannot appear
 in {opt order()} because confounding is always applied last at the measure
 level. All active cell-level biases must appear. Default order is
-{cmd:misclass selection} (following Fox, MacLehose, and Lash 2021).
+{cmd:misclass selection}.
 
 {phang}
 {opt seed(#)} sets the random number seed for reproducibility. It must be an
@@ -239,12 +242,13 @@ complete parameter set is specified. Partial parameter sets (e.g., specifying
 any combination: misclass only, selection + confounding, all three, etc.
 
 {pstd}
-{bf:Correction order.} The default order (misclass -> selection -> confound)
-follows Fox, MacLehose, and Lash's recommendation. However, you can reverse the
-order of cell-level corrections using {opt order(selection misclass)} if the
-study design suggests selection occurred before misclassification. The
-confounding correction is always applied last because it operates on the
-measure of association rather than the cell counts.
+{bf:Correction order.} Match the parameters to the stage at which each bias
+operated. Undo the biases in the reverse order of the data-generating steps. For
+example, if participants were selected and then exposure was classified
+in the selected sample, use the default {opt order(misclass selection)}. If
+exposure was classified first and selection depended on the recorded
+exposure, use {opt order(selection misclass)}. Confounding correction always
+comes last because it operates on the measure of association.
 
 {pstd}
 {bf:Invalid replicates.} Some draws may produce negative corrected cell

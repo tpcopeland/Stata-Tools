@@ -64,17 +64,16 @@ program define _qba_crossval_external_main
         exit 601
     }
 
-    tempfile dependency_check rscript_ok episensr_ok
-    tempname depfh
-    file open `depfh' using "`dependency_check'", write text replace
-    file write `depfh' "args <- commandArgs(trailingOnly = TRUE)" _n
-    file write `depfh' "if (length(args) != 2) quit(status = 2)" _n
-    file write `depfh' "writeLines('ok', args[1])" _n
-    file write `depfh' "if (requireNamespace('episensr', quietly = TRUE)) writeLines('ok', args[2])" _n
-    file close `depfh'
 
-    capture noisily shell Rscript --version
-    capture shell Rscript "`dependency_check'" "`rscript_ok'" "`episensr_ok'"
+    tempfile oracle_csv oracle_dta
+
+    * The R oracle writes the sentinel only after the CSV is complete; this is
+    * independent of the user's interactive shell syntax.
+    tempfile oracle_ok
+    capture erase "`oracle_ok'"
+    * Probe both dependencies in the oracle's own process, loading episensr once.
+    tempfile rscript_ok episensr_ok
+    shell Rscript "`oracle_script'" "`oracle_csv'" "`oracle_ok'" "`rscript_ok'" "`episensr_ok'"
     capture confirm file "`rscript_ok'"
     if _rc {
         display as text "SKIP: Rscript is not available; external qba cross-validation not run"
@@ -86,16 +85,6 @@ program define _qba_crossval_external_main
         exit 77
     }
 
-    capture ado uninstall qba
-    quietly net install qba, from("`pkg_dir'") replace
-
-    tempfile oracle_csv oracle_dta
-
-    * The R oracle writes the sentinel only after the CSV is complete; this is
-    * independent of the user's interactive shell syntax.
-    tempfile oracle_ok
-    capture erase "`oracle_ok'"
-    shell Rscript "`oracle_script'" "`oracle_csv'" "`oracle_ok'"
     capture confirm file "`oracle_ok'"
     if _rc {
         display as error "episensr external oracle failed (error `=_rc')"
@@ -104,7 +93,7 @@ program define _qba_crossval_external_main
 
     preserve
     import delimited using "`oracle_csv'", varnames(1) clear stringcols(_all)
-    assert _N == 34
+    assert _N == 36
     gen double value_d = real(value)
     assert !missing(value_d)
     drop value
@@ -327,6 +316,32 @@ program define _qba_crossval_external_main
         local failed_tests "`failed_tests' X1"
     }
 
+    **# C2: external additive recovery from a fully adjusted regression
+    local ++test_count
+    capture noisily {
+        _qba_ext_expect, name("linear_confounder") using("`oracle_dta'")
+        local effect = r(value)
+        _qba_ext_expect, name("linear_adjusted") using("`oracle_dta'")
+        local adjusted = r(value)
+        clear
+        quietly set obs 8
+        generate byte x = _n > 4
+        generate double y = real(word("7 9 8 5 10.5 6.5 7.5 8.5", _n))
+        quietly regress y x
+        qba_confound, from_model coef(x) p1(.75) p0(.25) confeffect(`effect')
+        assert abs(r(observed) - 1) < 1e-12
+        assert abs(r(corrected) - `adjusted') < 1e-12
+    }
+    if _rc == 0 {
+        display as result "  PASS: C2 additive correction matches adjusted R regression"
+        local ++pass_count
+    }
+    else {
+        display as error "  FAIL: C2 additive correction (error `=_rc')"
+        local ++fail_count
+        local failed_tests "`failed_tests' C2"
+    }
+
     **# Summary
 
     display as text ""
@@ -340,36 +355,15 @@ program define _qba_crossval_external_main
     display as result "ALL TESTS PASSED"
 end
 
-local _orig_plus "`c(sysdir_plus)'"
-local _orig_personal "`c(sysdir_personal)'"
-tempfile _qba_plus_stub _qba_personal_stub
-local _qba_plus "`_qba_plus_stub'_dir"
-local _qba_personal "`_qba_personal_stub'_dir"
-* A Stata process that aborted before its cleanup leaves this exact
-* tempfile-derived name behind, and tempfile names are keyed to the PID, which
-* the OS recycles. A bare mkdir onto an existing directory is r(693) -- a
-* spurious failure in a later, unrelated run. Clear the stale leftover: the
-* name is this process's own tempfile, so nothing else can own it.
-capture mkdir "`_qba_plus'"
-if _rc {
-    capture shell rm -rf "`_qba_plus'"
-    mkdir "`_qba_plus'"
-}
-capture mkdir "`_qba_personal'"
-if _rc {
-    capture shell rm -rf "`_qba_personal'"
-    mkdir "`_qba_personal'"
-}
-sysdir set PLUS "`_qba_plus'"
-sysdir set PERSONAL "`_qba_personal'"
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 capture noisily _qba_crossval_external_main
 local _rc_main = _rc
 
-capture ado uninstall qba
-capture sysdir set PLUS "`_orig_plus'"
-capture sysdir set PERSONAL "`_orig_personal'"
-capture shell rm -rf "`_qba_plus'" "`_qba_personal'"
+`qa_restore'
 capture program drop _qba_crossval_external_main
 capture program drop _qba_ext_compare
 capture program drop _qba_ext_expect

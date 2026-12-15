@@ -19,31 +19,10 @@ if _rc {
     local qa_dir "`pkg_dir'/qa"
 }
 
-local _orig_plus "`c(sysdir_plus)'"
-local _orig_personal "`c(sysdir_personal)'"
-tempfile _qba_plus_stub _qba_personal_stub
-local _qba_plus "`_qba_plus_stub'_dir"
-local _qba_personal "`_qba_personal_stub'_dir"
-* A Stata process that aborted before its cleanup leaves this exact
-* tempfile-derived name behind, and tempfile names are keyed to the PID, which
-* the OS recycles. A bare mkdir onto an existing directory is r(693) -- a
-* spurious failure in a later, unrelated run. Clear the stale leftover: the
-* name is this process's own tempfile, so nothing else can own it.
-capture mkdir "`_qba_plus'"
-if _rc {
-    capture shell rm -rf "`_qba_plus'"
-    mkdir "`_qba_plus'"
-}
-capture mkdir "`_qba_personal'"
-if _rc {
-    capture shell rm -rf "`_qba_personal'"
-    mkdir "`_qba_personal'"
-}
-sysdir set PLUS "`_qba_plus'"
-sysdir set PERSONAL "`_qba_personal'"
-
-capture ado uninstall qba
-quietly net install qba, from("`pkg_dir'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -244,10 +223,62 @@ else {
     local ++fail_count
 }
 
-sysdir set PLUS "`_orig_plus'"
-sysdir set PERSONAL "`_orig_personal'"
-capture shell rm -rf "`_qba_plus'" "`_qba_personal'"
-capture ado uninstall qba
+**# K7: Common outcome with no exposure effect within either U stratum
+* Risk is .6 with U and .2 without U. U prevalence .8 vs .2 yields
+* 52/100 vs 28/100 events. Among noncases U prevalence is 32/48 vs 8/72.
+local ++test_count
+capture noisily {
+    qba_confound, estimate(1.8571428571428572) measure(RR) p1(.8) p0(.2) rrcd(3)
+    assert abs(r(corrected) - 1) < 1e-12
+    qba_confound, estimate(2.7857142857142857) measure(OR) ///
+        p1(.6666666666666666) p0(.1111111111111111) rrcd(6)
+    assert abs(r(corrected) - 1) < 1e-12
+    * Applying cohort RR inputs to the crude OR leaves an apparent effect.
+    * The E-value conversion does not change this sensitivity calculation.
+    qba_confound, estimate(2.7857142857142857) measure(OR) ///
+        p1(.8) p0(.2) rrcd(3) evalue commonoutcome
+    assert abs(r(corrected) - 1.5) < 1e-12
+    assert abs(r(evalue_rr) - sqrt(39/14)) < 1e-12
+}
+if _rc == 0 {
+    display as result "  PASS: K7 ratio input scales"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: K7 ratio input scales (error `=_rc')"
+    local ++fail_count
+}
+
+**# K8: Flag the approximation for cohort inputs on odds and hazard scales
+local ++test_count
+capture noisily {
+    tempfile notes
+    foreach mode in OR HR multi {
+        log using "`notes'", name(_qbascale) replace text
+        if "`mode'" == "multi" {
+            qba_multi, a(52) b(28) c(48) d(72) p1(.8) p0(.2) rrcd(3) reps(100)
+            assert abs(r(corrected) - 1.5) < 1e-12
+        }
+        else {
+            local sim = cond("`mode'" == "HR", "reps(100)", "")
+            qba_confound, estimate(2) measure(`mode') p1(.8) p0(.2) rrcd(3) `sim'
+        }
+        log close _qbascale
+        assert strpos(fileread("`notes'"), "RR bias factor gives an approximate")
+    }
+}
+if _rc == 0 {
+    display as result "  PASS: K8 approximation notice"
+    local ++pass_count
+}
+else {
+    local rc = _rc
+    capture log close _qbascale
+    display as error "  FAIL: K8 approximation notice (error `rc')"
+    local ++fail_count
+}
+
+`qa_restore'
 
 display as result "Results: `pass_count'/`test_count' passed, `fail_count' failed"
 if `fail_count' > 0 {

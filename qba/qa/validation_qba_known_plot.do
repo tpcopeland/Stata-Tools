@@ -19,8 +19,10 @@ if _rc {
     local qa_dir "`pkg_dir'/qa"
 }
 
-capture ado uninstall qba
-net install qba, from("`pkg_dir'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -165,7 +167,7 @@ else {
 **# Summary
 display as result "Known plot validation Results: `pass_count'/`test_count' passed, `fail_count' failed"
 
-capture ado uninstall qba
+`qa_restore'
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"

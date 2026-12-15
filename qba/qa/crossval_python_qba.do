@@ -18,8 +18,10 @@ if _rc {
     local qa_dir "`pkg_dir'/qa"
 }
 
-capture ado uninstall qba
-net install qba, from("`pkg_dir'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -58,7 +60,7 @@ shell python3 -c "from pathlib import Path; Path(r'`py_ok_path'').write_text('ok
 capture confirm file "`py_ok'"
 if _rc {
     display as text "SKIP: python3 not available; Python cross-validation not run"
-    capture ado uninstall qba
+    `qa_restore'
     exit 77
 }
 
@@ -153,6 +155,7 @@ shell python3 "`pyscript'" "`pycsv'" "`oracle_ok'"
 capture confirm file "`oracle_ok'"
 if _rc {
     display as error "Python cross-validation oracle failed (error `=_rc')"
+    `qa_restore'
     exit 1
 }
 
@@ -395,12 +398,12 @@ display as result "Python cross-validation: `pass_count'/`test_count' passed, `f
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: crossval_python_qba tests=`test_count' pass=`pass_count' fail=`fail_count'"
     exit 1
 }
 else {
     display as result "ALL TESTS PASSED"
-    capture ado uninstall qba
+    `qa_restore'
     display "RESULT: crossval_python_qba tests=`test_count' pass=`pass_count' fail=`fail_count'"
 }

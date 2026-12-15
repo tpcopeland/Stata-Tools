@@ -18,31 +18,10 @@ if _rc {
     local qa_dir "`pkg_dir'/qa"
 }
 
-local orig_plus "`c(sysdir_plus)'"
-local orig_personal "`c(sysdir_personal)'"
-tempfile plus_stub personal_stub
-local plusdir "`plus_stub'_dir"
-local personaldir "`personal_stub'_dir"
-* A Stata process that aborted before its cleanup leaves this exact
-* tempfile-derived name behind, and tempfile names are keyed to the PID, which
-* the OS recycles. A bare mkdir onto an existing directory is r(693) -- a
-* spurious failure in a later, unrelated run. Clear the stale leftover: the
-* name is this process's own tempfile, so nothing else can own it.
-capture mkdir "`plusdir'"
-if _rc {
-    capture shell rm -rf "`plusdir'"
-    mkdir "`plusdir'"
-}
-capture mkdir "`personaldir'"
-if _rc {
-    capture shell rm -rf "`personaldir'"
-    mkdir "`personaldir'"
-}
-sysdir set PLUS "`plusdir'"
-sysdir set PERSONAL "`personaldir'"
-
-capture ado uninstall qba
-quietly net install qba, from("`pkg_dir'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -254,14 +233,43 @@ else {
     local ++fail_count
 }
 
+**# V5: Undo a forward selection stage followed by classification
+* Start at (400,600,300,700). Sampling gives (200,450,240,420).
+* Among sampled cases .8*200 + .08*450 = 196 are classified as exposed.
+* Among sampled noncases .9*240 + .15*420 = 279 are classified as exposed.
+local ++test_count
+capture noisily {
+    tempfile recovered
+    foreach m in OR RR {
+        qba_multi, a(196) b(454) c(279) d(381) reps(100) measure(`m') ///
+            seca(.8) spca(.92) secb(.9) spcb(.85) ///
+            sela(.5) selb(.75) selc(.8) seld(.6) saving("`recovered'", replace)
+        assert r(n_valid) == 100
+        assert abs(r(corrected) - cond("`m'"=="OR", 14/9, 26/21)) < 1e-12
+        use "`recovered'", clear
+        assert _N == 100
+        assert abs(a_corr-400)<1e-10 & abs(b_corr-600)<1e-10 ///
+            & abs(c_corr-300)<1e-10 & abs(d_corr-700)<1e-10
+    }
+    assert strpos(fileread("`pkg_dir'/qba_multi.sthlp"), "reverse order of the data-generating steps")
+    assert !strpos(fileread("`pkg_dir'/qba_multi.sthlp"), "default correction order follows Fox")
+    assert !strpos(fileread("`pkg_dir'/qba_multi.sthlp"), "following Fox, MacLehose, and Lash 2021")
+    assert !strpos(fileread("`pkg_dir'/qba_multi.ado"), "Default order follows Fox")
+}
+if _rc == 0 {
+    display as result "  PASS: V5 forward selection then misclassification"
+    local ++pass_count
+}
+else {
+    display as error "  FAIL: V5 forward selection then misclassification (error `=_rc')"
+    local ++fail_count
+}
+
 **# Summary
 display as text ""
 display as result "Known qba_multi validation Results: `pass_count'/`test_count' passed, `fail_count' failed"
 
-capture ado uninstall qba
-capture sysdir set PLUS "`orig_plus'"
-capture sysdir set PERSONAL "`orig_personal'"
-capture shell rm -rf "`plusdir'" "`personaldir'"
+`qa_restore'
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"

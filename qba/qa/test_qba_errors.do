@@ -3,13 +3,13 @@
 
 clear all
 version 16.0
-capture log close _all
+if "`1'" != "_qba_lane" capture log close _all
 log using "test_qba_errors.log", replace text name(qba_errors)
 
-local qa_dir "`c(pwd)'"
-local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall qba
-quietly net install qba, from("`pkg_dir'") replace
+capture do "_qba_qa_common.do"
+if _rc do "qa/_qba_qa_common.do"
+_qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local tests = 0
 local pass = 0
@@ -85,6 +85,7 @@ capture noisily {
 if _rc == 0 local ++pass
 else local ++fail
 
+`qa_restore'
 display "RESULT: test_qba_errors tests=`tests' pass=`pass' fail=`fail' skip=0"
 log close qba_errors
 if `fail' exit 1

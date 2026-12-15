@@ -8,7 +8,7 @@
 version 16.0
 clear all
 set more off
-capture log close _all
+if "`1'" != "_qba_lane" capture log close _all
 log using "validation_qba_fixture_routes.log", text replace
 local pkg_dir=substr("`c(pwd)'",1,strlen("`c(pwd)'")-3)
 adopath ++ "`pkg_dir'"

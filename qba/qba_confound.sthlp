@@ -68,8 +68,7 @@
 {pstd}
 {cmd:qba_confound} corrects an observed measure of association for a single
 binary unmeasured confounder. It implements the Schneeweiss (2006) bias
-factor, eq. (1a), which is algebraically equivalent to the Greenland (1996)
-external-adjustment cell reconstruction, and optionally computes E-values
+factor, eq. (1a), and optionally computes E-values
 (VanderWeele & Ding 2017).
 
 {pstd}
@@ -93,7 +92,9 @@ The corrected estimate is: {it:corrected = observed / BF}
 
 {pstd}
 {bf:For linear models} (when {opt from_model} is used with a linear estimation
-command such as {cmd:regress}), a subtractive correction is applied instead:
+command such as {cmd:regress}), the correction extends the additive
+risk-difference model in Schneeweiss (2006, eq. 1b) to the outcome units of
+the fitted coefficient.
 
 {p 12 12 2}
 corrected = observed - (p1 - p0) * confounder_effect
@@ -142,31 +143,36 @@ be greater than 0 and cannot be combined with {opt from_model}.
 
 {phang}
 {opt from_model} reads the point estimate and standard error from the last
-estimation command ({cmd:e(b)} and {cmd:e(V)}). The coefficient is automatically
-exponentiated for log-scale models. Supported log-scale commands: {cmd:logistic},
-{cmd:logit}, {cmd:stcox}, {cmd:poisson}, {cmd:nbreg}, {cmd:clogit}, {cmd:xtlogit}, {cmd:xtpoisson}, {cmd:xtnbreg},
-{cmd:melogit}, {cmd:mepoisson}, proportional-hazards {cmd:streg}, and {cmd:glm} with log or logit
-link. Supported additive commands are {cmd:regress}, {cmd:areg}, {cmd:cnsreg}, and identity-link
-{cmd:glm}. Other estimator scales are rejected rather than treated as
-additive. {cmd:cloglog} is rejected because its exponentiated coefficient is a
-cumulative-hazard ratio, not a risk ratio. {cmd:stcrreg} is rejected because it
-reports a subhazard ratio, for which this command has no supported measure.
+estimation command ({cmd:e(b)} and {cmd:e(V)}). If the estimator reports {cmd:e(converged)==0},
+the command stops with {cmd:r(430)}. The coefficient is automatically exponentiated
+for log-scale models. Supported log-scale commands: {cmd:logistic}, {cmd:logit}, {cmd:stcox},
+{cmd:poisson}, {cmd:nbreg}, {cmd:clogit}, {cmd:xtlogit}, {cmd:xtpoisson}, {cmd:xtnbreg}, {cmd:melogit}, {cmd:mepoisson},
+proportional-hazards {cmd:streg}, and {cmd:glm} with log or logit link. Supported additive
+commands are {cmd:regress}, {cmd:areg}, {cmd:cnsreg}, and identity-link {cmd:glm}. Other estimator
+scales are rejected rather than treated as additive. A predictor in {cmd:stcox}'s
+{opt tvc()} equation or a {cmd:streg} ancillary equation may have a time-dependent
+effect. {opt from_model} refuses main-equation terms involving that
+predictor. Other main-equation terms remain available. {cmd:cloglog} is rejected
+because its exponentiated coefficient is a cumulative-hazard ratio, not a risk
+ratio. {cmd:stcrreg} is rejected because it reports a subhazard ratio, for which
+this command has no supported measure.
 
 {phang}
 When neither {opt estimate()} nor {opt from_model} is specified, {cmd:qba_confound} can read the
 active {cmd:tmle} or {cmd:ltmle} estimation contract. It uses {cmd:e(tau)} as the observed
 effect and, when available, {cmd:e(ci_lo)} and {cmd:e(ci_hi)} as confidence
 limits. Current {cmd:tmle}/{cmd:ltmle} contracts are treated as additive coefficients
-unless they explicitly declare a ratio measure through {cmd:e(measure)},
-{cmd:e(effect_measure)}, or {cmd:e(qba_measure)}. A ratio contract whose
-{cmd:e(ci_lo)} or {cmd:e(ci_hi)} is not positive has no usable interval, because a
-ratio interval must lie in (0, inf): a note is displayed, the correction and the
-point E-value still run, and {cmd:r(ci_lower)}, {cmd:r(ci_upper)}, and
-{cmd:r(evalue_ci)} are not posted. Additive contracts use the subtractive
-confounding correction with {opt confeffect()}; E-values are skipped because they
-require an OR, RR, HR, or IRR. This integration requires a separately installed
-{cmd:tmle} or {cmd:ltmle} command that leaves the active contract in
-{cmd:e()}; {cmd:qba_confound} only reads that contract.
+unless they explicitly declare an odds ratio or risk ratio through {cmd:e(measure)},
+{cmd:e(effect_measure)}, or {cmd:e(qba_measure)}. An explicit declaration must identify an
+OR, RR, coefficient, risk difference or mean difference. All declarations and
+{opt measure()} must agree. Reversed confidence limits are ignored. A ratio contract
+whose {cmd:e(ci_lo)} or {cmd:e(ci_hi)} is not positive has no usable interval, because a
+ratio interval must lie in (0, inf): a note is displayed, the correction and
+the point E-value still run, and {cmd:r(ci_lower)}, {cmd:r(ci_upper)}, and {cmd:r(evalue_ci)}
+are not posted. Additive contracts use the subtractive confounding correction
+with {opt confeffect()}; E-values are skipped because they require an OR, RR, HR, or
+IRR. This integration requires a separately installed {cmd:tmle} or {cmd:ltmle} command
+that leaves the active contract in {cmd:e()}; {cmd:qba_confound} only reads that contract.
 
 {phang}
 {opt coef(coefname)} specifies which coefficient to use when the estimation
@@ -210,10 +216,9 @@ derived from the model's standard error. When {opt from_model} is not used, spec
 linear models.
 
 {phang}
-{opt ci_bound(#)} specifies the CI bound for the E-value calculation when not
-using {opt from_model}. This should be the CI bound closest to the null
-(e.g., the lower bound of the CI when the point estimate is > 1). Must be
-> 0.
+{opt ci_bound(#)} supplies a positive CI bound for the E-value calculation. Use the
+limit closest to the null (e.g., the lower bound when the point estimate is >
+1). {opt from_model} derives its own interval and refuses {opt ci_bound()}.
 
 {phang}
 {opt commonoutcome} declares that the outcome is common (more than about 15%
@@ -270,15 +275,25 @@ seed is refused because {cmd:set seed} would silently use its absolute value.
 {phang}
 {opt level(#)} specifies the confidence level for the percentile interval and
 for the CI derived from {opt from_model}. The default is the current
-{cmd:c(level)} setting (95 unless changed). The {opt from_model} CI uses the
+{cmd:c(level)} setting (95 unless changed). An active {cmd:tmle} or {cmd:ltmle}
+contract supplies its own limits. The command displays their level only when
+{cmd:e(level)} is available. The {opt from_model} CI uses the
 critical value the model's own {cmd:r(table)} uses: Student's t with
 {cmd:e(df_r)} degrees of freedom when the estimator posts a positive
 {cmd:e(df_r)} (for example {cmd:regress}, {cmd:areg}, {cmd:cnsreg}), and the
-standard normal otherwise.
+standard normal otherwise. When residual degrees of freedom are zero, the point
+correction remains available and the model SE and confidence limits are
+omitted. When either exponentiated limit is outside the positive numeric range, the
+model interval is omitted. Its E-value remains available if the log interval
+crosses zero or the limit closest to the null is representable.
 
 {phang}
 {opt saving(filename, replace)} saves the Monte Carlo dataset to a Stata
-file containing parameter draws and corrected estimates.
+file containing parameter draws and corrected estimates. If the bias factor
+overflows but the corrected ratio is representable, {cmd:bias_factor} is
+missing and the corrected draw is retained. If a simulation
+fails, {cmd:qba_confound} restores the random number generator state. If only
+the file save fails, the draws remain consumed and the results remain in {cmd:r()}.
 
 
 {marker remarks}{...}
@@ -287,12 +302,21 @@ file containing parameter draws and corrected estimates.
 {pstd}
 {bf:rrcd() vs. rrud().} Both options enter the one Schneeweiss (2006) eq. (1a)
 bias factor: p1*RR + (1-p1) is identical to p1*(RR-1) + 1, so the same
-numeric value gives the same correction. Greenland (1996, eq. 1-2) does not
-publish a bias factor; he reconstructs the confounder-stratified table from a
-confounder-disease {it:odds ratio}, and that reconstruction reduces to the
-same bias factor. Entering Greenland's odds ratio therefore reproduces his
-externally adjusted OR, while Schneeweiss defines the parameter as a
-{it:risk ratio}; the two coincide only when the outcome is rare.
+numeric value gives the same correction. For a cohort risk ratio, supply the confounder prevalences
+within the two exposure groups and the confounder-disease risk ratio. Applying
+this RR bias factor to an OR or HR gives an approximation that can
+be poor for common outcomes. {opt commonoutcome} changes only the E-value
+calculation.
+
+{pstd}
+To reproduce Greenland's (1996, eq. 1-2) external odds-ratio adjustment,
+use the confounder prevalences among {it:controls} in the two exposure
+groups and a common confounder-disease {it:odds ratio} within exposure
+strata. With these inputs the same algebra gives the adjusted OR. For example,
+with 52 versus 28 cases per 100, the observed OR is 39/14. Control
+prevalences 2/3 and 1/9 and a confounder-disease OR of 6 give an
+adjusted OR of 1. Cohort prevalences 0.8 and 0.2 and a risk ratio of 3
+instead give an approximate OR of 1.5.
 
 {pstd}
 {bf:E-value interpretation.} An E-value of 3.0 means that an unmeasured confounder

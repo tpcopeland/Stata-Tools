@@ -1,4 +1,4 @@
-*! qba_selection Version 1.2.1  2026/11/17
+*! qba_selection Version 1.2.2  2026/12/15
 *! Selection bias analysis for 2x2 tables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -38,9 +38,9 @@ program define qba_selection, rclass
     version 16.0
     local _saved_varabbrev = c(varabbrev)
     set varabbrev off
+    local restore_rng = 0
+    local restore_data = 0
     capture noisily {
-
-    _qba_require_distributions
 
         * Validate the complete original grammar before reparsing raw bytes.
         * Scientific-notation locals from this first parse are discarded.
@@ -66,7 +66,7 @@ program define qba_selection, rclass
         local has_seed = (`"`seed'"' != "")
         * Keep raw continuous values after native type validation.
         foreach _numopt in a b c d sela selb selc seld {
-            local `_numopt' : display "(" regexr(string(``_numopt'', "%21x"), "^[+]", "") ")"
+            _qba_number `_numopt' ``_numopt''
         }
 
 	    if missing(`reps') | `reps' < 0 {
@@ -83,7 +83,7 @@ program define qba_selection, rclass
 	        }
 	    }
 	    if `reps' == 0 {
-	        if `"`saving'"' != "" {
+	        if `"`macval(saving)'"' != "" {
 	            display as error "saving() requires reps()"
 	            exit 198
 	        }
@@ -100,9 +100,9 @@ program define qba_selection, rclass
 
     local savefile ""
     local save_replace ""
-    if `"`saving'"' != "" {
-        _qba_parse_saving, saving(`saving')
-        local savefile `"`r(filename)'"'
+    if `"`macval(saving)'"' != "" {
+        _qba_parse_saving, saving(`macval(saving)')
+        local savefile = r(filename)
         local save_replace "`r(replace)'"
     }
 
@@ -138,56 +138,37 @@ program define qba_selection, rclass
         exit 198
     }
 
-    if `has_seed' {
-        set seed `seed'
-    }
-
     * Compute observed measure (guard division by zero)
-    local N1 : display "(" regexr(string(`a' + `c', "%21x"), "^[+]", "") ")"
-    local N0 : display "(" regexr(string(`b' + `d', "%21x"), "^[+]", "") ")"
-    if `b' * `c' != 0 {
-        local obs_or : display "(" regexr(string((`a' * `d') / (`b' * `c'), "%21x"), "^[+]", "") ")"
-    }
-    else {
-        local obs_or : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+    if "`measure'" == "OR" {
+        _qba_or `a' `b' `c' `d'
+        _qba_number obs_or r(or)
     }
     if "`measure'" == "RR" {
-        if `N1' != 0 & `N0' != 0 & `b' != 0 {
-            local obs_rr : display "(" regexr(string((`a' / `N1') / (`b' / `N0'), "%21x"), "^[+]", "") ")"
-        }
-        else {
-            local obs_rr : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
-        }
+        _qba_rr `a' `b' `c' `d'
+        _qba_number obs_rr r(rr)
     }
 
 	    * SIMPLE BIAS ANALYSIS
     if `reps' == 0 {
         * Correct by dividing each cell by its selection probability
-        local a_corr : display "(" regexr(string(`a' / `sela', "%21x"), "^[+]", "") ")"
-        local b_corr : display "(" regexr(string(`b' / `selb', "%21x"), "^[+]", "") ")"
-        local c_corr : display "(" regexr(string(`c' / `selc', "%21x"), "^[+]", "") ")"
-        local d_corr : display "(" regexr(string(`d' / `seld', "%21x"), "^[+]", "") ")"
+        _qba_number a_corr `a' / `sela'
+        _qba_number b_corr `b' / `selb'
+        _qba_number c_corr `c' / `selc'
+        _qba_number d_corr `d' / `seld'
 
         * Corrected measures
-        if `b_corr' * `c_corr' != 0 {
-            local corr_or : display "(" regexr(string((`a_corr' * `d_corr') / (`b_corr' * `c_corr'), "%21x"), "^[+]", "") ")"
-        }
-        else {
-            local corr_or : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+        if "`measure'" == "OR" {
+            _qba_or `a_corr' `b_corr' `c_corr' `d_corr'
+            _qba_number corr_or r(or)
         }
         if "`measure'" == "RR" {
-            local N1_corr : display "(" regexr(string(`a_corr' + `c_corr', "%21x"), "^[+]", "") ")"
-            local N0_corr : display "(" regexr(string(`b_corr' + `d_corr', "%21x"), "^[+]", "") ")"
-            if `N1_corr' != 0 & `N0_corr' != 0 {
-                local corr_rr : display "(" regexr(string((`a_corr' / `N1_corr') / (`b_corr' / `N0_corr'), "%21x"), "^[+]", "") ")"
-            }
-            else {
-                local corr_rr : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
-            }
+            _qba_rr `a_corr' `b_corr' `c_corr' `d_corr'
+            _qba_number corr_rr r(rr)
         }
 
-        * Selection bias factor
-        local sbf : display "(" regexr(string((`sela' * `seld') / (`selb' * `selc'), "%21x"), "^[+]", "") ")"
+        * Selection bias factor is the cross-product ratio of probabilities.
+        _qba_or `sela' `selb' `selc' `seld'
+        _qba_number sbf r(or)
 
         * Display
         display as text ""
@@ -217,20 +198,20 @@ program define qba_selection, rclass
             display as text "  Observed OR:  " as result %9.4f `obs_or'
             display as text "  Corrected OR: " as result %9.4f `corr_or'
             if `obs_or' != 0 & `obs_or' < . & `corr_or' < . {
-                local ratio : display "(" regexr(string(`corr_or' / `obs_or', "%21x"), "^[+]", "") ")"
+                _qba_number ratio `corr_or' / `obs_or'
             }
             else {
-                local ratio : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+                local ratio .
             }
         }
         else {
             display as text "  Observed RR:  " as result %9.4f `obs_rr'
             display as text "  Corrected RR: " as result %9.4f `corr_rr'
             if `obs_rr' != 0 & `obs_rr' < . & `corr_rr' < . {
-                local ratio : display "(" regexr(string(`corr_rr' / `obs_rr', "%21x"), "^[+]", "") ")"
+                _qba_number ratio `corr_rr' / `obs_rr'
             }
             else {
-                local ratio : display "(" regexr(string(., "%21x"), "^[+]", "") ")"
+                local ratio .
             }
         }
         display as text "  Selection bias factor (OR scale): " as result %6.4f `sbf'
@@ -282,19 +263,25 @@ program define qba_selection, rclass
         if "`dist_selc'" == "" local dist_selc "constant `selc'"
         if "`dist_seld'" == "" local dist_seld "constant `seld'"
 
+        * Roll back even unseeded draws if a later distribution is invalid.
+        local saved_rng `c(rngstate)'
+        local restore_rng = 1
+        if `has_seed' set seed `seed'
         preserve
+        local restore_data = 1
         quietly {
             clear
             set obs `reps'
+            _qba_require_distributions
 
 	            gen byte _draw_invalid = 0
-	            _qba_draw_checked, dist(`"`dist_sela'"') gen(_sa) n(`reps') ///
+	            _qba_draw_checked, bundled dist(`"`dist_sela'"') gen(_sa) n(`reps') ///
 	                invalid(_draw_invalid) lower(0) upper(1) loweropen
-	            _qba_draw_checked, dist(`"`dist_selb'"') gen(_sb) n(`reps') ///
+	            _qba_draw_checked, bundled dist(`"`dist_selb'"') gen(_sb) n(`reps') ///
 	                invalid(_draw_invalid) lower(0) upper(1) loweropen
-	            _qba_draw_checked, dist(`"`dist_selc'"') gen(_sc) n(`reps') ///
+	            _qba_draw_checked, bundled dist(`"`dist_selc'"') gen(_sc) n(`reps') ///
 	                invalid(_draw_invalid) lower(0) upper(1) loweropen
-	            _qba_draw_checked, dist(`"`dist_seld'"') gen(_sd) n(`reps') ///
+	            _qba_draw_checked, bundled dist(`"`dist_seld'"') gen(_sd) n(`reps') ///
 	                invalid(_draw_invalid) lower(0) upper(1) loweropen
 	            count if _draw_invalid == 1
 	            local n_draw_invalid = r(N)
@@ -305,12 +292,10 @@ program define qba_selection, rclass
             gen double _d_corr = `d' / _sd
 
             if "`measure'" == "OR" {
-                gen double _result = (_a_corr * _d_corr) / (_b_corr * _c_corr)
+                _qba_or _a_corr _b_corr _c_corr _d_corr, generate(_result)
             }
             else {
-                gen double _N1c = _a_corr + _c_corr
-                gen double _N0c = _b_corr + _d_corr
-                gen double _result = (_a_corr / _N1c) / (_b_corr / _N0c)
+                _qba_rr _a_corr _b_corr _c_corr _d_corr, generate(_result)
             }
 
             * Greenland (1996) eq. (10) rescales each cell by its own
@@ -326,24 +311,23 @@ program define qba_selection, rclass
         }
 
         if `n_valid' == 0 {
-            restore
             display as error "all Monte Carlo replicates produced invalid results"
-            * obs_rr exists only for measure(RR): test the measure first.
+            * Report a sparse table only when the required cells are zero.
             if "`measure'" == "OR" {
-                if `obs_or' >= . {
+                if `b' == 0 | `c' == 0 {
                     display as error ///
                         "the observed OR is undefined (b() or c() is zero), so every corrected OR is undefined"
                 }
             }
-            else if `obs_rr' >= . {
+            else if `b' == 0 | (`a' == 0 & `c' == 0) {
                 display as error ///
                     "the observed RR is undefined (zero unexposed cases or an empty exposure group), so every corrected RR is undefined"
             }
             exit 198
         }
 
-        local pct_invalid = round(100 * (1 - `n_valid'/`reps'), 0.1)
-        if `pct_invalid' > 20 {
+        local pct_invalid = round(100 * (`reps' - `n_valid') / `reps', .001)
+        if 5 * (`reps' - `n_valid') > `reps' {
             display as text "{bf:Warning:} `pct_invalid'% of replicates produced" ///
                 " invalid results."
             if `n_draw_invalid' > 0 {
@@ -355,13 +339,14 @@ program define qba_selection, rclass
 	        local save_rc = 0
 	        quietly {
 		            _qba_mc_summary _result, level(`level')
-		            local mc_mean : display "(" regexr(string(r(mean), "%21x"), "^[+]", "") ")"
-		            local mc_median : display "(" regexr(string(r(median), "%21x"), "^[+]", "") ")"
-	            local mc_sd : display "(" regexr(string(r(sd), "%21x"), "^[+]", "") ")"
-	            local mc_lo : display "(" regexr(string(r(ci_lower), "%21x"), "^[+]", "") ")"
-	            local mc_hi : display "(" regexr(string(r(ci_upper), "%21x"), "^[+]", "") ")"
+		            tempname mc_mean mc_median mc_sd mc_lo mc_hi
+		            scalar `mc_mean' = r(mean)
+		            scalar `mc_median' = r(median)
+	            scalar `mc_sd' = r(sd)
+	            scalar `mc_lo' = r(ci_lower)
+	            scalar `mc_hi' = r(ci_upper)
 
-            if `"`saving'"' != "" {
+            if `"`macval(saving)'"' != "" {
                 keep _sa _sb _sc _sd _a_corr _b_corr _c_corr _d_corr _result
                 rename _result corrected_`=strlower("`measure'")'
                 rename _a_corr a_corr
@@ -373,15 +358,16 @@ program define qba_selection, rclass
 	                rename _sc sel_c
 	                rename _sd sel_d
 	                if "`save_replace'" != "" {
-	                    capture noisily save `"`savefile'"', replace
+	                    capture noisily save `"`macval(savefile)'"', replace
 	                }
 	                else {
-	                    capture noisily save `"`savefile'"'
+	                    capture noisily save `"`macval(savefile)'"'
 	                }
 	                local save_rc = _rc
 	            }
 	        }
 	        restore
+        local restore_data = 0
 
         * Display
         display as text ""
@@ -431,6 +417,7 @@ program define qba_selection, rclass
 	        return local measure "`measure'"
 	        return local method "probabilistic"
 	        return local interval "systematic-error simulation interval"
+        local restore_rng = 0
 	        if `save_rc' {
 	            display as error "saving() failed; analytical results are posted in r()"
 	            exit `save_rc'
@@ -439,6 +426,8 @@ program define qba_selection, rclass
 
     }
     local rc = _rc
+    if `restore_data' capture restore
+    if `restore_rng' capture set rngstate `saved_rng'
     set varabbrev `_saved_varabbrev'
     if `rc' exit `rc'
 end

@@ -93,8 +93,15 @@ is:
 a* = [a - (1 - Sp) * M1] / (Se + Sp - 1)
 
 {pstd}
-where M1 = a + b (row total for cases). The remaining cells are derived from
-the row totals. This formula requires Se + Sp > 1 for identifiability.
+where M1 = a + b (row total for cases). The method requires Se + Sp > 1
+for identifiability. The corrected exposed count is zero at Sp = b/M1 and
+the corrected unexposed count is zero at Se = a/M1. With very unequal
+counts, rounding alone can make a proportion appear to equal Se or
+Sp. The command also checks the corrected count before assigning a
+zero. When sensitivity plus specificity is extremely close to one, rounding can
+prevent the two corrected counts from preserving their stratum total. In
+that case a fixed correction stops with error 498 and a simulation excludes
+the affected draw.
 
 {pstd}
 Simple mode warns when any corrected cell is not strictly positive, indicating
@@ -141,7 +148,10 @@ standard error) is reported alongside, so the three interval widths are
 directly comparable. The systematic- and total-error arms use the same common
 valid-replication mask, requiring both corrected and reallocated cells to be
 strictly positive. {opt totalerror} requires whole-number cell counts, all
-four greater than zero, because step 1 reallocates counts.
+four greater than zero, because step 1 reallocates counts. This applies to
+both the supplied table and the source table after adjustment for sampling
+fractions. Each reallocation stratum may contain at most 2^53 observations,
+the limit for consecutive whole numbers in double precision.
 
 
 {marker options}{...}
@@ -195,7 +205,9 @@ non-case row by {opt fctrl()} before the correction. Each must be in
 (0, 1]; both default to {cmd:1} (a census or full cohort). Exposure
 misclassification
 is corrected within outcome strata and needs no such adjustment, so specifying
-either option with {opt type(exposure)} is an error.
+either option with {opt type(exposure)} is an error, even when the fraction
+is 1. With {opt type(outcome)}, specifying either fraction returns both
+fractions and the source table, including for a census.
 
 {phang}
 Without these options {opt type(outcome)} assumes the observed table
@@ -256,8 +268,11 @@ counts, all four greater than zero.
 
 {phang}
 {opt seed(#)} sets the random number seed for reproducibility. It must be an
-integer from 0 to 2147483647, the range {cmd:set seed} documents; a negative
-seed is refused because {cmd:set seed} would silently use its absolute value.
+integer from 0 to 2147483647. Negative seeds are refused because
+{cmd:set seed} would silently use their absolute value. If the analysis
+fails, the command restores the prior random-number state. If only
+{opt saving()} fails, the simulation consumes its usual draws and leaves
+the analytical results in {cmd:r()}.
 
 {phang}
 {opt level(#)} specifies the level for the percentile simulation

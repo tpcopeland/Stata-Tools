@@ -3,7 +3,7 @@
 version 16
 clear all
 set more off
-capture log close _all
+if "`1'" != "_qba_lane" capture log close _all
 log using test_qba_plot_fixture_files.log, text replace
 local pkg_dir=substr("`c(pwd)'",1,strlen("`c(pwd)'")-3)
 adopath ++ "`pkg_dir'"

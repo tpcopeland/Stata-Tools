@@ -4,6 +4,12 @@ The `qba` QA suite is flat and concern-oriented, with one curated lane runner an
 
 ## How to run
 
+For a faster full run on Linux, run `python3 tools/run_full.py` from `qba/qa`. It runs two private copies of one snapshot with one Stata processor each. One worker runs the cross-validation suites and documentation examples. The other runs the remaining core checks. It checks every suite against the file inventory, reports both timings and keeps the scratch logs on failure. The launcher needs Python 3, `stata-mp` and the dependencies below. Run `python3 -B tools/test_run_full.py` to test its log checks.
+
+The launcher uses two lock files under `/run/user/$UID/stata-slots` when available and `/tmp/qba-qa-$UID/stata-slots` otherwise. Set `QBA_STATA_SLOT_DIR` to share a different lock directory with concurrent Stata jobs using `slot0.lock` and `slot1.lock`.
+
+For one Stata process, use these commands from a scratch copy of the repository.
+
 ```bash
 cd qba/qa
 stata-mp -b do run_all.do             # full lane (default release gate)
@@ -11,7 +17,7 @@ stata-mp -b do run_all.do quick       # fast functional and contract lane
 stata-mp -b do test_qba_v113.do       # one suite, standalone
 ```
 
-The additional canonical lanes are `core` and `crossval`; gate on the final `RESULT:` line because `full` and `crossval` treat a dependency skip as a failure.
+Run `full` once for the entire suite. It runs each check once, including all of `quick`, `core` and `crossval`. Use the smaller lanes on their own for focused work. The runner verifies a single matching `RESULT:` line with positive, reconciled counts for each successful suite. Both `full` and `crossval` fail on a dependency skip.
 
 ## Isolation
 
@@ -26,7 +32,7 @@ Run lanes from a scratch copy that preserves `scratch/{_data,tabtools,qba}` and 
 
 - `test_*` files cover functional, regression, contract, release, and adversarial behavior; `validation_*` files use known-answer or invariant oracles; `crossval_*` files compare with independently implemented Python/R or published-code oracles.
 - Every maintained suite should end with `RESULT: <name> tests=N pass=N fail=N [skip=N]` and exit nonzero on failure. The `full` and `crossval` lanes treat any skip as a failure.
-- Suites sandbox `PLUS` and `PERSONAL` under `c(tmpdir)` via `_qba_qa_common.do`, install the package from `../`, and restore the caller's settings.
+- The lane isolates `PLUS` and `PERSONAL` and restores the search path after each suite. Individual suites use either the local source tree or a local installation. Use a disposable Stata session for standalone runs. Install-based suites use temporary `PLUS` and `PERSONAL` directories, restore both directories, and set the session’s `net set ado` destination to `PLUS`.
 - Paths derive from `c(pwd)`; no suite depends on a machine-local repository path.
 - Test data are generated at runtime from inline tables, Stata example data, or seeded draws; no generated dataset is a tracked oracle.
 - Generated `.log`, `.smcl`, `.dta`, `.xlsx`, and graph files are disposable and gitignored; only package `demo/` assets may be tracked generated files.
@@ -49,6 +55,11 @@ A missing dependency is installed and the affected lane rerun; it is not replace
 | File | Covers |
 |---|---|
 | `test_qba.do` | Core behavior, options, error paths, returns, and state preservation across the public commands |
+| `test_qba_multi_review.do` | Exact and adjacent inverse boundaries, identity corrections, extreme table scales and distribution quantiles, parser errors and the 20% warning on all four simulation paths |
+| `test_qba_sessions.do` | Caller state on failure, restored model estimates, file contents and literal filenames, and plotted values against returned results |
+| `test_qba_plot_review.do` | Grid endpoints, zero cells, extreme ratios, graph names, reference lines and export paths |
+| `test_qba_confound_review.do` | Ratio and E-value extremes, convergence, confidence limits, mixed models and effect-scale declarations |
+| `test_qba_tables_review.do` | Exact inverse counts, sampling fractions, total-error draws at distribution limits and state after rejected requests |
 | `test_qba_errors.do` | Exact invalid-cell error code, legal inverse input, and caller-data preservation for `qba_misclass` |
 | `test_qba_v110.do` | Regression locks for coefficient selection, model integration, saving, and graph behavior |
 | `test_qba_v111.do` | Regression locks for HR/IRR, level defaults, and `cloglog` scale handling |
@@ -67,7 +78,7 @@ A missing dependency is installed and the affected lane rerun; it is not replace
 | `test_qba_qa_text_assertions.do` | File-content assertion helpers and their failure cases |
 | `test_qba_qa_manifest_sync.do` | Runner membership and shipped-file manifest completeness |
 | `test_refactor_distribution_loader_install.do` | Distribution-helper resolution after install |
-| `test_refactor_distribution_autoload.do` | Distribution-helper autoload without explicit `run` |
+| `test_refactor_distribution_autoload.do` | Distribution-helper autoload, partial bundles and stale helpers with plausible output |
 | `test_refactor_distribution_parser_contracts.do` | Distribution parser accept/reject contracts |
 | `test_refactor_mc_return_contracts.do` | Probabilistic return surfaces across analysis commands |
 | `test_refactor_mc_known_answer.do` | Constant-distribution Monte Carlo results against analytic answers |
@@ -76,10 +87,7 @@ A missing dependency is installed and the affected lane rerun; it is not replace
 | `test_refactor_save_failure_contracts.do` | Analytical returns after a failed save |
 | `test_refactor_saved_schema.do` | Saved Monte Carlo dataset schemas |
 | `test_refactor_qba_plot_cell_contracts.do` | Plot cell-validator accept/reject contracts |
-| `test_refactor_qba_plot_contracts.do` | Returned plot contracts for each plot type |
-| `test_refactor_qba_plot_parser_adversarial.do` | Plot parsing under hostile input |
-| `test_refactor_qba_plot_install_smoke.do` | Plot command and helper resolution after install |
-| `test_refactor_qba_plot_sideeffects.do` | Plot data, graph, and setting preservation |
+| `test_refactor_qba_plot_contracts.do` | One isolated installation covers helper resolution, metadata for all three plot types, parser and export failure checks |
 | `test_qba_adversarial_misclass.do` | Misclassification negative paths and helper failures |
 | `test_qba_adversarial_misclass_deep.do` | Deeper parser, schema, and state-preservation attacks for misclassification |
 | `test_qba_adversarial_selection_confound.do` | Selection and confounding negative paths plus real model families |
@@ -116,12 +124,17 @@ A missing dependency is installed and the affected lane rerun; it is not replace
 
 | Path | Contents |
 |---|---|
+| `tools/run_full.py` and `tools/test_run_full.py` | Parallel full run and regression tests for missing, skipped, duplicate or incomplete reports |
 | `run_all.do` | Authoritative explicit lane membership and aggregate result contract |
 | `_qba_qa_common.do` | Root discovery, isolated installation, cleanup, metadata parsing, and assertions |
+| `_qa_lifecycle.do` and `_qa_parity.do` | Replaying analyses after restoring estimates and checking returned values against graph data |
+| `_qa_state.do` and `_qa_hostile.do` | Session fingerprints and challenging names, strings and values |
+| `_qa_fx_a1.do`, `_qa_fx_a6.do`, `_qa_fx_a7.do` and `_qa_metamorphic.do` | Synthetic data, test files and numerical invariants |
+| `tools/oracle_episensr_dta.R` | Differential exposure example with double-precision Stata data exchange |
 | `tools/oracle_external_qba.R` | Independent `episensr` oracle driver |
 | `tools/oracle_fml_totalerror.R` | Published-code oracle transcribed to base R without package code reuse |
 
-The precision targets are recorded in `tools/qba_precision_oracles.json`, including exact-rational effects. The suite compares actual analytical returns and every saved draw; its domains are continuous cell counts and constant bias distributions.
+The precision targets are recorded in `tools/qba_precision_oracles.json`, including exact-rational effects. The suite compares analytical returns and every saved draw for continuous cell counts and constant bias distributions.
 
 ## Coverage map
 
@@ -153,13 +166,13 @@ The precision targets are recorded in `tools/qba_precision_oracles.json`, includ
 | `qba_misclass` probabilistic systematic-error and total-error simulation intervals | `validation_qba_precision.do` | `crossval_fml_totalerror.do` | `crossval_qba_published_fox-maclehose-lash-2023.do` | none: no inference reported (percentile simulation intervals over bias-parameter draws; the authors define them as simulation intervals, not confidence intervals with a coverage claim) |
 | `qba_selection` simple and probabilistic selection-bias factor (Greenland 1996 eq. 10) | `validation_qba_precision.do` | `crossval_external_qba.do`; `crossval_python_qba.do` | `crossval_qba_published_greenland-1996.do` | none: no inference reported (point correction and percentile systematic-error simulation interval only, with no standard error or coverage claim) |
 | `qba_confound` ratio bias factor and E-value (Schneeweiss 2006 eq. 1a; VanderWeele and Ding 2017) | `validation_qba_precision.do` | `crossval_external_qba.do`; `crossval_python_qba.do` | `crossval_qba_published_greenland-1996.do` | none: no inference reported (the reported CI is the source model's own interval passed through, and the probabilistic route reports a systematic-error simulation interval) |
-| `qba_multi` chained misclassification, selection, and confounding | `validation_qba_precision.do` | `crossval_external_qba.do`; `crossval_python_qba.do` | none: paper publishes no worked example (Greenland 1996 p.1115 discusses ordering of combined corrections without a numeric example) | none: no inference reported (percentile systematic-error simulation interval over bias-parameter draws, with no coverage claim) |
+| `qba_confound` additive coefficient correction | `validation_qba_known_confound.do` | `crossval_external_qba.do` | none: paper publishes no worked example (Schneeweiss 2006 eq. 1b covers risk differences, while this route extends the additive model to continuous linear coefficients) | none: no inference reported (the source model supplies the original interval) |
+| `qba_multi` chained misclassification, selection, and confounding | `validation_qba_precision.do`; `validation_qba_known_multi.do` | `crossval_external_qba.do`; `crossval_python_qba.do` | none: paper publishes no worked example (Greenland 1996 p.1115 discusses ordering of combined corrections without a numeric example) | none: no inference reported (percentile systematic-error simulation interval over bias-parameter draws, with no coverage claim) |
 
 ## Known gaps
 
 - Representative real estimators are exercised for `from_model`, but the suite does not fit every recognized panel, mixed, count, and survival family on every Stata edition.
-- `check qa qba --view axes` still reports owed qa-lib cells unprobed (session fingerprint, lifecycle, surface parity, hostile strings) and `--view fixtures` reports missing fixture cells; the vendored qa-lib helpers are not yet adopted by these suites.
-- `qba_confound` linear `from_model` corrections have no published worked example to reproduce; the subtractive correction is checked by hand-computed oracles only.
+- `qba_confound` linear `from_model` corrections have no published worked example to reproduce; the suite checks hand calculations and an independently adjusted R regression.
 
 ## Oracles
 
@@ -170,12 +183,12 @@ The external oracle scripts share neither qba runtime code nor nuisance-paramete
 archetypes: A6(qba_misclass qba_selection qba_confound qba_multi qba_plot) A7(qba_plot) A1(qba_confound)
 fixture-exempt: qba (catalog dispatcher does not consume analytical data)
 
-`validation_qba_fixture_contract.do` runs in core/full: 17 exact outcome-misclassification OR/RR, selection OR and confounding RR checks, with constant-parameter probabilistic paths and one-bias `qba_multi` paths. The canonical table is explicitly adapted to qba cell order E1Y1/E0Y1/E1Y0/E0Y0. Friendly and identity sensitivity/specificity boundary cases assert exact corrected cells/effects; constant draws assert 100 valid replicates and exact mean/interval targets. Exposure classification, ordered joint corrections and plotting have additional canonical suites; remaining hostile primitives/file paths remain owed, with current existing QA retained.
+`validation_qba_fixture_contract.do` runs in core/full: 17 exact outcome-misclassification OR/RR, selection OR and confounding RR checks, with constant-parameter probabilistic paths and one-bias `qba_multi` paths. The table uses qba cell order E1Y1/E0Y1/E1Y0/E0Y0. Friendly and identity sensitivity/specificity boundary cases assert exact corrected cells/effects; constant draws assert 100 valid replicates and exact mean/interval targets. The following suites extend these cases to exposure classification, ordered corrections, graphics, and file handling.
 
+| File | Coverage | Lanes |
+|---|---|---|
 | `validation_qba_fixture_plots.do` | Actual native graph serset numeric series for outcome/selection/confounding sensitivity curves, canonical friendly and boundary cells, full caller fingerprints after observed native first-graph initialization | core/full |
-
 | `test_qba_plot_fixture_state.do` | Fresh-session absent, opaque-present and empty graph global, success/tipping/early/late refusals with exact caller-state fingerprint; no native warming | core/full |
-
 | `validation_qba_fixture_routes.do` | 34 exact exposure OR/RR, selection OR/RR, combined outcome-misclassification/selection/confounding in both correction orders, relative-effect endpoint and mean-response from_model checks, full caller fingerprints; documented seeded Monte Carlo allows RNG changes | core/full |
 | `validation_qba_fixture_domains.do` | Actual sensitivity/prevalence endpoints, invalid and extended-missing inputs; independently forward-generated classification cells and exact retained graph series with full caller fingerprints. | core/full |
 | `validation_qba_fixture_callers.do` | Eight exact scalar-cell curves with full caller fingerprints across arbitrary friendly/one-row/missing/label-gap/case/32-byte/signed-large-code/opaque-string caller datasets; these data serve a preservation role and are not analytical inputs | core/full |
@@ -184,7 +197,7 @@ fixture-exempt: qba (catalog dispatcher does not consume analytical data)
 
 ## Numerical precision suites
 
-These suites compare actual returned, dataset, text or workbook values to independently derived numerical truth. Lane membership below follows the existing runner; full-lane results after these additions remain unverified.
+The tests compare numerical results with independently derived values.
 
 | File | Scope | Cases | Lanes |
 | --- | --- | --- | --- |

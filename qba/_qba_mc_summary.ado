@@ -1,4 +1,4 @@
-*! _qba_mc_summary Version 1.2.1  2026/11/17
+*! _qba_mc_summary Version 1.2.2  2026/12/15
 *! Internal helper: Monte Carlo summary statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -12,15 +12,16 @@ program define _qba_mc_summary, rclass
 
         syntax varname(numeric), Level(cilevel)
 
-        quietly summarize `varlist', detail
+        quietly summarize `varlist'
         return scalar mean = r(mean)
-        return scalar median = r(p50)
         return scalar sd = r(sd)
 
         local alpha = (100 - `level') / 2
-        quietly _pctile `varlist', percentiles(`alpha' `=100-`alpha'')
+        * Request all three quantiles together so the draws are ordered once.
+        quietly _pctile `varlist', percentiles(`alpha' 50 `=100-`alpha'')
         return scalar ci_lower = r(r1)
-        return scalar ci_upper = r(r2)
+        return scalar median = r(r2)
+        return scalar ci_upper = r(r3)
 
     }
     local rc = _rc

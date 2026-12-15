@@ -1,4 +1,4 @@
-*! _qba_draw_checked Version 1.2.1  2026/11/17
+*! _qba_draw_checked Version 1.2.2  2026/12/15
 *! Internal helper: draw a distribution and flag out-of-support values
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -12,9 +12,11 @@ program define _qba_draw_checked, rclass
 
         syntax , DIst(string) GEN(name) N(integer) INVALID(name) ///
             [LOWER(string) UPPER(string) LOWEROPEN UPPEROPEN ///
-            U(varname numeric)]
+            U(varname numeric) BUNDLED]
 
-        _qba_require_distributions
+        * Public callers refresh the bundle once per simulation. A direct
+        * draw must also replace any stale or partially loaded helpers.
+        if "`bundled'" == "" _qba_require_distributions
         if "`u'" != "" {
             _qba_draw_one, dist(`"`dist'"') gen(`gen') n(`n') u(`u')
         }

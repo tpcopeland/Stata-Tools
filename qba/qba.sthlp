@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.2.1  17nov2026}{...}
+{* *! version 1.2.2  15dec2026}{...}
 {vieweralsosee "qba_misclass" "help qba_misclass"}{...}
 {vieweralsosee "qba_selection" "help qba_selection"}{...}
 {vieweralsosee "qba_confound" "help qba_confound"}{...}
@@ -107,7 +107,7 @@ through the full correction chain:
 {pstd}
 {bf:Step 4: Visualize}
 
-{phang2}{cmd:. qba_plot, distribution using(mc_misclass) observed(2.15)}{p_end}
+{phang2}{cmd:. qba_plot, distribution using(mc_misclass) observed(3)}{p_end}
 {phang2}{cmd:. qba_plot, tornado a(100) b(200) c(50) d(300) param1(se) range1(.7 1) param2(sp) range2(.8 1)}{p_end}
 {phang2}{cmd:. qba_plot, tipping a(100) b(200) c(50) d(300) param1(se) range1(.6 1) param2(sp) range2(.6 1)}{p_end}
 
@@ -146,6 +146,12 @@ Distributions are specified as strings in the {opt dist_*()} options. For exampl
 trapezoidal distribution with minimum 0.75, modes 0.82 and 0.88, and maximum
 0.95. When {opt reps()} is specified but a {opt dist_*()} option is omitted, the
 corresponding fixed parameter value is used as a constant.
+
+{pstd}
+If a simulation fails before producing analytical results, the command restores
+the random-number state. If only {opt saving()} fails, the simulation results
+remain available in {cmd:r()} and the random-number stream stays advanced. Quote
+filenames containing commas, as in {cmd:saving("study, group A.dta", replace)}.
 
 
 {marker examples}{...}
@@ -208,7 +214,7 @@ only reads that contract; it does not install or provide those commands.
 {pstd}
 {bf:Distribution plot from saved MC results}
 
-{phang2}{cmd:. qba_plot, distribution using(mc_results) observed(2.15)}{p_end}
+{phang2}{cmd:. qba_plot, distribution using(mc_results) observed(3)}{p_end}
 
 
 {marker results}{...}
@@ -253,7 +259,7 @@ biases. {it:Int J Epidemiol}. 1996;25(6):1107-1116. doi:10.1093/ije/25.6.1107
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.2.1, 2026-11-17{p_end}
+{pstd}Version 1.2.2, 2026-12-15{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

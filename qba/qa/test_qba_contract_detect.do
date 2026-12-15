@@ -11,6 +11,7 @@ if _rc {
 }
 
 _qba_qa_bootstrap
+local qa_restore `"`r(restore)'"'
 
 local test_count = 0
 local pass_count = 0
@@ -120,6 +121,7 @@ else {
     local ++fail_count
 }
 
+`qa_restore'
 display as result "Results: `pass_count'/`test_count' passed, `fail_count' failed"
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"

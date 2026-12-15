@@ -1,4 +1,4 @@
-*! _qba_plot_distribution Version 1.2.1  2026/11/17
+*! _qba_plot_distribution Version 1.2.2  2026/12/15
 *! Internal helper: qba distribution plot branch
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -8,15 +8,16 @@ program define _qba_plot_distribution, rclass
     version 16.0
     local _saved_varabbrev = c(varabbrev)
     local _restore_needed = 0
-    local graph_rc = 0
     local measure_return ""
     set varabbrev off
     capture noisily {
 
-        syntax , USing(string) OBServed(real) NUll(real) MEAsure(string) ///
+        syntax , USing(string) OBServed(string) NUll(string) MEAsure(string) ///
             MEASUREuser(integer) SCHeme(string) ///
-            [TItle(string) SAving(string) name(string) ///
-             EXPORT_replace(string) GRAPH_replace(string) PLOTOPTSFILE(string)]
+            [TItle(string) RENDERname(name) PLOTOPTSFILE(string)]
+
+        local graph_name ""
+        if "`rendername'" != "" local graph_name "name(`rendername')"
 
         local plotopts ""
         if `"`plotoptsfile'"' != "" {
@@ -26,7 +27,7 @@ program define _qba_plot_distribution, rclass
             file close `_plotopts_fh'
         }
 
-        if `"`using'"' == "" {
+        if `"`macval(using)'"' == "" {
             display as error "distribution plot requires using(filename)"
             exit 198
         }
@@ -40,11 +41,11 @@ program define _qba_plot_distribution, rclass
         preserve
         local _restore_needed = 1
         quietly {
-            use `"`using'"', clear
+            use `"`macval(using)'"', clear
 
             local result_var ""
             local result_count = 0
-            foreach v in corrected_or corrected_rr corrected_coefficient {
+            foreach v in corrected_or corrected_rr corrected_hr corrected_irr corrected_coefficient {
                 capture confirm variable `v'
                 if !_rc {
                     local ++result_count
@@ -52,8 +53,8 @@ program define _qba_plot_distribution, rclass
                 }
             }
             if `result_count' == 0 {
-                noisily display as error `"no supported corrected result variable found in `using'"'
-                noisily display as error "expected corrected_or, corrected_rr, or corrected_coefficient"
+                noisily display as error `"no supported corrected result variable found in `macval(using)'"'
+                noisily display as error "expected corrected_or, corrected_rr, corrected_hr, corrected_irr, or corrected_coefficient"
                 exit 198
             }
             if `measureuser' {
@@ -62,14 +63,14 @@ program define _qba_plot_distribution, rclass
                 if "`measure'" == "COEFFICIENT" local requested_var "corrected_coefficient"
                 capture confirm variable `requested_var'
                 if _rc {
-                    noisily display as error `"measure(`requested_measure') requested, but `requested_var' was not found in `using'"'
+                    noisily display as error `"measure(`requested_measure') requested, but `requested_var' was not found in `macval(using)'"'
                     exit 198
                 }
                 local result_var "`requested_var'"
             }
             else if `result_count' > 1 {
-                noisily display as error `"`using' contains multiple corrected result variables"'
-                noisily display as error "specify measure(OR), measure(RR), or measure(coefficient)"
+                noisily display as error `"`macval(using)' contains multiple corrected result variables"'
+                noisily display as error "choose measure(OR), measure(RR), measure(HR), measure(IRR), or measure(coefficient)"
                 exit 198
             }
             capture confirm numeric variable `result_var'
@@ -87,7 +88,7 @@ program define _qba_plot_distribution, rclass
             local inferred_measure = strupper(subinstr("`result_var'", "corrected_", "", 1))
             if !`measureuser' local measure "`inferred_measure'"
             if `measureuser' & "`measure'" != "`inferred_measure'" {
-                noisily display as error `"measure() does not match `result_var' in `using'"'
+                noisily display as error `"measure() does not match `result_var' in `macval(using)'"'
                 exit 198
             }
             local measurelabel "`measure'"
@@ -96,49 +97,46 @@ program define _qba_plot_distribution, rclass
                 if "`measure'" == "COEFFICIENT" local null 0
                 else local null 1
             }
-            * An OR or RR lives on (0, inf): a nonpositive reference line
-            * there is a typo, not a value to draw.
-            if "`measure'" != "COEFFICIENT" & (`observed' <= 0 | `null' <= 0) {
-                noisily display as error ///
-                    "observed() and null() must be > 0 for an `measure' distribution plot"
-                exit 198
+            if "`measure'" != "COEFFICIENT" {
+                if `observed' < 0 | `null' <= 0 {
+                    noisily display as error ///
+                        "observed() must be >= 0 and null() must be > 0 for an `measure' distribution plot"
+                    exit 198
+                }
+                count if `result_var' < 0
+                if r(N) > 0 {
+                    noisily display as error "`result_var' contains negative ratios"
+                    exit 198
+                }
             }
 
             summarize `result_var', detail
-            local med = r(p50)
+            local med : display %24.17g r(p50)
+            local vertical_label "Density"
+            local legend_entries `"1 "Monte Carlo" 2 "Density""'
+            local distributions `"(histogram `result_var', fcolor(navy%25) lcolor(navy%80) bin(50) density) (kdensity `result_var', lcolor(navy) lwidth(medthick))"'
+            if r(min) == r(max) {
+                * A constant sample has probability one at its single value.
+                local distributions "(scatteri 1 `med', mcolor(navy) msymbol(O))"
+                local vertical_label "Probability mass"
+                local legend_entries `"1 "Monte Carlo""'
+            }
 
             if `"`title'"' == "" local title "Distribution of Corrected `measurelabel'"
 
-            twoway (histogram `result_var', fcolor(navy%25) lcolor(navy%80) ///
-                    bin(50) density) ///
-                (kdensity `result_var', lcolor(navy) lwidth(medthick)), ///
+            twoway `distributions', ///
+                xscale(range(`null' `observed')) ///
                 xline(`observed', lcolor(red) lwidth(medthick) lpattern(dash)) ///
                 xline(`null', lcolor(gs6) lwidth(medthick) lpattern(solid)) ///
                 xline(`med', lcolor("0 150 60") lwidth(medthick) lpattern(dash)) ///
                 title(`"`title'"') ///
                 xtitle("Corrected `measurelabel'") ///
-                ytitle("Density") ///
-                legend(order(1 "Monte Carlo" 2 "Density") ///
+                ytitle("`vertical_label'") ///
+                legend(order(`legend_entries') ///
                     note("Red dashed=observed, Gray solid=null, Green dashed=median") pos(6) rows(1)) ///
-                scheme(`scheme') ///
+                scheme(`scheme') `graph_name' ///
                 `plotopts'
 
-            if `"`saving'"' != "" {
-                capture noisily graph export `"`saving'"', `export_replace'
-                local graph_rc = _rc
-            }
-            if `"`name'"' != "" {
-                local _rename_replace ""
-                if "`graph_replace'" != "" {
-                    quietly graph dir
-                    local _graph_list " `r(list)' "
-                    if strpos("`_graph_list'", " `name' ") {
-                        local _rename_replace "`graph_replace'"
-                    }
-                }
-                capture noisily graph rename Graph `name', `_rename_replace'
-                if _rc & !`graph_rc' local graph_rc = _rc
-            }
             local measure_return "`measure'"
         }
 
@@ -150,6 +148,5 @@ program define _qba_plot_distribution, rclass
     set varabbrev `_saved_varabbrev'
     if `rc' exit `rc'
 
-    return scalar graph_rc = `graph_rc'
     return local measure "`measure_return'"
 end
