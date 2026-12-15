@@ -1,4 +1,4 @@
-*! _tabtools_xlsx_write Version 1.2.3  2026/12/14
+*! _tabtools_xlsx_write Version 1.2.4  2026/12/15
 *! Write the current dataset to an Excel sheet through Mata xl()
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

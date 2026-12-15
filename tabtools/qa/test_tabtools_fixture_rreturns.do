@@ -316,6 +316,64 @@ else {
     display as result "PASS: desctab_excel_empty"
 }
 
+**# Refusals before a table exists must keep the original r() payload
+qa_fx_a7_labelled, clear seed(37)
+generate double days = 2-y
+quietly stset days, failure(y)
+tempfile source stub
+quietly strate group, output(`source'.dta, replace)
+tempname effects display
+matrix `effects' = (1, .5, 1.5, .2)
+matrix colnames `effects' = b ll ul p
+matrix rownames `effects' = Treatment
+quietly effecttab, from(`effects') frame(`display')
+collect clear
+quietly collect: regress x y
+local regtab "regtab,"
+local effecttab "effecttab, from(`effects')"
+local comptab "comptab `display', rows(1)"
+local puttab "puttab id x,"
+local stacktab "stacktab, blocks(sheet(Source)) sheet(Results)"
+local panels "stacktab, frames(default) sheet(Results)"
+local stratetab "stratetab, using(`source') outcomes(1)"
+local survtab "survtab, by(group) times(1)"
+local outtab "outtab y, exposure(group)"
+local ratetab "ratetab group, events(y) exposure(days)"
+local tabcell "tabcell est, b(0) se(1)"
+foreach cmd in regtab effecttab comptab puttab stacktab panels stratetab survtab outtab ratetab tabcell {
+    foreach kind in full empty {
+        local ++tests
+        tempfile cause
+        capture noisily {
+            local reject `"csv("`stub';invalid.csv")"'
+            local diagnostic "csv() contains invalid characters"
+            if "`cmd'" == "tabcell" {
+                local reject "digits(11)"
+                local diagnostic "digits() must be between 0 and 10"
+            }
+            log using "`cause'", name(tt_rcause) text replace nomsg
+            _tt_seed_r `kind'
+            qa_state_snapshot, tag(refuse) rreturn
+            * expect: REFUSED
+            capture noisily ``cmd'' `reject'
+            local call_rc = _rc
+            qa_state_compare, tag(refuse)
+            log close tt_rcause
+            assert `call_rc' == 198
+            assert strpos(fileread("`cause'"), "`diagnostic'") > 0
+        }
+        local status = _rc
+        capture log close tt_rcause
+        if `status' {
+            local ++fail
+            display as error "FAIL: `cmd' `kind' caller results rc=`status' call=`call_rc'"
+        }
+        else local ++pass
+    }
+}
+capture erase "`source'.dta"
+capture erase "`stub';invalid.csv"
+
 display "RESULT: test_tabtools_fixture_rreturns tests=`tests' pass=`pass' fail=`fail'"
 log close _all
 if `fail' exit 1

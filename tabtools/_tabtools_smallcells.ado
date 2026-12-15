@@ -1,4 +1,4 @@
-*! _tabtools_smallcells Version 1.2.3  2026/12/14
+*! _tabtools_smallcells Version 1.2.4  2026/12/15
 *! Exact-disclosure suppression engine for tabtools count blocks
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

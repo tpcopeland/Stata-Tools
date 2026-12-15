@@ -1,4 +1,4 @@
-*! puttab Version 1.2.3  2026/12/14
+*! puttab Version 1.2.4  2026/12/15
 *! Style an in-memory table (current data, a frame, or a matrix) as one Excel sheet
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -28,6 +28,12 @@ SOURCE (exactly one):
 
 program define puttab, rclass
     version 17.0
+    * Early refusals preserve the caller's r(). Once a table is built,
+    * its analytical results still reach the caller on an export failure.
+    tempname _caller_r
+    _return hold `_caller_r'
+    * matrix(r(...)) reads the original results during parsing.
+    _return restore `_caller_r', hold
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
     local _restore_needed = 0
@@ -178,13 +184,13 @@ program define puttab, rclass
         * Auto-load shared helper programs
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -196,6 +202,9 @@ program define puttab, rclass
             }
         }
         _tabtools_require_helpers
+
+        _tabtools_validate_outputs "using" `"`macval(using)'"' "" ///
+            `"`macval(csv)'"' `"`macval(markdown)'"' `"`macval(latex)'"'
 
         * ----- session destinations (tabtools set workbook/markdown/
         * headershade): an explicit option wins; a session target is echoed.
@@ -1315,6 +1324,10 @@ program define puttab, rclass
         }
     }
     if `rc' {
+        if !`_return_ready' {
+            _return restore `_caller_r'
+            return add
+        }
         if inlist(`rc', 603, 608, 610, 16106) {
             * a failed sheet write printed its hint in _tabtools_xlsx_write;
             * a failure after it (styling, closing the book) needs its own

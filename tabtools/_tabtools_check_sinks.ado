@@ -1,4 +1,4 @@
-*! _tabtools_check_sinks Version 1.2.3  2026/12/14
+*! _tabtools_check_sinks Version 1.2.4  2026/12/15
 *! Refuse output options that name the same file, before anything is written
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -19,7 +19,7 @@
 * refusal used to come after the workbook had been written.
 *
 * Usage: _tabtools_check_sinks, [xlsx(path) csv(path) markdown(path)
-*            latex(path) texappend texdocument texopts(string) xlsxname(string)]
+*            latex(path) saving(path) texappend texdocument texopts(string) xlsxname(string)]
 * texopts() is parsed here too (_tabtools_texopts), so a bad sub-option is
 * refused before the first write rather than by the LaTeX writer.
 * xlsxname() is the option name used in messages for the workbook ("using"
@@ -31,19 +31,21 @@ program define _tabtools_check_sinks, nclass
     set varabbrev off
     capture noisily {
         syntax [, XLSX(string) CSV(string) MARKdown(string) LATEX(string) ///
-            TEXAPPend texdocument texopts(string asis) XLSXName(string)]
+            TEXAPPend texdocument texopts(string asis) XLSXName(string) SAVing(string)]
         if `"`xlsxname'"' == "" local xlsxname "xlsx()"
         local _home : environment HOME
 
-        local _opts "xlsx csv markdown latex"
+        local _opts "xlsx csv markdown latex saving"
+        local _nsinks : word count `_opts'
         local _label_xlsx `"`xlsxname'"'
         local _label_csv "csv()"
         local _label_markdown "markdown()"
         local _label_latex "latex()"
-        forvalues _i = 1/4 {
+        local _label_saving "saving()"
+        forvalues _i = 1/`_nsinks' {
             local _oi : word `_i' of `_opts'
             if `"``_oi''"' == "" continue
-            forvalues _j = `=`_i' + 1'/4 {
+            forvalues _j = `=`_i' + 1'/`_nsinks' {
                 local _oj : word `_j' of `_opts'
                 if `"``_oj''"' == "" continue
                 mata: st_local("_same", strofreal( ///

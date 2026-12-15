@@ -1,4 +1,4 @@
-*! stacktab Version 1.2.3  2026/12/14
+*! stacktab Version 1.2.4  2026/12/15
 *! Assemble multi-sheet composite Excel tables from source blocks
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -19,6 +19,9 @@ Syntax:
 
 program define stacktab, rclass
     version 17.0
+    * Preserve the caller's r() when the command refuses the request.
+    tempname _caller_r
+    _return hold `_caller_r'
     local _vao = c(varabbrev)
     set varabbrev off
     * I3 (2.3.0): frames(name "label" [\ ...]) stacks in-memory frames as
@@ -40,9 +43,10 @@ program define stacktab, rclass
     if `_st_frames' {
         capture noisily _stacktab_frames `macval(0)'
         local rc = _rc
+        if `rc' _return restore `_caller_r'
+        return add
         set varabbrev `_vao'
         if `rc' exit `rc'
-        return add
         exit
     }
     local _restore_needed = 0
@@ -86,13 +90,13 @@ program define stacktab, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -146,6 +150,9 @@ program define stacktab, rclass
                 local `opt' = substr(`"`macval(_sq_v)'"', 2, `_sq_n' - 2)
             }
         }
+        _tabtools_validate_outputs "using" `"`macval(using)'"' "" ///
+            `"`macval(csv)'"' `"`macval(markdown)'"' `"`macval(latex)'"'
+
         * Session destinations (tabtools set workbook/markdown): without
         * using, the session workbook is both the source of the blocks and
         * the target sheet; an explicit using or markdown() wins. stacktab
@@ -1134,6 +1141,10 @@ program define stacktab, rclass
     capture version 17.0
     local _rc_reset = _rc
     if `_rc_reset' & !`rc' local rc = `_rc_reset'
+    if `rc' {
+        _return restore `_caller_r'
+        return add
+    }
     if `rc' exit `rc'
 
     return scalar blocks_loaded = `_ret_blocks_loaded'
@@ -2606,7 +2617,9 @@ program define _stacktab_frames, rclass
 
         local _opts ""
         foreach _o in csv markdown latex borderstyle font {
-            if `"``_o''"' != "" local _opts `"`macval(_opts)' `_o'(`"``_o''"')"'
+            if `"`macval(`_o')'"' != "" {
+                local _opts `"`macval(_opts)' `_o'(`"`macval(`_o')'"')"'
+            }
         }
         * fontsize() is forwarded as typed (puttab range-checks it): with an
         * integer -1 sentinel, fontsize(-1) was dropped as not given at rc 0
@@ -2622,8 +2635,10 @@ program define _stacktab_frames, rclass
             local _opts `"`macval(_opts)' texopts(`macval(texopts)')"'
         }
         local _using ""
-        if `"`using'"' != "" local _using `"using `"`using'"'"'
-        puttab _stk_c1-_stk_c`_K' `_using', panel(_stk_panel) varlabels ///
+        if `"`macval(using)'"' != "" {
+            local _using `"using `"`macval(using)'"'"'
+        }
+        puttab _stk_c1-_stk_c`_K' `macval(_using)', panel(_stk_panel) varlabels ///
             noembedheader sheet(`"`macval(sheet)'"') title(`"`macval(title)'"') ///
             footnote(`"`macval(note)'"') `macval(_opts)'
         return add

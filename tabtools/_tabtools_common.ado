@@ -1,4 +1,4 @@
-*! _tabtools_common Version 1.2.3  2026/12/14
+*! _tabtools_common Version 1.2.4  2026/12/15
 *! Shared utility programs for tabtools package
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -12,6 +12,7 @@ DESCRIPTION:
 PROGRAMS INCLUDED:
     _tabtools_col_letter        - Convert column number to Excel letter (A, B, ..., Z, AA, AB, ...)
     _tabtools_validate_path     - Validate file path for dangerous characters
+    _tabtools_validate_outputs  - Check literal output paths before alias and session resolution
     _tabtools_validate_color    - Validate named/RGB color tokens for Excel formatting
     _tabtools_build_col_letters - Build list of Excel column letters for N columns
     _tabtools_open_file         - Open an xlsx file in the OS default application
@@ -110,6 +111,29 @@ program _tabtools_validate_path, nclass
     quietly version
     set varabbrev `_orig_varabbrev'
     if `_rc_outer' exit `_rc_outer'
+end
+
+* Check the original bytes before any forwarding, alias substitution or
+* session lookup can expand a literal macro into a different filename.
+* Arguments: workbook option label, workbook, alias, CSV, Markdown, LaTeX.
+* Callers still check the final destinations after applying session defaults.
+capture program drop _tabtools_validate_outputs
+program _tabtools_validate_outputs, nclass
+    version 17.0
+    local _orig_varabbrev = c(varabbrev)
+    set varabbrev off
+    capture noisily {
+        args label book alias csv markdown latex
+        foreach dest in book alias csv markdown latex {
+            if `"`macval(`dest')'"' != "" {
+                local opt = cond(inlist("`dest'", "book", "alias"), "`label'", "`dest'()")
+                _tabtools_validate_path `"`macval(`dest')'"' "`opt'"
+            }
+        }
+    }
+    local rc = _rc
+    set varabbrev `_orig_varabbrev'
+    if `rc' exit `rc'
 end
 
 * =============================================================================
@@ -978,7 +1002,7 @@ program _tabtools_helpers_ready, nclass
         if !`_sep_ready' exit 111
         mata: st_local("_compare_ready", strofreal(findexternal("_tt_compare_b()") != NULL))
         if !`_compare_ready' exit 111
-        local required "_tabtools_col_letter _tabtools_validate_path _tabtools_validate_color _tabtools_build_col_letters _tabtools_open_file _tabtools_detect_vartype _tabtools_validate_sheet _tabtools_resolve_format _tabtools_resolve_colors _tabtools_classify_stat _tabtools_resolve_stat_format _tabtools_collect_ci_level _tabtools_resolve_ci_level _tabtools_strip_outer_quotes _tabtools_format_p _tabtools_console_display _tabtools_frame_put _tabtools_frame_preflight _tabtools_companion_id _tabtools_require_helpers _tabtools_export_done _regtab_bnotes _tabtools_colwidth _tabtools_export_hint _tabtools_fmt_pct _tabtools_smallcells_opt _tabtools_smallcells_render _tabtools_st_timescale _tabtools_texopts _tabtools_visible_vars _tabtools_levels"
+        local required "_tabtools_col_letter _tabtools_validate_path _tabtools_validate_outputs _tabtools_validate_color _tabtools_build_col_letters _tabtools_open_file _tabtools_detect_vartype _tabtools_validate_sheet _tabtools_resolve_format _tabtools_resolve_colors _tabtools_classify_stat _tabtools_resolve_stat_format _tabtools_collect_ci_level _tabtools_resolve_ci_level _tabtools_strip_outer_quotes _tabtools_format_p _tabtools_console_display _tabtools_frame_put _tabtools_frame_preflight _tabtools_companion_id _tabtools_require_helpers _tabtools_export_done _regtab_bnotes _tabtools_colwidth _tabtools_export_hint _tabtools_fmt_pct _tabtools_smallcells_opt _tabtools_smallcells_render _tabtools_st_timescale _tabtools_texopts _tabtools_visible_vars _tabtools_levels"
     }
 
     local _pair_helper "_tabtools_companion_id"
@@ -2357,7 +2381,7 @@ string scalar _tt_sep_optarg(string scalar name, string scalar s)
 // and Mata pass the other checks) loads this one again.
 string scalar _tt_bundle_build()
 {
-    return("1.2.3")
+    return("1.2.4")
 }
 
 end

@@ -1,4 +1,4 @@
-*! ratetab Version 1.2.3  2026/12/14
+*! ratetab Version 1.2.4  2026/12/15
 *! Events, person-time and incidence rates (CI) by grouping variables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -58,13 +58,13 @@ program define ratetab, rclass
         * _tabtools_st_timescale)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -245,26 +245,32 @@ program define ratetab, rclass
         * saving(): checked now (existence, replace), written after the table
         local _save_file ""
         local _save_replace ""
-        if `"`saving'"' != "" {
+        if `"`macval(saving)'"' != "" {
             * filename[, replace]; a quoted name loses one layer of quotes
             _parse comma _sv_fn _sv_rest : saving
-            gettoken _sv_fn : _sv_fn
+            gettoken _sv_fn _sv_tail : _sv_fn
+            if strtrim(`"`macval(_sv_tail)'"') != "" {
+                display as error "saving() requires one file name, quoted if it contains spaces"
+                exit 198
+            }
+            _tabtools_validate_path `"`macval(_sv_fn)'"' "saving()"
             * (a second syntax call here would reset varlist, if and in)
-            local _sv_rest = strtrim(subinstr(`"`_sv_rest'"', ",", "", 1))
-            if !inlist(lower(`"`_sv_rest'"'), "", "replace") {
-                display as error `"saving(): "`_sv_rest'" not allowed; the only suboption is replace"'
+            local _sv_rest = strtrim(subinstr(`"`macval(_sv_rest)'"', ",", "", 1))
+            if !inlist(lower(`"`macval(_sv_rest)'"'), "", "replace") {
+                display as error `"saving(): "`macval(_sv_rest)'" not allowed; the only suboption is replace"'
                 exit 198
             }
             if `"`_sv_fn'"' == "" {
                 display as error "saving() requires a file name"
                 exit 198
             }
-            local _save_file `"`_sv_fn'"'
-            local _save_replace = lower(`"`_sv_rest'"')
+            local _save_file : copy local _sv_fn
+            local _save_replace = lower(`"`macval(_sv_rest)'"')
             local _sv_dta `"`_save_file'"'
             * the file save writes: .dta only when the name has no suffix
             * (save foo.bar writes foo.bar, so checking foo.bar.dta missed it)
             mata: st_local("_sv_dta", st_local("_sv_dta") + (pathsuffix(st_local("_sv_dta")) == "" ? ".dta" : ""))
+            _ratetab_check_saving using `"`_sv_dta'"', `macval(options)'
             if "`_save_replace'" == "" confirm new file `"`_sv_dta'"'
             else {
                 * with replace the file must still be writable: checked now,
@@ -912,4 +918,34 @@ program define ratetab, rclass
         }
         exit `rc'
     }
+end
+
+* Parse only the destinations forwarded to stratetab. Keep this syntax
+* separate so it cannot reset the caller's varlist, if, in or options.
+capture program drop _ratetab_check_saving
+program define _ratetab_check_saving, nclass
+    version 17.0
+    local _orig_varabbrev = c(varabbrev)
+    set varabbrev off
+    capture noisily {
+        syntax using/ [, xlsx(string) excel(string) sheet(string) csv(string) ///
+            MARKdown(string) LATEX(string) *]
+        _tabtools_validate_outputs "xlsx()" `"`macval(xlsx)'"' `"`macval(excel)'"' ///
+            `"`macval(csv)'"' `"`macval(markdown)'"' `"`macval(latex)'"'
+        if `"`xlsx'"' == "" local xlsx : copy local excel
+        * Only sheet() requests session defaults. The real write and its
+        * session messages still belong to stratetab.
+        if `"`macval(sheet)'"' != "" {
+            quietly _tabtools_set_sinks resolve, xlsx(`"`xlsx'"') ///
+                markdown(`"`markdown'"') latex(`"`latex'"')
+            local xlsx : copy local _ss_xlsx
+            local markdown : copy local _ss_md
+            local latex : copy local _ss_tex
+        }
+        _tabtools_check_sinks, saving(`"`using'"') xlsx(`"`xlsx'"') csv(`"`csv'"') ///
+            markdown(`"`markdown'"') latex(`"`latex'"')
+    }
+    local rc = _rc
+    set varabbrev `_orig_varabbrev'
+    if `rc' exit `rc'
 end

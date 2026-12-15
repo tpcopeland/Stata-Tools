@@ -1,4 +1,4 @@
-*! stratetab Version 1.2.3  2026/12/14
+*! stratetab Version 1.2.4  2026/12/15
 *! Author: Timothy P Copeland, Karolinska Institutet
 
 /*
@@ -33,6 +33,11 @@ DESCRIPTION:
 
 program define stratetab, rclass
 	version 17.0
+    * Early refusals preserve the caller's r(). Once a table is built,
+    * its analytical results still reach the caller on an export failure.
+    tempname _caller_r
+    _return hold `_caller_r'
+    local _own_r_posted 0
 	local _orig_varabbrev = c(varabbrev)
 	set varabbrev off
 	local _xlsx_ok 0
@@ -54,7 +59,7 @@ capture putexcel close
 * Auto-load shared helper programs if not already in memory
 capture _tabtools_helpers_ready
 if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
 * (a session can hold an older _tabtools_common.ado's programs: run,
 * so discard keeps them; this release's Mata must be there too)
 if _rc {
@@ -62,7 +67,7 @@ if _rc {
 	if _rc == 0 {
 		run "`r(fn)'"
 		capture _tabtools_helpers_ready
-		if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+		if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
 		if _rc {
 			noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 			exit 111
@@ -194,6 +199,9 @@ if `_mask_given' & `smallcells' == 0 {
 	di as err "masktext() requires a small-cell threshold (smallcells() or tabtools set smallcells)"
 	exit 198
 }
+
+_tabtools_validate_outputs "xlsx()" `"`macval(xlsx)'"' `"`macval(excel)'"' ///
+    `"`macval(csv)'"' `"`macval(markdown)'"' `"`macval(latex)'"'
 
 * Accept excel() as synonym for xlsx(); two different workbooks are two
 * destinations, so the pair is refused rather than one silently dropped.
@@ -1049,6 +1057,7 @@ if "`rateratio'" != "" & `n_exposures' >= 2 {
 		}
 	}
 
+local _own_r_posted 1
 * Return results
 	if `_total_cats' > 0 {
 		return matrix rates = `_rrates'
@@ -1433,6 +1442,10 @@ if `_restore_needed' capture restore
 set varabbrev `_orig_varabbrev'
 * exit, not error: the failing step already printed its own message, and
 * error would append Stata's generic text for the code ("invalid syntax").
+if `_rc' & !`_own_r_posted' {
+    _return restore `_caller_r'
+    return add
+}
 if `_rc' exit `_rc'
 end
 

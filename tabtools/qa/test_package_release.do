@@ -205,8 +205,9 @@ capture noisily {
     * 134 since 1.2.2 added _outtab_optlevel, _outtab_ccmark, _comptab_fn_check
     * and _stratetab_fn_check.
     * 135 since 1.2.3 added _tabtools_levels.
+    * 137 since 1.2.4 added _tabtools_validate_outputs and _ratetab_check_saving.
     assert `"`_program_contract_line'"' == ///
-        "PASS programs=135 class_missing=0 wrapper_missing=0"
+        "PASS programs=137 class_missing=0 wrapper_missing=0"
 }
 if _rc == 0 {
     display as result "  PASS: all shipped programs declare a class and restore varabbrev"

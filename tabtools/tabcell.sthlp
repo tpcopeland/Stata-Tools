@@ -117,7 +117,7 @@ stored results such as {cmd:r(N)} are allowed.
 {synopt:{opt scale(#)}}multiply estimate and limits by # ({cmd:est}){p_end}
 {synopt:{opt f:ormat(%fmt)}}format of estimate and limits; see below{p_end}
 {synopt:{opt cf:ormat(%fmt)}}synonym for {opt format()}{p_end}
-{synopt:{opt dig:its(#)}}{opt format(%9.#f)}; # from 0 to 10{p_end}
+{synopt:{opt dig:its(#)}}fixed decimal places, from 0 to 10{p_end}
 {synopt:{opt sep(string)}}separator between the limits; default {cmd:", "}{p_end}
 {synopt:{opt l:evel(#)}}confidence level ({cmd:est}, {cmd:rate}; {cmd:np} with {opt ci()}){p_end}
 {synopt:{opt ci(exact)}}exact (Clopper-Pearson) interval ({cmd:np}){p_end}
@@ -250,7 +250,7 @@ width, and the width of a {cmd:g} or {cmd:e} format sets its digits as
 usual. {opt cformat()} is a synonym.
 
 {phang}
-{opt digits(#)} is shorthand for {cmd:format(%9.}{it:#}{cmd:f)}, # from 0 to 10,
+{opt digits(#)} is shorthand for {cmd:format(%26.}{it:#}{cmd:f)}, # from 0 to 10,
 for the forms that take {opt format()} ({cmd:est}, {cmd:iqr}, and
 {cmd:rate}); it may not be combined with {opt format()}.
 

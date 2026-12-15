@@ -1,4 +1,4 @@
-*! survtab Version 1.2.3  2026/12/14
+*! survtab Version 1.2.4  2026/12/15
 *! Survival summary table with Kaplan-Meier estimates, medians, and RMST
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -30,6 +30,11 @@ SYNTAX:
 
 program define survtab, rclass
     version 17.0
+    * Early refusals preserve the caller's r(). Once a table is built,
+    * its analytical results still reach the caller on an export failure.
+    tempname _caller_r
+    _return hold `_caller_r'
+    local _own_r_posted 0
     * Native sts/stci/log-rank helpers use numbered and S_E_* legacy globals.
     * Indexed locals retain exact names and opaque values without truncation.
     local _legacy_keys S_1 S_2 S_3 S_5 S_6
@@ -56,13 +61,13 @@ capture noisily {
     * Auto-load shared helper programs
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -111,6 +116,9 @@ capture noisily {
         exit 198
     }
     local _fontsize_arg = cond(missing(`fontsize'), -1, `fontsize')
+
+    _tabtools_validate_outputs "xlsx()" `"`macval(xlsx)'"' `"`macval(excel)'"' ///
+        `"`macval(csv)'"' `"`macval(markdown)'"' `"`macval(latex)'"'
 
     * Accept excel() as synonym for xlsx(); two different workbooks are two
     * destinations, so the pair is refused rather than one silently dropped.
@@ -1025,6 +1033,7 @@ capture noisily {
     }
 
 **# Return Results
+    local _own_r_posted 1
     return matrix table = `_rtable'
     return scalar N_rows = `num_rows'
     if "`median'" != "" {
@@ -1364,6 +1373,10 @@ capture noisily {
         else capture macro drop `_legacy'
     }
     set varabbrev `_orig_varabbrev'
+    if `_rc' & !`_own_r_posted' {
+        _return restore `_caller_r'
+        return add
+    }
     if `_rc' exit `_rc'
 end
 

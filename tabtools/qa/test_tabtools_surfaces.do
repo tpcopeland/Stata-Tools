@@ -182,6 +182,7 @@ capture noisily {
     scalar ttsf_want = r(p_exact)
     tempfile lg
     log using `"`lg'"', text replace name(_ttsfl)
+    * expect: EXACT
     crosstab group x, missing frame(ttsf_f, replace) xlsx("$TTSF_DIR/x.xlsx")
     scalar ttsf_got = r(p)
     local sh "`r(sheet)'"
@@ -204,6 +205,7 @@ capture noisily {
     tempfile lg
     log using `"`lg'"', text replace name(_ttsfl)
     * default sheet "Table 1": the spaced name is addressed quoted below
+    * expect: EXACT
     desctab, by(group) vars(x cat) missing test frame(ttsf_f, replace) ///
         csv("$TTSF_DIR/d.csv") xlsx("$TTSF_DIR/d.xlsx")
     matrix ttsf_T = r(table)
@@ -370,10 +372,12 @@ capture noisily {
     qa_hostile_codes, clear
     local ng = r(ngroups) - 1
     * the documented domain is non-negative integers: the -7 group is refused
+    * expect: REFUSED
     capture desctab, by(code) vars(y contn %12.3f)
     assert _rc == 498
     * the other four groups, two of them above c(maxlong), are all kept
     quietly drop if code < 0
+    * expect: EXACT
     desctab, by(code) vars(y contn %12.3f) total(after) frame(ttsf_f, replace)
     * every group column plus the total: four headers N=3, one N=12
     frame ttsf_f {
@@ -460,16 +464,19 @@ capture noisily {
     gen double x = mod(_n, 5)
     collect clear
     quietly collect: regress `dva' x
+    * expect: EXACT
     regtab, frame(ttsf_tw_a, replace)
     qa_counterfeit_twin, kind(case) twin(b) clear
     local dvb "`r(depvar)'"
     gen double x = mod(_n, 5)
     collect clear
     quietly collect: regress `dvb' x
+    * expect: EXACT
     regtab, frame(ttsf_tw_b, replace)
     frame ttsf_tw_a: local oa : char _dta[tabtools_outcome_id_1]
     frame ttsf_tw_b: local ob : char _dta[tabtools_outcome_id_1]
     assert "`oa'" == "`dva'" & "`ob'" == "`dvb'" & "`oa'" != "`ob'"
+    * expect: REFUSED
     capture comptab ttsf_tw_a ttsf_tw_b, rows(1 \ 1)
     assert _rc == 198
 }

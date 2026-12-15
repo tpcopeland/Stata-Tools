@@ -1,4 +1,4 @@
-*! tabcell Version 1.2.3  2026/12/14
+*! tabcell Version 1.2.4  2026/12/15
 *! One formatter for publication cells: estimate (CI), p, n, n (%), e/n (%), median (IQR), rate (CI)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -21,7 +21,7 @@ SYNTAX
     tabcell iqr , median(#) q1(#) q3(#) [format() sep() missing(str)]
     tabcell rate, e(#) pt(#) per(#) [ci(exact|poisson) level(#) format() sep() mincell(#) missing(str)]
 
-    digits(#) is format(%9.#f) wherever format() applies (est, iqr, rate).
+    digits(#) selects fixed decimals wherever format() applies (est, iqr, rate).
 
     generate(newvar) [if] [in]: the numeric options are expressions in the
     data and a string variable is filled in one vectorised pass. Data are
@@ -54,6 +54,9 @@ is given; a failed fit can never print as ". (., .)".
 capture program drop tabcell
 program define tabcell, rclass
     version 17.0
+    * Preserve the caller's r() when the command refuses the request.
+    tempname _caller_r
+    _return hold `_caller_r'
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
     tempname _cframe _M _sb _sll _sul _sse _sq _s1 _s2 _s3
@@ -81,17 +84,15 @@ program define tabcell, rclass
         * The caller's r() (lincom, nlcom, matrix(r(...))) is the source read
         * below, and the readiness check and findfile both replace r(), so it is
         * held across the loader and restored before the source is captured.
-        tempname _ldr_r
-        _return hold `_ldr_r'
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -102,7 +103,7 @@ program define tabcell, rclass
                 exit 111
             }
         }
-        _return restore `_ldr_r'
+        _return restore `_caller_r', hold
         gettoken form 0 : 0, parse(" ,")
         local form = lower(strtrim(`"`form'"'))
         if !inlist(`"`form'"', "est", "p", "n", "np", "enp", "iqr", "rate") {
@@ -451,7 +452,7 @@ program define tabcell, rclass
             exit 198
         }
         if `"`cformat'"' != "" local format `"`cformat'"'
-        * digits(#): shorthand for format(%9.#f)
+        * Use the renderer’s fixed width so 9 and 10 decimals validate too.
         if `_digits_given' {
             if `"`format'"' != "" {
                 display as error "digits() and format() may not be combined"
@@ -465,7 +466,7 @@ program define tabcell, rclass
                 display as error "tabcell `form' does not take: digits()"
                 exit 198
             }
-            local format "%9.`digits'f"
+            local format "%26.`digits'f"
         }
         local _not_est ""
         if "`form'" != "est" {
@@ -836,6 +837,10 @@ program define tabcell, rclass
     if `rc' & "`_set_local'" != "" c_local `_set_local'
     if `rc' & "`_set_global'" != "" global `_set_global'
     set varabbrev `_orig_varabbrev'
+    if `rc' {
+        _return restore `_caller_r'
+        return add
+    }
     if `rc' exit `rc'
 end
 

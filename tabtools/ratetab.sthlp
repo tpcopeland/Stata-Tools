@@ -243,7 +243,9 @@ characteristic {cmd:ratetab_groupvar} and the dataset characteristic
 on every row. The numbers are the unmasked numbers of {cmd:r(estimates)}, so the
 file is an analysis file, not a release table. The file is checked before
 any work (that it can be written and, without {cmd:replace}, that it does not
-exist) and written after the table.
+exist) and written after the table. Quote a name containing spaces or a
+comma. Use a separate file for each output, including any workbook,
+Markdown or LaTeX file selected by {opt sheet()} from the session settings.
 
 {phang}
 All other options are passed to {helpb stratetab}: {opt xlsx()},

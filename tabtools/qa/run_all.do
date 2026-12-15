@@ -94,6 +94,18 @@ if `install_rc' {
 * Explicit lane membership. Do not auto-discover files here; new suites should
 * be reviewed and added deliberately so release coverage cannot drift silently.
 local test_files "validation_tabtools_fixture_contract.do validation_tabtools_fixture_descriptive.do validation_tabtools_fixture_models.do validation_tabtools_fixture_catalogue_primitives.do validation_tabtools_fixture_numeric_primitives.do test_tabtools_fixture_files.do test_tabtools_fixture_path_macros.do test_tabtools_fixture_rreturns.do test_tabtools_fixture_publication.do validation_tabtools_fixture_domains.do validation_tabtools_fixture_fonts.do validation_tabtools_fixture_strings.do validation_tabtools_fixture_remaining.do test_survtab_fixture_state.do"
+local test_files "`test_files' validation_tabtools_fixture_cell_limits.do"
+local test_files "`test_files' validation_tabtools_fixture_table_limits.do"
+local test_files "`test_files' validation_tabtools_fixture_model_edges.do"
+local test_files "`test_files' validation_tabtools_fixture_model_paths.do"
+local test_files "`test_files' validation_tabtools_fixture_rate_edges.do"
+local test_files "`test_files' validation_tabtools_fixture_writers.do"
+local test_files "`test_files' test_tabtools_fixture_sink_paths.do"
+local test_files "`test_files' validation_tabtools_fixture_descriptive_options.do"
+local test_files "`test_files' validation_tabtools_fixture_reg_options.do"
+local test_files "`test_files' validation_tabtools_fixture_composite_options.do"
+local test_files "`test_files' validation_tabtools_fixture_export_options.do"
+local test_files "`test_files' validation_tabtools_fixture_rate_options.do"
 local test_files "`test_files' test_ci_level_provenance.do"
 local test_files "`test_files' test_column_widths.do"
 local test_files "`test_files' test_comptab.do"

@@ -1,4 +1,4 @@
-*! regtab Version 1.2.3  2026/12/14
+*! regtab Version 1.2.4  2026/12/15
 *! Author: Timothy P Copeland, Karolinska Institutet
 
 /*
@@ -57,6 +57,11 @@ SYNTAX:
 
 program define regtab, rclass
 	version 17.0
+    * Early refusals preserve the caller's r(). Once a table is built,
+    * its analytical results still reach the caller on an export failure.
+    tempname _caller_r
+    _return hold `_caller_r'
+    local _own_r_posted 0
 	local _orig_varabbrev = c(varabbrev)
 	set varabbrev off
 	tempname _xlsx_book _rt_state _rt_keys
@@ -70,7 +75,7 @@ capture noisily {
 	* Auto-load shared helper programs
 	capture _tabtools_helpers_ready
 	if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
 	* (a session can hold an older _tabtools_common.ado's programs: run,
 	* so discard keeps them; this release's Mata must be there too)
 	if _rc {
@@ -78,7 +83,7 @@ capture noisily {
 		if _rc == 0 {
 			run "`r(fn)'"
 			capture _tabtools_helpers_ready
-			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
 			if _rc {
 				display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 				exit 111
@@ -137,6 +142,9 @@ foreach _nopt in digits boldp highlight pdp highpdp level mincount {
 	}
 	local `_nopt' = `_nval'
 }
+
+_tabtools_validate_outputs "xlsx()" `"`macval(xlsx)'"' `"`macval(excel)'"' ///
+    `"`macval(csv)'"' `"`macval(markdown)'"' `"`macval(latex)'"'
 
 * Accept excel() as synonym for xlsx(); two different workbooks are two
 * destinations, so the pair is refused rather than one silently dropped.
@@ -2673,6 +2681,7 @@ mata: `_rt_state' = _regtab_save_locals()
 noisily _regtab_methods `_rt_state'
 mata: _regtab_load_locals(`_rt_state', 1)
 
+local _own_r_posted 1
 * Return statistics before any file-writing failure can abort the command
 if `_mat_nrows' > 0 {
     return matrix table = `_rtable'
@@ -3324,6 +3333,10 @@ if `"`_displayframe_build'"' != "" {
             capture mata: mata drop ``_obj''
         }
 	    set varabbrev `_orig_varabbrev'
+    if `_rc' & !`_own_r_posted' {
+        _return restore `_caller_r'
+        return add
+    }
     if `_rc' exit `_rc'
     * Optional Mata objects may never have been created. As in desctab,
     * clear the last cleanup capture's status only after propagating errors.

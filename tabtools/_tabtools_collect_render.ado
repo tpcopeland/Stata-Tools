@@ -1,4 +1,4 @@
-*! _tabtools_collect_render Version 1.2.3  2026/12/14
+*! _tabtools_collect_render Version 1.2.4  2026/12/15
 *! Render selected collect layouts from collect save .stjson into current dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

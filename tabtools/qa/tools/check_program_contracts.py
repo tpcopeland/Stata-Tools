@@ -141,7 +141,8 @@ def main() -> int:
     # 134 since 1.2.2: _outtab_optlevel, _outtab_ccmark, _comptab_fn_check,
     # _stratetab_fn_check.
     # 135 since 1.2.3: _tabtools_levels.
-    passed = program_count == 135 and not class_missing and not wrapper_missing
+    # 137 since 1.2.4: _tabtools_validate_outputs and _ratetab_check_saving.
+    passed = program_count == 137 and not class_missing and not wrapper_missing
     verdict = "PASS" if passed else "FAIL"
     summary = (
         f"{verdict} programs={program_count} class_missing={len(class_missing)} "

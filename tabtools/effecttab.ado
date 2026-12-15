@@ -1,4 +1,4 @@
-*! effecttab Version 1.2.3  2026/12/14
+*! effecttab Version 1.2.4  2026/12/15
 *! Format treatment effects and margins results for Excel export
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -52,6 +52,11 @@ EXAMPLES:
 
 program define effecttab, rclass
 	version 17.0
+    * Early refusals preserve the caller's r(). Once a table is built,
+    * its analytical results still reach the caller on an export failure.
+    tempname _caller_r
+    _return hold `_caller_r'
+    local _own_r_posted 0
 	local _orig_varabbrev = c(varabbrev)
 	set varabbrev off
 	tempname _xlsx_book _mdl _tok
@@ -63,7 +68,7 @@ program define effecttab, rclass
 	* Auto-load shared helper programs if not already in memory
 	capture _tabtools_helpers_ready
 	if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
 	* (a session can hold an older _tabtools_common.ado's programs: run,
 	* so discard keeps them; this release's Mata must be there too)
 	if _rc {
@@ -71,7 +76,7 @@ program define effecttab, rclass
 		if _rc == 0 {
 			run "`r(fn)'"
 			capture _tabtools_helpers_ready
-			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.3")
+			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
 			if _rc {
 				display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 				exit 111
@@ -139,6 +144,9 @@ program define effecttab, rclass
 			"refcat(), omitlabel(), and emptylabel() must differ from each other"
 		exit 198
 	}
+
+	_tabtools_validate_outputs "xlsx()" `"`macval(xlsx)'"' `"`macval(excel)'"' ///
+	    `"`macval(csv)'"' `"`macval(markdown)'"' `"`macval(latex)'"'
 
 	* Accept excel() as synonym for xlsx(); two different workbooks are two
 	* destinations, so the pair is refused rather than one silently dropped.
@@ -1758,6 +1766,7 @@ quietly {
 	}
 	local _methods "`_methods' Analysis performed in Stata `c(stata_version)' (StataCorp, College Station, TX)."
 
+	local _own_r_posted 1
 	* Return statistics before any file-writing failure can abort the command
 	if `_mat_nrows' > 0 {
 		return matrix table = `_rtable'
@@ -2243,6 +2252,10 @@ quietly {
 			if `"`_eplotframe_build'"' != "" capture frame drop `_eplotframe_build'
 		}
 	set varabbrev `_orig_varabbrev'
+	if `_rc' & !`_own_r_posted' {
+	    _return restore `_caller_r'
+	    return add
+	}
 	if `_rc' exit `_rc'
     * Optional Mata objects may never have been created. As in desctab,
     * clear the last cleanup capture's status only after propagating errors.

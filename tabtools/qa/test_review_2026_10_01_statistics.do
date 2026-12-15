@@ -149,6 +149,7 @@ capture noisily {
     qa_hostile_strings
     foreach key in QA_HS_TICKPAIR QA_HS_TICK QA_HS_DOLLAR QA_HS_APOS QA_HS_DQ QA_HS_COMMA QA_HS_UNICODE {
         mata: st_local("s", st_global("`key'"))
+        * expect: EXACT
         stratetab, using("$TT_STATS_FIXTURE") outcomes(1) ///
             outlabels(`"`macval(s)'"') explabels(`"`macval(s)'"') ///
             outcomeids(`"`macval(s)'"') frame(tt_stats_hostile)
