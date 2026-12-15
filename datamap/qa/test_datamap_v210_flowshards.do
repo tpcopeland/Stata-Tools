@@ -40,21 +40,10 @@ capture log close _all
 log using "test_datamap_v210_flowshards.log", replace text name(main)
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-* restored before the RESULT line so a runner's install sandbox stays in force
-local _old_plus : sysdir PLUS
-local _old_personal : sysdir PERSONAL
 tempfile base
 local W "`base'_v210fs"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global TC 0
 global PASS 0
 global FAIL 0
@@ -1369,46 +1358,9 @@ local NC 24
 capture noisily {
     capture mkdir "`BAR'"
     local plus : sysdir PLUS
-    tempname sh
-    file open `sh' using "`BAR'/launch.sh", write text replace
-    forvalues k = 1/`NW' {
-        capture mkdir "`BAR'/job`k'"
-        capture mkdir "`BAR'/job`k'/tmp"
-        copy "`qa_dir'/_qa_flowshards_worker.do" "`BAR'/job`k'/_qa_flowshards_worker.do", replace
-        file write `sh' `"cd "`BAR'/job`k'" && TMPDIR="`BAR'/job`k'/tmp" nohup stata-mp -b do _qa_flowshards_worker.do "`plus'" "`PL'" w`k' "`BAR'" `NW' `NC' > /dev/null 2>&1 &"' _n
-        file write `sh' "echo " _char(36) `"! > "`BAR'/pid`k'.txt""' _n
-    }
-    file close `sh'
-    shell bash "`BAR'/launch.sh"
-    * wait for every done file (at most 600 s)
-    local waited = 0
-    local all = 0
-    while !`all' & `waited' < 1200 {
-        local all = 1
-        forvalues k = 1/`NW' {
-            capture confirm file "`BAR'/done_w`k'.txt"
-            if _rc local all = 0
-        }
-        if !`all' {
-            sleep 500
-            local ++waited
-        }
-    }
-    if !`all' {
-        * stop only the children this suite started
-        forvalues k = 1/`NW' {
-            capture confirm file "`BAR'/pid`k'.txt"
-            if !_rc {
-                tempname ph
-                file open `ph' using "`BAR'/pid`k'.txt", read text
-                file read `ph' pid
-                file close `ph'
-                shell ps -p `pid' -o comm= | grep -q stata && kill `pid'
-            }
-        }
-        display as error "W4: workers did not finish"
-        exit 459
-    }
+    * Python waits on the actual children with a common ten-minute
+    * deadline. Check every receipt too, since batch can return 0 on error.
+    python script "tools/flow_workers.py"
     local t0max = 0
     local t1min = .
     forvalues k = 1/`NW' {
@@ -1420,7 +1372,7 @@ capture noisily {
         local a : word 2 of `line'
         local b : word 3 of `line'
         display as text "worker w`k': rc `rck' start `a' end `b'"
-        assert `rck' == 0
+        assert `rck' == 0 & !missing(`a', `b') & `a' <= `b'
         local t0max = max(`t0max', `a')
         local t1min = min(`t1min', `b')
     }
@@ -1489,30 +1441,13 @@ capture noisily {
 }
 local w4rc = _rc
 capture restore
-* no child left: every pid this suite started has exited (one still alive
-* after its done file and a pause is stopped and fails the test)
-sleep 2000
-forvalues k = 1/`NW' {
-    capture confirm file "`BAR'/pid`k'.txt"
-    if !_rc {
-        tempname ph
-        file open `ph' using "`BAR'/pid`k'.txt", read text
-        file read `ph' pid
-        file close `ph'
-        shell ps -p `pid' -o comm= | grep -q stata && echo alive > "`BAR'/alive`k'.txt" && kill `pid'
-        capture confirm file "`BAR'/alive`k'.txt"
-        if !_rc & !`w4rc' local w4rc = 459
-    }
-    else if !`w4rc' local w4rc = 601
-}
 _ft `w4rc' "W4 four concurrent Stata workers write shards at once; the merged ledger is the union of the shards and equals a sequential plain-session reference"
 
 macro drop DATAMAP_DQ
-sysdir set PLUS `"`_old_plus'"'
-sysdir set PERSONAL `"`_old_personal'"'
 discard
 capture mata: mata drop _ft_fread() _ft_has() _ft_dfs() _ft_reader() _ft_props() _ft_exhaust() _ft_selftest()
 display as result "Results: $PASS/$TC passed, $FAIL failed"
-display "RESULT: test_datamap_v210_flowshards tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_datamap_v210_flowshards tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL > 0 exit 1

@@ -1,4 +1,4 @@
-*! _datamap_sumpolicy Version 2.1.1  2026/11/30
+*! _datamap_sumpolicy Version 2.1.2  2026/12/15
 *! Which summaries of one variable a datamap or dataprobe output may print
 *! Author: Timothy P Copeland, Karolinska Institutet
 

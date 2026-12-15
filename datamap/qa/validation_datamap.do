@@ -42,10 +42,7 @@ local tmp_dir "`qa_dir'/data"
 capture mkdir "`tmp_dir'"
 
 * Uninstall any existing version
-capture ado uninstall datamap
-
-* Install from local directory
-quietly net install datamap, from("`pkg_dir'") force
+do _datamap_qa_install.do "`2'"
 do "`qa_dir'/_qa_md.do"
 
 * are two files line-for-line identical? r(same); r(n) the line count of the first.
@@ -943,5 +940,6 @@ if `fail_count' > 0 {
 else {
     display as result "validation_datamap: all `test_count' passed"
 }
-display "RESULT: validation_datamap tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: validation_datamap tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1

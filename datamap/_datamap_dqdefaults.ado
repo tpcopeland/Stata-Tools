@@ -1,4 +1,4 @@
-*! _datamap_dqdefaults Version 2.1.1  2026/11/30
+*! _datamap_dqdefaults Version 2.1.2  2026/12/15
 *! Parse the dataqa session defaults held in the global DATAMAP_DQ
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

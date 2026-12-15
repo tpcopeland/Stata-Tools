@@ -97,7 +97,9 @@ help for {cmd:datamvp}
 {p2colreset}{...}
 
 {p 4 6 2}
-{cmd:by} is allowed; see {help prefix}.
+{cmd:by} is allowed except with {opt generate()}, {opt save()}, or
+{opt gsaving()}. Run these options separately for each group with distinct
+output names. See {help prefix}.
 
 
 {marker description}{...}
@@ -228,7 +230,8 @@ identifier, date, or text holding a digit as a {opt bytable()}, {opt gby()},
 before the first group heading is printed. {opt save()} writes only the
 patterns the table lists by name: patterns beyond {opt top()} (20 by default),
 patterns below the mask, and the smallest ones pooled with them are left out,
-and {bf:cumpct} is not written. {cmd:nomaskrare} is refused, and
+and {bf:cumpct} is not written. The saved file or frame omits the source
+dataset label, value labels, notes, and characteristics. {cmd:nomaskrare} is refused, and
 {cmd:dataqa set agent} turns {opt safe} on for the session. It covers printed
 output and written files only; {cmd:r()} and {opt generate()} are not masked, and
 differencing across outputs is out of scope: a {cmd:datamvp} table read together
@@ -290,7 +293,8 @@ variables that would collide with the two reserved summary names are rejected.
 {phang}
 {opt save(name)} saves the pattern data. If {it:name} contains a period,
 slash, or backslash, it is treated as a filename and the data is saved
-as a Stata dataset. Otherwise, it is treated as a frame name: an existing
+as a Stata dataset. The file backing the current dataset cannot be used as
+the destination. Otherwise, the name specifies a single frame. An existing
 frame of that name is replaced, and naming the current frame is an error.
 
 {dlgtab:Graphics}
@@ -307,11 +311,15 @@ is specified). Use {opt vertical} for vertical bars.
 {phang2}
 {opt graph(patterns)} produces a horizontal bar chart of the most common missing
 value patterns, showing their frequencies. By default shows the top 20
-patterns; use {opt top(#)} to adjust.
+patterns; use {opt top(#)} to adjust. With {opt gby()}, each panel applies the pattern
+filters and ranks patterns by frequency within that group. Under masking, a
+panel also excludes any pattern pooled in the overall table. The graph names
+the first pattern only when it is the same in every panel.
 
 {phang2}
 {opt graph(matrix)} produces an observation-by-variable heatmap showing missingness
-across the dataset. Missing values appear in red (customizable with
+in the order of the selected observations unless {opt sort} is specified
+inside {opt graph(matrix)}. Missing values appear in red (customizable with
 {opt misscolor()}), observed values in blue (customizable with {opt obscolor()}). For
 large datasets (>500 observations), a random sample is drawn by
 default; the sample follows the current {help set seed:seed} and leaves the random-number
@@ -370,7 +378,11 @@ it later. The name replaces any existing graph with the same name.
 
 {phang}
 {opt gsaving(filename)} saves the graph to the specified file. Supports standard
-Stata graph saving options like {cmd:gsaving(mygraph.gph, replace)}.
+Stata graph saving options like {cmd:gsaving(mygraph.gph, replace)}. The graph, the
+{opt save()} file, and the dataset in memory must use different filenames. The same
+check applies to {opt graphoptions()} with {cmd:saving()}. Pattern and graph files may not
+replace a {help dataqa} session ledger, baseline ledger, active worker shard, or
+their flow files (error 602).
 
 {phang}
 {opt nodraw} suppresses the display of the graph. Useful when you only want to

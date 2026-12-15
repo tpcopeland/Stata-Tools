@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.1  30nov2026}{...}
+{* *! version 2.1.2  15dec2026}{...}
 {vieweralsosee "[D] describe" "help describe"}{...}
 {vieweralsosee "[D] codebook" "help codebook"}{...}
 {vieweralsosee "[R] summarize" "help summarize"}{...}
@@ -203,18 +203,20 @@ output is written.
 {dlgtab:Output}
 
 {phang}
-{opt o:utput(filename)} names the document; the default is {bf:datamap.md}. The
-document is built in a temporary file and copied over {opt output()} only when
-it is complete, so a failed run leaves the previous file in place. Every
-destination (the document or the separate documents, the {opt saving()} file
-and its csv) is checked before any dataset is read: two that name one file, or
-one that names an input dataset or the {opt manifest()} or {opt config()}
-file, are r(198). Paths are compared as resolved, so
-{bf:./}, {bf:..}, repeated slashes, and an absolute or relative spelling of one
-file are the same file. An existing destination that cannot be replaced (for
-example, read-only) is r(608) at that check. All outputs are copied into place
-together: if a copy fails, the files already copied are put back as they were.
-With {opt separate}, {opt output()} is ignored.
+{opt o:utput(filename)} names the document; the default is {bf:datamap.md}. The document
+is built in a temporary file and copied over {opt output()} only when it is
+complete, so a failed run leaves the previous file in place. Every destination
+(the document or the separate documents, the {opt saving()} file and its csv) is
+checked before any dataset is read: two that name one file, or one that names
+an input dataset, the file backing the data in memory, the {opt manifest()} file, or
+the {opt config()} file, are r(198). Paths are compared as resolved, so {bf:./}, {bf:..},
+repeated slashes, and an absolute or relative spelling of one file are the
+same file. An existing destination that cannot be replaced (for example,
+read-only) is r(608) at that check. All outputs are copied into place
+together: if a copy fails, the files already copied are put back as they
+were. With {opt separate}, {opt output()} is ignored. Neither the report nor its metadata
+files may replace a {help dataqa} session ledger, baseline ledger, active worker
+shard, or their flow files (error 602).
 
 {phang}
 {opt sep:arate} writes one document per dataset instead of one combined
@@ -243,16 +245,15 @@ title block, Contents, Linkage, or footer, so it cannot be combined with the
 document options or with {opt separate}.
 
 {phang}
-{opt sav:ing(name[, replace csv])} writes the variable-level metadata table as
-a Stata dataset with one row per documented variable. A name with no extension
-gets {bf:.dta}. Quote a name that holds spaces or commas:
-{cmd:saving("my, table.dta", replace)}. Without {cmd:replace}, an existing file is r(602) and is
-detected before any output is written. {cmd:csv} also writes the same table as
-{it:name}{bf:.csv}: every string quoted, numbers at full precision, a plain
-missing value as an empty cell and an extended missing value (such as {bf:.s})
-as its code, which {helpb import delimited} reads back. Any other suboption is
-r(198). The columns are listed under
-{help datamap##saving:saving() columns}.
+{opt sav:ing(name[, replace csv])} writes the variable-level metadata table as a
+Stata dataset with one row per documented variable. A name with no extension
+gets {bf:.dta}. Quote a name that holds spaces or
+commas: {cmd:saving("my, table.dta", replace)}. Without {cmd:replace}, an existing file is
+r(602) and is detected before any output is written. {cmd:csv} also writes the same
+table as {it:name}{bf:.csv}: every string quoted, numbers at full precision, a plain
+missing value as an empty cell and an extended missing value (such as {bf:.s}) as
+its code, which {helpb import delimited} reads back. Any other suboption is
+r(198). The columns are listed under {help datamap##saving:saving() columns}.
 
 {phang}
 {opt conf:ig(filename)} reads reusable defaults from a text file of
@@ -435,7 +436,8 @@ reads {it:k}{bf: distinct; frequencies withheld (datesafe)}.
 {opt datef:ormat(fmt)} sets the format used to print dates; the default is
 {bf:%tdCCYY/NN/DD}. {cmd:%tc} and {cmd:%tC} values adapt the prefix; weekly,
 monthly, quarterly, half-yearly, yearly, and other non-daily dates keep their
-own format. The format must begin with {cmd:%t} or {cmd:%d}.
+own format. A numeric variable without a date format that you classify with
+{opt date()} is treated as a daily date. The format must begin with {cmd:%t} or {cmd:%d}.
 
 {phang}
 {opt safe} is the agent-safe preset: {opt mincell(5)} or more (a larger value
@@ -520,14 +522,16 @@ candidate.
 
 {pmore}
 The built-in date rules are heuristic: no published convention supports them,
-and a real value can match a candidate (a person born on 1 January 1960). Numeric
-placeholders are therefore never guessed; a numeric candidate appears
-only through {opt placeholders()}.
+and a real value can match a candidate (a person born on 1 January
+1960). Numeric placeholders are therefore never guessed; a numeric candidate
+appears only through {opt placeholders()}.
 
 {phang}
-{opt place:holders(numlist)} declares numeric values to list as candidates in
-every numeric variable that is not a date, such as {cmd:placeholders(9 99 999)}. It
-requires {opt quality} (r(198) otherwise) and does not apply to dates.
+{opt place:holders(numlist)} declares numeric values to list as candidates in every
+numeric variable that is not a date, such as {cmd:placeholders(9 99 999)}. It
+requires {opt quality} (r(198) otherwise) and does not apply to dates. If two codes
+coincide at the storage precision of a variable, the first spelling appears
+once with the count for that value.
 
 {phang}
 {opt miss:ing(detail|pattern)} adds a {bf:Missingness} section. {bf:detail}
@@ -541,7 +545,8 @@ counts below {opt mincell()} are suppressed, and the complete-row count reads
 {phang}
 {opt sam:ples(#)} adds a {bf:Sample rows} section with the first {it:#}
 observations. Excluded variables print {bf:[MASKED]}, and under
-{opt datesafe} date variables print {bf:[DATE SUPPRESSED]}. A missing value
+{opt datesafe} date variables and text variables containing a digit print
+{bf:[DATE SUPPRESSED]}. A missing value
 prints as stored: {bf:.}, or the extended code {bf:.a} to {bf:.z}. Rows are
 row-level data: use {opt samples()} with {opt exclude()} and {opt datesafe},
 and not with {opt safe}, which refuses it.
@@ -651,23 +656,21 @@ two share a name each reads as its source path, and a file listed twice in
 {title:saving() columns}
 
 {pstd}
-{opt saving()} writes 37 columns, one row per documented variable. The 27
-columns of 1.10.6 keep their names, order, and types: {bf:source_command},
-{bf:source}, {bf:output}, {bf:dataset},
-{bf:dataset_label}, {bf:variable}, {bf:storage_type}, {bf:display_format},
-{bf:value_label}, {bf:class}, {bf:N}, {bf:nvars}, {bf:missing},
-{bf:missing_pct}, {bf:unique}, {bf:variable_label}, {bf:notes},
-{bf:characteristics}, {bf:mean}, {bf:sd}, {bf:p50}, {bf:p25}, {bf:p75},
-{bf:min}, {bf:max}, {bf:datasignature}, and {bf:unique_capped}. Their text
-columns have fixed widths: {bf:source_command} {cmd:str16}; {bf:variable},
-{bf:display_format}, and {bf:value_label} {cmd:str32}; {bf:storage_type} and
-{bf:class} {cmd:str20}; the other eight {cmd:str2045} (notes and
-characteristics are cut at 2,045 bytes). The mean and
-SD of a categorical variable are missing while {opt mincell()} is above 0, and
-the statistics follow the document: filled for continuous variables (not under
-{opt nostats}) and for dates (not under {opt datesafe}), and missing for
-excluded variables. {bf:unique} counts distinct nonmissing values; the empty
-string is not counted.
+{opt saving()} writes 37 columns, one row per documented variable. The 27 columns of
+1.10.6 keep their names and order, starting with {bf:source_command}, {bf:source},
+{bf:output}, {bf:dataset}, {bf:dataset_label}, {bf:variable}, {bf:storage_type}, {bf:display_format},
+{bf:value_label}, {bf:class}, {bf:N}, {bf:nvars}, {bf:missing}, {bf:missing_pct}, {bf:unique}, {bf:variable_label},
+{bf:notes}, {bf:characteristics}, {bf:mean}, {bf:sd}, {bf:p50}, {bf:p25}, {bf:p75}, {bf:min}, {bf:max},
+{bf:datasignature}, and {bf:unique_capped}. The usual text widths are {cmd:str16} for
+{bf:source_command}, {cmd:str32} for {bf:variable}, {bf:display_format}, and {bf:value_label}, {cmd:str20} for
+{bf:storage_type} and {bf:class}, and {cmd:str2045} for the other eight (notes and
+characteristics are cut at 2,045 bytes). If a variable or value-label name
+takes more than 32 UTF-8 bytes, its column widens to {cmd:str128} to preserve the
+entire name. The mean and SD of a categorical variable are missing while
+{opt mincell()} is above 0, and the statistics follow the document: filled for
+continuous variables (not under {opt nostats}) and for dates (not under {opt datesafe}),
+and missing for excluded variables. {bf:unique} counts distinct nonmissing
+values; the empty string is not counted.
 
 {pstd}
 The new columns follow, in this order:
@@ -981,7 +984,7 @@ without the {bf:_recursive} form: {bf:memory}, {bf:single}, {bf:filelist},
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 2.1.1, 2026-11-30{p_end}
+{pstd}Version 2.1.2, 2026-12-15{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

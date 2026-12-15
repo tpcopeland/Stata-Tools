@@ -34,12 +34,10 @@ local fail_count = 0
 
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-local tmp_dir "`c(tmpdir)'/datamap_v169"
+do _datamap_qa_install.do "`2'" scratch
+local tmp_dir "`qa_tmp'/datamap_v169"
 capture mkdir "`tmp_dir'"
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
 do "`qa_dir'/_qa_md.do"
 
 capture program drop _v169_record
@@ -660,6 +658,7 @@ local test_rc = _rc
 _v169_record `test_rc' `pass_count' `fail_count' "string categorical frequency tables (Markdown)"
 
 macro drop V169_NEEDLE
-display "RESULT: test_datamap_v169 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_v169 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 log close
 if `fail_count' > 0 exit 1

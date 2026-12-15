@@ -8,13 +8,10 @@ set linesize 255
 * never read back from the package.  Every gate result is read from the
 * ledger() file, whose rows are the observed verdicts.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 global TC 0
 global PASS 0
@@ -88,7 +85,7 @@ program define _cv_late
     format dt %td
 end
 
-local W "`c(tmpdir)'/cv190"
+local W "`qa_tmp'/cv190"
 capture mkdir "`W'"
 local hi = mdy(12,31,2020)
 local lo = mdy(1,1,2019)
@@ -405,5 +402,6 @@ foreach f in console n err {
 }
 capture rmdir "`W'"
 
-display as text _newline "RESULT: test_dataprobe_v190_coverage tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataprobe_v190_coverage tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 if $FAIL > 0 exit 1

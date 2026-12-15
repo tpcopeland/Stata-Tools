@@ -6,9 +6,7 @@ set more off
 capture log close _all
 log using test_datamap_fixture_domains.log,text replace
 local pkg_dir=substr("`c(pwd)'",1,strlen("`c(pwd)'")-3)
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'"
 do _qa_fx_a7.do
 do _qa_metamorphic.do
 do _qa_state.do
@@ -409,6 +407,7 @@ else {
     display as result "PASS: datamvp mincell"
 }
 
-display "RESULT: test_datamap_fixture_domains tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamap_fixture_domains tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 log close
 if `fail' exit 1

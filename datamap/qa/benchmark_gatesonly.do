@@ -15,10 +15,7 @@ set linesize 255
 
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 
 local test_count = 0
 local pass_count = 0
@@ -112,5 +109,6 @@ else {
 capture frame drop bv_wide
 capture frame drop bv_narrow
 
-display "RESULT: benchmark_gatesonly tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: benchmark_gatesonly tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1

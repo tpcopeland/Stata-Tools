@@ -1,4 +1,4 @@
-*! _datamap_md_varrows Version 2.1.1  2026/11/30
+*! _datamap_md_varrows Version 2.1.2  2026/12/15
 *! The Markdown variable-table rows of one dataset, read from the collector frames
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -240,6 +240,8 @@ string scalar _dmv_datefmt(string scalar vfmt, string scalar dfmt)
 {
 	string scalar f, d, clk
 	f = subinstr(vfmt, "%-", "%", 1)
+	// date() assigns daily units to a plain numeric variable.
+	if (!_dmv_isdatefmt(f)) return(dfmt)
 	if (strpos(f, "%td") | strpos(f, "%d")) return(dfmt)
 	if (strpos(f, "%tc") | strpos(f, "%tC")) {
 		clk = (strpos(f, "%tC") ? "%tC" : "%tc")
@@ -501,6 +503,7 @@ string scalar _dmv_values(string rowvector sv, real rowvector dv,
 	if (cls == "categorical") {
 		if (datesafe & isdf) return("frequencies withheld (datesafe)")
 		if (nofreq) return(_dmv_uniq(dv[3], dv[4]) + " distinct")
+		if (isstr & safe & dv[23] == 2) return(_dmv_uniq(dv[3], dv[4]) + " distinct; frequencies withheld (safe)")
 		// text whose levels datamap withheld under datesafe (a value holds
 		// a digit; datamap.ado sets tokens_hidden): not "more than
 		// maxfreq()" (2026-11-17)

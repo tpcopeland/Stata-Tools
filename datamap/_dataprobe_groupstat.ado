@@ -1,4 +1,4 @@
-*! _dataprobe_groupstat Version 2.1.1  2026/11/30
+*! _dataprobe_groupstat Version 2.1.2  2026/12/15
 *! dataprobe groupstat(): a statistic by group against the pooled value
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -105,7 +105,7 @@ program define _dataprobe_groupstat, rclass
                     exit 198
                 }
                 local 0 `", `opts'"'
-                capture syntax , BY(varlist) [MIN(integer -1) BAND(numlist min=2 max=2) RELative]
+                capture syntax , BY(varlist) [MIN(numlist integer max=1 >=0) BAND(string) RELative]
                 if _rc {
                     local _src = _rc
                     display as error `"groupstat() entry must be "statistic [statistic ...]: varlist, by(groupvars) [min(#)]": `spec'"'
@@ -236,14 +236,23 @@ program define _dataprobe_groupstat, rclass
             }
         }
         local 0 `", `opts'"'
-        capture syntax , BY(varlist) [MIN(integer -1) BAND(numlist min=2 max=2) RELative]
+        capture syntax , BY(varlist) [MIN(numlist integer max=1 >=0) BAND(string) RELative]
         if _rc {
             local _src = _rc
             display as error `"groupstat() entry must be "statistic varlist, by(groupvars) [min(#) band(lo hi) relative]": `spec'"'
             if `_src' == 111 exit 111
             exit 198
         }
+        if "`min'" == "" local min = -1
         local byv "`by'"
+        if `"`band'"' != "" {
+            capture _dataprobe_numlist, band(`"`band'"')
+            if _rc {
+                display as error "groupstat(): band() needs two numeric bounds"
+                exit 198
+            }
+            local band "`r(values)'"
+        }
         if "`relative'" != "" & "`band'" == "" {
             display as error "groupstat(): relative requires band()"
             exit 198
@@ -269,6 +278,11 @@ program define _dataprobe_groupstat, rclass
             // ones by choice: the mask decides what prints, never the verdict.
             local bmin = cond(`min' < 0, 1, `min')
             local sname = cond("`st'" == "p50", "median", "`st'")
+            // A band over a different group or minimum tests a different
+            // population. Keep those conditions in dataqa's rerun key.
+            local etxt = cond("`relative'" != "", "ratio to pooled in [`lo', `hi']", "[`lo', `hi']")
+            local ekey "`etxt' by(`byv')"
+            if `bmin' > 1 local ekey "`ekey' min(`bmin')"
             tempvar in g one
             quietly generate byte `in' = (`cond')
             quietly egen long `g' = group(`byv') if `in', label
@@ -288,10 +302,9 @@ program define _dataprobe_groupstat, rclass
                         (`"`macval(grp)'"') ("no rows in scope") (.) ("by(`byv')") ///
                         (`nscope') (`"`macval(scope)'"') (`"`macval(rmsg)'"') (.) (0)
                     if !`isgate' continue
-                    local etxt = cond("`relative'" != "", "ratio to pooled in [`lo', `hi']", "[`lo', `hi']")
                     local fmsg `"`pfx'groupstat(`sname' `v'): no rows in scope, expected `etxt'"'
                     frame post `rf' ("groupstat") ("`kind'") (0) ("`sname' `v'") ("`v'") ///
-                        (`"`macval(grp)'"') ("no rows in scope") (.) ("`etxt'") ///
+                        (`"`macval(grp)'"') ("no rows in scope") (.) ("`ekey'") ///
                         (`nscope') (`"`macval(scope)'"') (`"`macval(fmsg)'"') (.) (0)
                     local ++nfail
                 }
@@ -1006,7 +1019,6 @@ program define _dataprobe_groupstat, rclass
                         (`nscope') (`"`macval(scope)'"') (`"`macval(rmsg)'"') (.) (`_rmk')
                     if !`isgate' continue
                     local nf_v = 0
-                    local etxt = cond("`relative'" != "", "ratio to pooled in [`lo', `hi']", "[`lo', `hi']")
                     // A percentile of a float variable is a float value;
                     // compare it with the float-rounded bound, as stat() does.
                     local blo "`lo'"
@@ -1024,7 +1036,7 @@ program define _dataprobe_groupstat, rclass
                         local ++nfail
                         local umsg `"`pfx'groupstat(`sname' `v'): ratio to pooled undefined, pooled `sname' `pools_`j'', expected `etxt'"'
                         frame post `rf' ("groupstat") ("`kind'") (0) ("`sname' `v'") ("`v'") ///
-                            (`"`macval(grp)'"') ("pooled `pools_`j''") (.) ("`etxt'") ///
+                            (`"`macval(grp)'"') ("pooled `pools_`j''") (.) ("`ekey'") ///
                             (`nscope') (`"`macval(scope)'"') (`"`macval(umsg)'"') (.) (!`pshown_`j'')
                     }
                     // direction of the failing groups: groups and in-scope rows
@@ -1154,7 +1166,7 @@ program define _dataprobe_groupstat, rclass
                         // R1: frame post expands its arguments again, so
                         // the group and message are stored from Mata
                         frame post `rf' ("groupstat") ("`kind'") (0) ("`sname' `v'") ("`v'") ///
-                            ("") ("`what' `xs'; `dsum'") (`onum') ("`etxt'") ///
+                            ("") ("`what' `xs'; `dsum'") (`onum') ("`ekey'") ///
                             (`nscope') (`"`macval(scope)'"') ("") (.) (`om')
                         frame `rf': mata: st_sstore(st_nobs(), ("grp", "msg"), (st_local("g2"), st_local("fmsg")))
                     }
@@ -1167,14 +1179,14 @@ program define _dataprobe_groupstat, rclass
                             // min() left every group out: the band tested nothing
                             local pmsg `"`pfx'groupstat(`sname' `v'): no group has `bmin' or more rows, expected `etxt'"'
                             frame post `rf' ("groupstat") ("`kind'") (0) ("`sname' `v'") ("`v'") ///
-                                (`"`macval(grp)'"') ("0 groups tested") (.) ("`etxt'") ///
+                                (`"`macval(grp)'"') ("0 groups tested") (.) ("`ekey'") ///
                                 (`nscope') (`"`macval(scope)'"') (`"`macval(pmsg)'"') (.) (0)
                             local ++nfail
                         }
                         else {
                             local pmsg `"`pfx'groupstat(`sname' `v'): every tested group within `etxt'"'
                             frame post `rf' ("groupstat") ("`kind'") (1) ("`sname' `v'") ("`v'") ///
-                                (`"`macval(grp)'"') ("`ntst' groups within band") (.) ("`etxt'") ///
+                                (`"`macval(grp)'"') ("`ntst' groups within band") (.) ("`ekey'") ///
                                 (`nscope') (`"`macval(scope)'"') (`"`macval(pmsg)'"') (.) (0)
                         }
                     }

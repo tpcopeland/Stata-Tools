@@ -14,7 +14,7 @@ version 16.0
 * by hand; nothing is read back from the code under test.  Gate results are
 * read from the ledger() file, console text from a log.
 
-**# Bootstrap: targeted local reinstall
+**# Bootstrap
 local qa_dir "`c(pwd)'"
 if substr("`qa_dir'", -3, 3) != "/qa" {
     display as error "run this suite from the package qa/ directory"
@@ -24,10 +24,7 @@ local pkg_dir = substr("`qa_dir'", 1, strlen("`qa_dir'") - 3)
 local _ls0 = c(linesize)
 local _dq0 `"$DATAMAP_DQ"'
 set linesize 255
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 global KW_TC 0
 global KW_PASS 0
@@ -140,7 +137,7 @@ program define _win_oracle, rclass
     restore
 end
 
-local W "`c(tmpdir)'/dm210ksw"
+local W "`qa_tmp'/dm210ksw"
 capture mkdir "`W'"
 
 **# keyset() asof() and window()
@@ -1050,5 +1047,6 @@ local _tc = $KW_TC
 local _tp = $KW_PASS
 local _tf = $KW_FAIL
 macro drop KW_TC KW_PASS KW_FAIL
-display as text _newline "RESULT: test_datamap_v210_keyset_window tests=`_tc' pass=`_tp' fail=`_tf'"
+local qa_result "RESULT: test_datamap_v210_keyset_window tests=`_tc' pass=`_tp' fail=`_tf'"
+include _qa_result.do
 if `_tf' > 0 exit 1

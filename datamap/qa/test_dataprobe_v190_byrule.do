@@ -9,13 +9,10 @@ set linesize 255
 * rows), from by-group arithmetic done here, and from hand-sorted rule() and
 * the old hand-written idioms; verdicts are read from rc and the ledger file.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 global TC 0
 global PASS 0
@@ -104,7 +101,7 @@ program define _br_shuffle
     quietly drop `u'
 end
 
-local W "`c(tmpdir)'/br190"
+local W "`qa_tmp'/br190"
 capture mkdir "`W'"
 local DN `"id (dose_date): "dn": dose_num == _n"'
 local ND `"id (dose_date): "nd": _n == _N | next_dose == dose_date[_n+1]"'
@@ -543,5 +540,6 @@ foreach f in t1 t2 t3 t4 r1 r2 r3 r4 r5 r6 r7 v1 v2 {
 }
 capture rmdir "`W'"
 
-display as text _newline "RESULT: test_dataprobe_v190_byrule tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataprobe_v190_byrule tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 if $FAIL > 0 exit 1

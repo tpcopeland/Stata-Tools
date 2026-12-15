@@ -1,4 +1,4 @@
-*! _dataprobe_diff Version 2.1.1  2026/11/30
+*! _dataprobe_diff Version 2.1.2  2026/12/15
 *! dataprobe compare() and diff(): the profile against a baseline, line by line
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

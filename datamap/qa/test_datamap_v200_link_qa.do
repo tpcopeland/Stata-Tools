@@ -44,17 +44,9 @@ local pkg_dir = regexr("`c(pwd)'", "/qa$", "")
 tempfile base
 local work "`base'_v200rwork"
 capture mkdir "`work'"
-capture mkdir "`work'/plus"
-capture mkdir "`work'/personal"
 capture mkdir "`work'/run"
-mata: assert(direxists(st_local("work") + "/plus") & direxists(st_local("work") + "/run"))
-local oldplus : sysdir PLUS
-local oldpersonal : sysdir PERSONAL
-sysdir set PLUS "`work'/plus"
-sysdir set PERSONAL "`work'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
+mata: assert(direxists(st_local("work") + "/run"))
+do _datamap_qa_install.do "`2'"
 local tests = 0
 local pass = 0
 local fail = 0
@@ -898,7 +890,10 @@ capture noisily {
     mata: b = _vr_fbody(st_local("v"), "_dmv_isdatefmt"); assert(b != "")
     mata: assert(b == _vr_fbody(st_local("s"), "_dms_isdatefmt"))
     mata: b = _vr_fbody(st_local("v"), "_dmv_datefmt"); assert(b != "")
-    mata: assert(b == _vr_fbody(st_local("s"), "_dms_datefmt"))
+    * The two isdatefmt bodies were compared above. Each datefmt must
+    * invoke its own file's copy. Normalize only that call's private name.
+    mata: assert(strpos(b, "_dmv_isdatefmt(f)") > 0)
+    mata: assert(subinstr(b, "_dmv_isdatefmt(f)", "_dms_isdatefmt(f)") == _vr_fbody(st_local("s"), "_dms_datefmt"))
     mata: b = _vr_fbody(st_local("d"), "_dmd_unquote"); assert(b != "")
     mata: assert(b == _vr_fbody(st_local("tb"), "_dmtb_unquote"))
     mata: assert(b == _vr_fbody(st_local("on"), "_dmon_unquote"))
@@ -967,8 +962,7 @@ else {
     display as result `"PASS: R7 helper copies and removed options"'
 }
 
-sysdir set PLUS "`oldplus'"
-sysdir set PERSONAL "`oldpersonal'"
-display "RESULT: test_datamap_v200_link_qa tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamap_v200_link_qa tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 log close main
 if `fail' exit 1

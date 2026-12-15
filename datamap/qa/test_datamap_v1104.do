@@ -10,15 +10,13 @@ set linesize 255
 
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'" scratch
 
 local test_count = 0
 local pass_count = 0
 local fail_count = 0
 
-local W "`c(tmpdir)'/v1104"
+local W "`qa_tmp'/v1104"
 capture mkdir "`W'"
 macro drop DATAMAP_DQ
 
@@ -499,5 +497,6 @@ foreach f of local files {
 }
 capture rmdir "`W'"
 
-display as text _newline "RESULT: test_datamap_v1104 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_v1104 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1

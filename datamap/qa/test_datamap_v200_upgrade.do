@@ -33,8 +33,7 @@ local fail_count = 0
 local qa_dir  "`c(pwd)'"
 local pkg_dir "`qa_dir'/.."
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
+do _datamap_qa_install.do "`2'"
 
 do "`qa_dir'/_qa_md.do"
 
@@ -265,9 +264,11 @@ else {
 display as text "datamap v200 upgrade tests: `pass_count' passed, `fail_count' failed"
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_datamap_v200_upgrade tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    local qa_result "RESULT: test_datamap_v200_upgrade tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    include _qa_result.do
     exit 9
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_datamap_v200_upgrade tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_v200_upgrade tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 exit 0

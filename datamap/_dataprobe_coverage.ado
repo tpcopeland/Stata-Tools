@@ -1,4 +1,4 @@
-*! _dataprobe_coverage Version 2.1.1  2026/11/30
+*! _dataprobe_coverage Version 2.1.2  2026/12/15
 *! dataprobe coverage(): delivered-file date coverage (a band family)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -276,12 +276,23 @@ program define _dataprobe_coverage, rclass
         if "`parseonly'" == "" {
             local lotxt = strtrim(string(`lo_num', "`dfmt'"))
             local hitxt = strtrim(string(`hi_num', "`dfmt'"))
+            // A daily display drops fractional days. An expectation
+            // also identifies the gate in dataqa, so keep those bounds.
+            foreach edge in lo hi {
+                if ``edge'_num' != floor(``edge'_num') {
+                    local value = strtrim(string(``edge'_num', "%21.0g"))
+                    if real("`value'") != ``edge'_num' local value = string(``edge'_num', "%21x")
+                    local `edge'txt "``edge'txt' (`value')"
+                }
+            }
             local gtxt = strtrim(string(`gap', "%12.0g"))
+            if real("`gtxt'") != `gap' local gtxt "`gap'"
             tempname qlo qhi
             quietly summarize `cvar', detail
             local n = r(N)
-            local dmin = r(min)
-            local dmax = r(max)
+            tempname dmin dmax cut
+            scalar `dmin' = r(min)
+            scalar `dmax' = r(max)
             tempname q1 q99
             scalar `q1' = r(p1)
             scalar `q99' = r(p99)
@@ -295,8 +306,8 @@ program define _dataprobe_coverage, rclass
                 local firsttxt = strtrim(string(`dmin', "`dfmt'"))
                 local lasttxt = strtrim(string(`dmax', "`dfmt'"))
             }
-            local emin = `dmin'
-            local emax = `dmax'
+            local emin "`dmin'"
+            local emax "`dmax'"
             if `useq' & `n' > 0 {
                 // _pctile's default definition; missing dates are ignored
                 quietly _pctile `cvar', percentiles(`=100 * `endq'' `=100 * (1 - `endq')')
@@ -304,8 +315,8 @@ program define _dataprobe_coverage, rclass
                 scalar `qhi' = r(r2)
                 local pplo = strtrim(string(100 * `endq', "%9.4g"))
                 local pphi = strtrim(string(100 * (1 - `endq'), "%9.4g"))
-                local emin = `qlo'
-                local emax = `qhi'
+                local emin "`qlo'"
+                local emax "`qhi'"
                 if `mask' > 0 {
                     _dataprobe_qshow `cvar', value(`qlo') mask(`mask') stat(p`pplo')
                     local firsttxt "p`pplo' `r(s)'"
@@ -375,13 +386,14 @@ program define _dataprobe_coverage, rclass
                     local opct "`r(pcttxt)'"
                     local om = r(masked)
                     if !`om' & `nout' >= 1 local mins = `nout'
-                    if !`om' local onum = `nout' / `n'
-                    local ttxt = strtrim(string(100 * `tail', "%9.2g"))
+                    if !`om' local onum "`nout' / `n'"
+                    _dataprobe_sharetxt `tail'
+                    local ttxt "`r(text)'"
                     // a masked share is left out: the count says what can be said
                     local oshr = cond(`om', "", " (`opct')")
                     local obs "`ocnt' dates`oshr' outside"
-                    local exp "at most `ttxt'% outside [`lotxt', `hitxt']"
-                    local msg `"`pfx'coverage(`ck'): `ocnt' of `dv' dates`oshr' outside [`lotxt', `hitxt'], tail allows `ttxt'%"'
+                    local exp "at most `ttxt' outside [`lotxt', `hitxt']"
+                    local msg `"`pfx'coverage(`ck'): `ocnt' of `dv' dates`oshr' outside [`lotxt', `hitxt'], tail allows `ttxt'"'
                     if "`sides'" != "" {
                         // each side is masked against the outside count it
                         // adds up to, so a small side withholds the other
@@ -404,11 +416,11 @@ program define _dataprobe_coverage, rclass
                             local stxt "`slo' before `lotxt', `shi' after `hitxt'"
                         }
                         local obs "`ocnt' dates`oshr' outside (`stxt')"
-                        local msg `"`pfx'coverage(`ck'): `ocnt' of `dv' dates`oshr' outside [`lotxt', `hitxt'] (`stxt'), tail allows `ttxt'%"'
+                        local msg `"`pfx'coverage(`ck'): `ocnt' of `dv' dates`oshr' outside [`lotxt', `hitxt'] (`stxt'), tail allows `ttxt'"'
                     }
                 }
                 else if "`ck'" == "late_end" {
-                    local cut = `hi_num' - `gap'
+                    scalar `cut' = `hi_num' - `gap'
                     local ok = (`emax' >= `cut')
                     local cuttxt = strtrim(string(`cut', "`dfmt'"))
                     local obs "last `lasttxt'"
@@ -427,7 +439,7 @@ program define _dataprobe_coverage, rclass
                     else local msg `"`pfx'coverage(`ck'): `dv' ends before `cuttxt' = `hitxt' - `gtxt' `gunit' (last `lasttxt'); truncated delivery?"'
                 }
                 else if "`ck'" == "early_start" {
-                    local cut = `lo_num' + `gap'
+                    scalar `cut' = `lo_num' + `gap'
                     local ok = (`emin' <= `cut')
                     local cuttxt = strtrim(string(`cut', "`dfmt'"))
                     local obs "first `firsttxt'"

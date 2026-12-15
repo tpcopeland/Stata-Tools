@@ -1,4 +1,4 @@
-*! datamvp Version 2.1.1  2026/11/30
+*! datamvp Version 2.1.2  2026/12/15
 *! Fork of mvpatterns 2.0.0 by Jeroen Weesie (STB-61: dm91)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Missing value pattern analysis with enhanced features
@@ -15,7 +15,13 @@ program define datamvp, rclass byable(onecall)
         set varabbrev off
         capture noisily {
             mata: st_local("_nomask_explicit", strofreal(_datamap_nomask_explicit(st_local("0"))))
-            syntax [anything(everything)] [, SAFE *]
+            syntax [anything(everything)] [, SAFE GENerate(name) SAVE(string) GSAVing(string asis) *]
+            // A second group would overwrite the first group's file or
+            // frame, or fail after generating variables for just one group.
+            if "`generate'" != "" | `"`macval(save)'"' != "" | `"`macval(gsaving)'"' != "" {
+                di as err "generate(), save(), and gsaving() may not be combined with by:"
+                exit 198
+            }
             local _safe = ("`safe'" != "")
             // the body's session-default read, so the same calls fail
             if `"$DATAMAP_DQ"' != "" & !`_safe' {
@@ -72,6 +78,22 @@ program define _datamvp_safe_gvchk
             exit 198
         }
     }
+end
+
+* Read the native graph's saving() option without disturbing the command's
+* parsed varlist, if/in qualifiers or other graph options.
+capture program drop _datamvp_graphsave
+program define _datamvp_graphsave, nclass
+    version 16.0
+    local _vao = c(varabbrev)
+    set varabbrev off
+    capture noisily {
+        syntax [, SAVing(string asis) *]
+        c_local _passsave `"`macval(saving)'"'
+    }
+    local rc = _rc
+    set varabbrev `_vao'
+    if `rc' exit `rc'
 end
 
 * The command body: byable(recall), reached through datamvp above.
@@ -157,6 +179,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
     * Session defaults from dataqa set: explicit option > session default
     // an explicit nomaskrare turns the session masking off, mincell() included
     local _safe = ("`safe'" != "")
+    local _protect_ledger = 0
     if `"$DATAMAP_DQ"' != "" {
         // under nomaskrare the session string was never read (1.x); it is
         // read now only to find safe, which nomaskrare cannot turn off
@@ -167,6 +190,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
         }
         else _datamap_dqdefaults
         if !`_dqrc' & r(safe) == 1 local _safe = 1
+        if !`_dqrc' local _protect_ledger = (`"`r(ledger)'"' != "" | `"`r(baseledger)'"' != "")
         if !`_nomask_explicit' {
             if r(maskrare) & "`maskrare'" == "" local maskrare "maskrare"
             if `mincell' == -999999999 & r(mincell) >= 0 local mincell = r(mincell)
@@ -352,23 +376,68 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
     }
 
     * Sanitize file paths (security)
-    if "`save'" != "" {
-        if regexm("`save'", "[;&|><\$\`]") {
+    local _savefile = 0
+    if `"`macval(save)'"' != "" {
+        if regexm(`"`macval(save)'"', "[;&|><\$\`]") | strpos(`"`macval(save)'"', char(34)) {
             di as err "save() contains invalid characters"
             exit 198
         }
-        // a frame name (no . / \) naming the frame in use: -frame drop-
-        // refused it and the command stopped r(119) with no message, after
-        // printing every table
-        if !(strpos("`save'", ".") | strpos("`save'", "/") | strpos("`save'", "\")) & "`save'" == c(frame) {
-            di as err "save(`save'): `save' is the current frame; name another frame or a file"
-            exit 198
+        local _savefile = strpos("`save'", ".") | strpos("`save'", "/") | strpos("`save'", "\")
+        if !`_savefile' {
+            // frame drop accepts a list, whereas frame put needs one name.
+            mata: st_local("_oneframe", strofreal(st_isname(st_local("save"))))
+            if !`_oneframe' {
+                di as err "save() requires a single frame name or a file path"
+                exit 198
+            }
+            if "`save'" == c(frame) {
+                di as err "save(`save'): `save' is the current frame; name another frame or a file"
+                exit 198
+            }
         }
     }
-    if `"`gsaving'"' != "" {
-        if regexm(`"`gsaving'"', "[;&|><\$\`]") {
+    local _gspec `"`macval(gsaving)'"'
+    if `"`macval(graphoptions)'"' != "" {
+        _datamvp_graphsave, `macval(graphoptions)'
+        if `"`macval(_passsave)'"' != "" {
+            if _by() | `"`macval(_gspec)'"' != "" {
+                di as err "graphoptions(saving()) may not be combined with by: or gsaving()"
+                exit 198
+            }
+            local _gspec `"`macval(_passsave)'"'
+        }
+    }
+    if `"`macval(_gspec)'"' != "" {
+        if regexm(`"`macval(_gspec)'"', "[;&|><\$\`]") {
             di as err "gsaving() contains invalid characters"
             exit 198
+        }
+        gettoken _gfile _grest : _gspec, parse(",")
+        // Graph save strips outer blanks even inside quotes. Compare that
+        // same filename before checking the suffix and the active ledger.
+        local _gfile = strtrim(`"`macval(_gfile)'"')
+    }
+    if `_savefile' | `"`macval(_gfile)'"' != "" {
+        mata: _datamvp_checkpaths(`_savefile')
+        if `_sourcehit' {
+            di as err "save() or gsaving() would overwrite the dataset in memory; name another file"
+            exit 198
+        }
+        if `_outputhit' {
+            di as err "save() and gsaving() require separate files"
+            exit 198
+        }
+        // Check both paths before the first write, including the default
+        // extensions Stata adds to a suffixless file name.
+        if `_protect_ledger' {
+            foreach dest in save _gfile {
+                if "`dest'" == "save" & !`_savefile' continue
+                local path : copy local `dest'
+                if `"`macval(path)'"' == "" continue
+                mata: st_local("_ext", pathsuffix(st_local("path")))
+                if "`_ext'" == "" local path = "`path'" + cond("`dest'" == "save", ".dta", ".gph")
+                _dataqa_outputok, output(`"`path'"') who(datamvp)
+            }
         }
     }
 
@@ -1416,6 +1485,16 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
     * failures must not strand it, so all returns are posted at the gate below.
     local _return_ready = 1
 
+    * Mark the exact pattern rows retained by the masked table. The
+    * faceted graph extends each decision to all rows of that pattern.
+    if `_m' > 0 & ((`_safe' & "`save'" != "") | "`graphtype'" == "patterns") {
+        tempvar _shown
+        quietly generate byte `_shown' = 0
+        foreach _k of local _shownord {
+            quietly replace `_shown' = 1 if `order' == `_k'
+        }
+    }
+
     * ===================================================================
     * Generate missingness indicators
     * ===================================================================
@@ -1488,6 +1567,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
         preserve
         local _owned_preserved = 1
         qui keep if `isf'
+        if `_safe' qui keep if `_shown'
         qui keep `mv_patt' `mv_n' `ng' `patpct' `cpct' `order'
         qui rename `mv_patt' pattern
         qui rename `mv_n' nmiss
@@ -1502,30 +1582,32 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
         * (2.1.1, F11: the file was rebuilt from the mask alone, and wrote
         * the patterns beyond top() one by one.)
         if `_safe' {
-            qui gen byte _keep = 0
-            foreach _k of local _shownord {
-                qui replace _keep = 1 if `order' == `_k'
+            // keep retains the caller's metadata. A frame also inherits
+            // unused value-label definitions after all source columns go.
+            label data ""
+            label drop _all
+            local _chars : char _dta[]
+            foreach _char of local _chars {
+                char _dta[`_char']
             }
-            qui keep if _keep
-            qui drop _keep cumpct
+            qui drop cumpct
         }
         qui drop `order'
         qui compress
         
         * Check if it's a frame name or filename
-        if strpos("`save'", ".") > 0 | strpos("`save'", "/") > 0 | strpos("`save'", "\") > 0 {
+        if `_savefile' {
             save "`save'", replace
             di _n as txt "Patterns saved to: {res}`save'"
         }
         else {
             * Frames require Stata 16+
             if c(stata_version) >= 16 {
-                capture frame drop `save'
-                local _drop_save_frame_rc = _rc
-                if `_drop_save_frame_rc' != 0 & `_drop_save_frame_rc' != 111 {
-                    exit `_drop_save_frame_rc'
-                }
-                frame put *, into(`save')
+                // The new frame must not retain the source file as its
+                // backing dataset. Otherwise a later save, replace can
+                // overwrite that input with the derived pattern rows.
+                macro drop S_FN S_FNDATE
+                frame copy `c(frame)' `save', replace
                 di _n as txt "Patterns saved to frame: {res}`save'"
             }
             else {
@@ -1939,63 +2021,47 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
 
             * Handle gby() option for patterns - faceted display
             if "`gby'" != "" {
-                * Need to recalculate patterns by group
-                restore, preserve
                 qui keep if `touse'
 
-                * Create pattern data by group
+                * Count the same pattern strings used by the table within
+                * each group. A pooled pattern is ineligible in every panel.
                 qui {
-                    * Keep needed variables
-                    keep `varlist' `gby' `gby_grp'
-
-                    * Create pattern string (tempvars: a varlist or gby()
-                    * variable named _mv_n or _ng blocked the gen, r(110))
-                    tempvar _g_patt _g_mvn _g_ng _g_isf _g_id _g_ord _g_pid
-                    local nskip = cond("`skip'" != "", int((`nvar'-1)/5), 0)
-                    local nstr = `nvar' + `nskip'
-                    gen str`nstr' `_g_patt' = ""
-                    gen int `_g_mvn' = 0
-
-                    tokenize `varlist'
-                    forv i = 1/`nvar' {
-                        if "`skip'" != "" & `i' > 1 & mod(`i'-1,5) == 0 {
-                            replace `_g_patt' = `_g_patt' + " "
-                        }
-                        replace `_g_patt' = `_g_patt' + cond(missing(``i''), ".", "+")
-                        replace `_g_mvn' = `_g_mvn' + cond(missing(``i''), 1, 0)
+                    tempvar _g_ng _g_ord _g_pid
+                    if `_m' > 0 {
+                        bysort `grpseq' (`_shown'): keep if `_shown'[_N]
+                    }
+                    keep `mv_patt' `mv_n' `gby_grp'
+                    local _npwh = 0
+                    if _N {
+                        bysort `gby_grp' `mv_patt': gen long `_g_ng' = _N
+                        by `gby_grp' `mv_patt': keep if _n == 1
+                        keep if `_g_ng' >= `minfreq'
+                        if `minmissing' >= 0 keep if `mv_n' >= `minmissing'
+                        if `maxmissing' >= 0 keep if `mv_n' <= `maxmissing'
+                        count if `_g_ng' < `_m'
+                        local _npwh = r(N)
+                        drop if `_g_ng' < `_m'
                     }
 
-                    * Calculate pattern frequencies by group
-                    bys `gby' `_g_patt': gen long `_g_ng' = _N
-                    bys `gby' `_g_patt': gen byte `_g_isf' = (_n == 1)
-                    keep if `_g_isf'
-                    // under masking a group's pattern below m is not drawn
-                    count if `_g_ng' < `_m'
-                    local _npwh = r(N)
-                    drop if `_g_ng' < `_m'
-
                     * Get group labels (use pre-extracted texts)
-                    gen int `_g_id' = .
                     tempname pattern_gby_label
                     forvalues _gbi = 1/`gby_nlev' {
-                        replace `_g_id' = `_gbi' if `gby_grp' == `_gbi'
                         mata: st_vlmodify(st_local("pattern_gby_label"), ///
                             `_gbi', st_local("_gby_gt_`_gbi'"))
                     }
-                    label values `_g_id' `pattern_gby_label'
+                    label values `gby_grp' `pattern_gby_label'
 
-                    * Keep top patterns per group
-                    * the pattern string breaks the remaining ties, which otherwise
-                    * fell in arbitrary order at the top() cut
-                    bys `gby' (`_g_ng' `_g_mvn' `_g_patt'): gen int `_g_ord' = _N - _n + 1
-                    keep if `_g_ord' <= `top'
-
-                    * Create pattern ID
-                    bys `gby' (`_g_ord'): gen str8 `_g_pid' = "P" + string(_n)
-
-                    * Get first pattern for note (overall most common)
-                    gsort -`_g_ng' `_g_mvn' `_g_patt'
-                    local pat1 = `_g_patt'[1]
+                    * Break frequency ties in the table's order.
+                    local _different = 0
+                    if _N {
+                        gsort `gby_grp' -`_g_ng' `mv_n' `mv_patt'
+                        by `gby_grp': gen long `_g_ord' = _n
+                        keep if `_g_ord' <= `top'
+                        gen str12 `_g_pid' = "P" + strtrim(string(`_g_ord', "%10.0f"))
+                        local pat1 = `mv_patt'[1]
+                        count if `_g_ord' == 1 & `mv_patt' != `mv_patt'[1]
+                        local _different = r(N) > 0
+                    }
                 }
 
                 * Put graph-level titles inside by() so facet labels remain visible.
@@ -2019,17 +2085,19 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                     local pat1_display "`pat1_display'..."
                 }
 
-                * Draw faceted pattern chart
+                * A by() note is repeated verbatim in every panel.
+                local patnote "P1=`pat1_display'"
+                if `_different' local patnote "Patterns ranked within each group"
                 if _N == 0 {
-                    di as txt "(graph not drawn: every pattern has a frequency below `_m' in its group)"
+                    di as txt "(graph not drawn: no group patterns meet the display criteria)"
                 }
                 else {
                     `barcmd' `_g_ng', over(`_g_pid', sort(`_g_ord') label(labsize(`patlabsz'))) ///
-                        by(`_g_id', note("") `macval(patby_titleopts)' ///
+                        by(`gby_grp', note("") `macval(patby_titleopts)' ///
                             `macval(patby_subtitleopts)') ///
                         ytitle("Frequency") ///
                         blabel(bar, format(%9.0fc) size(tiny)) ///
-                        note("P1=`pat1_display'", size(vsmall)) ///
+                        note("`patnote'", size(vsmall)) ///
                         bar(1, color(`barcolor')) ///
                         `schemeopts' `nameopts' `savingopts' `drawopts' `graphoptions'
                 }
@@ -2044,11 +2112,6 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                 // the pooled small total
                 local _npwh = 0
                 if `_m' > 0 {
-                    tempvar _shown
-                    qui gen byte `_shown' = 0
-                    foreach _k of local _shownord {
-                        qui replace `_shown' = 1 if `order' == `_k'
-                    }
                     qui count if !`_shown'
                     local _npwh = r(N)
                     qui keep if `_shown'
@@ -2130,10 +2193,9 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
             qui {
                 keep if `touse'
 
-                * Sort by pattern if requested
-                if `matsort' {
-                    sort `mv_n' `mv_patt'
-                }
+                * The preceding frequency table reordered the rows.
+                * Restore the input order before drawing or sampling.
+                sort `_sortindex'
 
                 * Sample if needed
                 if `use_sample' {
@@ -2142,6 +2204,9 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                     sample `sample_n', count
                     set rngstate `_rngstate'
                 }
+
+                if `matsort' sort `mv_n' `mv_patt' `_sortindex'
+                else if `use_sample' sort `_sortindex'
 
                 * Create observation ID
                 gen long `obsid' = _n
@@ -2432,6 +2497,8 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
     if `rc' exit `rc'
 end
 
+capture mata: mata drop _datamvp_savepath()
+capture mata: mata drop _datamvp_checkpaths()
 capture mata: mata drop _dmvp_colmiss()
 capture mata: mata drop _dmvp_patt()
 capture mata: mata drop _dmvp_mono()
@@ -2445,6 +2512,58 @@ capture mata: mata drop _datamvp_str_levels()
 capture mata: mata drop _datamvp_pieces()
 capture mata: mata drop _datamvp_rjust()
 mata:
+// As in _datamap_canon(), resolve .. lexically. Mata's pwd() after a
+// directory change to "sub/.." can retain "sub" in the path on Stata 17.
+string scalar _datamvp_savepath(string scalar file, string scalar suffix)
+{
+    string scalar p, here, segment
+    string rowvector parts
+    real scalar j
+    if (file == "") return("")
+    p = subinstr(strtrim(file), char(92), "/")
+    if (pathsuffix(p) == "") p = p + suffix
+    if (substr(p, 1, 2) == "~/") {
+        here = pwd()
+        if (_chdir("~") == 0) {
+            p = pwd() + substr(p, 2, .)
+            chdir(here)
+        }
+    }
+    if (!pathisabs(p)) p = pwd() + "/" + p
+    p = subinstr(p, char(92), "/")
+    parts = J(1, 0, "")
+    while (p != "") {
+        j = strpos(p, "/")
+        if (!j) {
+            segment = p
+            p = ""
+        }
+        else {
+            segment = substr(p, 1, j - 1)
+            p = substr(p, j + 1, .)
+        }
+        if (segment == "." | segment == "") continue
+        if (segment == "..") {
+            if (cols(parts) > 1) parts = parts[|1 \ cols(parts) - 1|]  // stata-dev-ignore: shape-dispatch — removes a path segment for "..", no layout choice
+            else parts = J(1, 0, "")
+            continue
+        }
+        parts = parts, segment
+    }
+    p = invtokens(parts, "/")
+    return(c("os") == "Unix" ? p : ustrlower(p))
+}
+
+void _datamvp_checkpaths(real scalar savefile)
+{
+    string scalar src, patterns, plot
+    src = _datamvp_savepath(c("filename"), ".dta")
+    patterns = (savefile ? _datamvp_savepath(st_local("save"), ".dta") : "")
+    plot = _datamvp_savepath(st_local("_gfile"), ".gph")
+    st_local("_sourcehit", strofreal(src != "" & (src == patterns | src == plot)))
+    st_local("_outputhit", strofreal(savefile & patterns == plot))
+}
+
 // Print s right-justified in w display columns (no newline), as display
 // %ws does, without passing s through a display directive.
 void _datamvp_rjust(string scalar s, real scalar w)

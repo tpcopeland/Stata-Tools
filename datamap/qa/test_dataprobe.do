@@ -8,12 +8,10 @@ version 16.0
 *   every gate (pass + r(9) fail), warn downgrade, single() preservation,
 *   patterns skip-when-absent, saving() output, and the touse-leak regression.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'" scratch
 
 * === Tally helper (globals so the helper can update counts) ===
 global TC 0
@@ -878,7 +876,7 @@ _dc `=_rc' "maskrare: masked shares never print as .% (header, QUICK REFERENCE, 
 set linesize `_ls0'
 
 * keyset(): a quoted filename holding a comma and a space reaches the helper whole
-local dca_kf "`c(tmpdir)'/dca keys,1.dta"
+local dca_kf "`qa_tmp'/dca keys,1.dta"
 clear
 set obs 9
 gen long id = _n
@@ -916,9 +914,11 @@ capture erase "`dca_kf'"
 display as result "Results: $PASS/$TC passed, $FAIL failed"
 if $FAIL > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_dataprobe tests=$TC pass=$PASS fail=$FAIL"
+    local qa_result "RESULT: test_dataprobe tests=$TC pass=$PASS fail=$FAIL"
+    include _qa_result.do
     exit 1
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_dataprobe tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataprobe tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 exit 0

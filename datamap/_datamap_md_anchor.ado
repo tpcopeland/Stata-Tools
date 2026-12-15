@@ -1,4 +1,4 @@
-*! _datamap_md_anchor Version 2.1.1  2026/11/30
+*! _datamap_md_anchor Version 2.1.2  2026/12/15
 *! The Markdown link anchor of a datamap dataset heading
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

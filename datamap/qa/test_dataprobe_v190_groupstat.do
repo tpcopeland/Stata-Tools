@@ -15,17 +15,7 @@ local pkg_dir = regexr("`c(pwd)'", "/qa$", "")
 tempfile base
 local work "`base'_v190gs"
 capture mkdir "`work'"
-capture mkdir "`work'/plus"
-capture mkdir "`work'/personal"
-mata: assert(direxists(st_local("work") + "/plus") & direxists(st_local("work") + "/personal"))
-local oldplus : sysdir PLUS
-local oldpersonal : sysdir PERSONAL
-sysdir set PLUS "`work'/plus"
-sysdir set PERSONAL "`work'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global TC 0
 global PASS 0
 global FAIL 0
@@ -516,6 +506,9 @@ program define _u_cfled
     quietly use `"`fb'"', clear
     drop observed_num
     if "`nosig'" != "" drop signature
+    unab _cols : _all
+    quietly describe using `"`ta'"', varlist
+    assert _N == r(N) & "`_cols'" == "`r(varlist)'"
     quietly cf _all using `"`ta'"'
 end
 
@@ -819,7 +812,7 @@ capture noisily {
         }
         else {
             quietly count if g == "`lv'"
-            assert r(N) >= 5
+            assert !missing(r(N)) & r(N) >= 5
         }
         local cn1 = strtrim(substr(`"`LL`i''"', 19, 10))
         quietly count if g == "`lv'" & !missing(y)
@@ -928,8 +921,7 @@ capture noisily {
 local rc = _rc
 _u_tally `rc' "U4 profile-mode and gatesonly ledger rows agree; row order of the data is irrelevant"
 
-sysdir set PLUS "`oldplus'"
-sysdir set PERSONAL "`oldpersonal'"
-display "RESULT: test_dataprobe_v190_groupstat tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataprobe_v190_groupstat tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL exit 1

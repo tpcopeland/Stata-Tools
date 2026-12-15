@@ -54,16 +54,7 @@ local pkg_dir = regexr("`c(pwd)'", "/qa$", "")
 tempfile base
 local W "`base'_v210be"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-local oldplus : sysdir PLUS
-local oldpersonal : sysdir PERSONAL
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
+do _datamap_qa_install.do "`2'"
 local tests = 0
 local pass = 0
 local fail = 0
@@ -185,12 +176,12 @@ capture noisily {
     use "`W'/b1g.dta", clear
     foreach fam in rule inrange stat notmissing isid binary allowed regex review complete events nodups expectn {
         quietly count if family == "`fam'"
-        assert r(N) >= 6
+        assert !missing(r(N)) & r(N) >= 6
     }
     quietly count if status == "pass"
-    assert r(N) > 0
+    assert !missing(r(N)) & r(N) > 0
     quietly count if status == "warn"
-    assert r(N) > 0
+    assert !missing(r(N)) & r(N) > 0
 }
 local rc = _rc
 local ++tests
@@ -240,9 +231,9 @@ capture noisily {
     use "`W'/b2g.dta", clear
     * the group with no failing row passes rule(pos)
     quietly count if family == "rule" & status == "pass"
-    assert r(N) >= 1
+    assert !missing(r(N)) & r(N) >= 1
     quietly count if family == "rule" & status == "warn"
-    assert r(N) >= 1
+    assert !missing(r(N)) & r(N) >= 1
 }
 local rc = _rc
 local ++tests
@@ -271,6 +262,9 @@ capture noisily {
     local sb1 : sortedby
     assert "`sb1'" == "`sb0'"
     * the same rows in the same order
+    unab _cols : _all
+    quietly describe using "`before'", varlist
+    assert _N == r(N) & "`_cols'" == "`r(varlist)'"
     cf _all using "`before'"
     * already in group order: no sort needed, same rows
     sort g _ord
@@ -281,6 +275,9 @@ capture noisily {
     quietly save "`la'"
     use "`W'/b3b.dta", clear
     quietly keep family label status observed observed_num message grp
+    unab _cols : _all
+    quietly describe using "`la'", varlist
+    assert _N == r(N) & "`_cols'" == "`r(varlist)'"
     cf _all using "`la'"
 }
 local rc = _rc
@@ -405,7 +402,7 @@ capture noisily {
     _dataprobe_byhits mark g if v > 3, groups(2 5 7) replace(m)
     assert m == cond(inlist(g, 2, 5, 7) & v > 3, 1, m0)
     quietly count if m == 1
-    assert r(N) > 0
+    assert !missing(r(N)) & r(N) > 0
     * a group variable that is not the blocks 1..G is an error
     quietly replace g = 9 in 30
     sort r0
@@ -449,6 +446,9 @@ capture noisily {
     tempfile before6
     quietly save "`before6'"
     dataprobe, gatesonly by(g) `GB6'
+    unab _cols : _all
+    quietly describe using "`before6'", varlist
+    assert _N == r(N) & "`_cols'" == "`r(varlist)'"
     cf _all using "`before6'"
     * a whole-sample family after the loop: its row is the ungrouped call's
     quietly generate long pid = ceil(_n / 3)
@@ -469,6 +469,9 @@ capture noisily {
     quietly keep if family == "intervals"
     quietly keep family label status observed observed_num message
     assert _N >= 1
+    unab _cols : _all
+    quietly describe using "`i6'", varlist
+    assert _N == r(N) & "`_cols'" == "`r(varlist)'"
     cf _all using "`i6'"
 }
 local rc = _rc
@@ -520,10 +523,16 @@ capture noisily {
     dataprobe, gatesonly by(g) `GATE' `FAM' warn ledger("`W'/b7g.dta")
     local sb1 : sortedby
     assert "`sb1'" == "`sb0'"
+    unab _cols : _all
+    quietly describe using "`before7'", varlist
+    assert _N == r(N) & "`_cols'" == "`r(varlist)'"
     cf _all using "`before7'"
     dataprobe, gatesonly `GATE' `FAM' warn ledger("`W'/b7u.dta")
     * profile path: grouped against ungrouped
     dataprobe x v z, by(g) `GATE' `FAM' warn ledger("`W'/b7p.dta")
+    unab _cols : _all
+    quietly describe using "`before7'", varlist
+    assert _N == r(N) & "`_cols'" == "`r(varlist)'"
     cf _all using "`before7'"
     dataprobe x v z, `GATE' `FAM' warn ledger("`W'/b7q.dta")
     foreach pr in "b7g b7u" "b7p b7q" {
@@ -535,13 +544,16 @@ capture noisily {
         * every family ran
         foreach f in jumps heaping sets constant intervals groupstat {
             quietly count if family == "`f'"
-            assert r(N) >= 1
+            assert !missing(r(N)) & r(N) >= 1
         }
         tempfile u7
         quietly save "`u7'"
         use "`W'/`ga'.dta", clear
         quietly keep if inlist(family, "jumps", "heaping", "sets", "constant", "intervals", "groupstat")
         quietly keep family label variable status observed observed_num expected n_scope minshown obs_masked message
+        unab _cols : _all
+        quietly describe using "`u7'", varlist
+        assert _N == r(N) & "`_cols'" == "`r(varlist)'"
         cf _all using "`u7'"
         display as text "  B7 `ga' = `ua': " _N " whole-sample rows agree"
     }
@@ -914,8 +926,7 @@ else {
 
 quietly cd "`cwd0'"
 macro drop DATAMAP_DQ
-sysdir set PLUS "`oldplus'"
-sysdir set PERSONAL "`oldpersonal'"
-display "RESULT: test_datamap_v210_by_engine tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamap_v210_by_engine tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 log close main
 if `fail' exit 1

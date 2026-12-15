@@ -1,4 +1,4 @@
-*! _dataprobe_exprarg Version 2.1.1  2026/11/30
+*! _dataprobe_exprarg Version 2.1.2  2026/12/15
 *! Expression arguments for dataprobe stat() and byrule() aggregates
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass (internal helper; results by c_local)

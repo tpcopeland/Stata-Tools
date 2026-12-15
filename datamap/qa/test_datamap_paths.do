@@ -15,14 +15,7 @@ local pkg_dir "`qa_dir'/.."
 local tmp_dir "`qa_dir'/data"
 
 capture mkdir "`tmp_dir'"
-capture ado uninstall datamap
-capture noisily net install datamap, from("`pkg_dir'") replace
-local install_rc = _rc
-if `install_rc' {
-    display as error "local datamap install failed with rc `install_rc'"
-    exit `install_rc'
-}
-
+do _datamap_qa_install.do "`2'"
 local test_count = 0
 local pass_count = 0
 local fail_count = 0
@@ -111,6 +104,7 @@ foreach f in "`input'" "`map_output'" "`map_meta'" "`dict_output'" "`dict_meta'"
     capture erase `"`f'"'
 }
 
-display "RESULT: test_datamap_paths tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_paths tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1
 exit 0

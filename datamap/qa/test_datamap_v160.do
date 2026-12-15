@@ -31,9 +31,7 @@ local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
 local tmp_dir "`qa_dir'/data"
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
+do _datamap_qa_install.do "`2'"
 do "`qa_dir'/_qa_md.do"
 
 capture program drop _v160_record
@@ -549,7 +547,8 @@ capture erase "`tmp_dir'/_v160_other.dta"
 **# summary
 display as text "test_datamap_v160: `pass_count'/`test_count' passed"
 local fail_count = `test_count' - `pass_count'
-display "RESULT: test_datamap_v160 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_v160 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `pass_count' < `test_count' {
     display as error "test_datamap_v160 FAILED"
     exit 9

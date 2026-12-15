@@ -6,9 +6,7 @@ set more off
 capture log close _all
 log using test_datamvp_fixture_reshape_state.log, text replace
 local pkg_dir=substr("`c(pwd)'",1,strlen("`c(pwd)'")-3)
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'"
 do _qa_fx_a7.do
 do _qa_state.do
 * Native inventory: installed base/r/reshape.ado globals/drop at9,190,257,898,
@@ -817,6 +815,7 @@ foreach g of local native {
     if `_sess_had_`g'' mata: st_global(st_local("g"), st_local("_sess_old_" + st_local("g")))
     else macro drop `g'
 }
-display "RESULT: test_datamvp_fixture_reshape_state tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamvp_fixture_reshape_state tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 log close
 if `fail' exit 1

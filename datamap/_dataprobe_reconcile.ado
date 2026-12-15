@@ -1,4 +1,4 @@
-*! _dataprobe_reconcile Version 2.1.1  2026/11/30
+*! _dataprobe_reconcile Version 2.1.2  2026/12/15
 *! dataprobe reconcile(): row, id and total conservation against a saved file
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)
@@ -82,7 +82,7 @@ program define _dataprobe_reconcile, rclass
         }
         local expect = lower(strtrim("`expect'"))
         if "`expect'" == "" local expect "eq"
-        if !inlist("`expect'", "eq", "le", "ge") | `tol' < 0 {
+        if !inlist("`expect'", "eq", "le", "ge") | `tol' < 0 | missing(`tol') {
             display as error "reconcile(): expect() must be eq, le, or ge and tol() 0 or more"
             exit 198
         }
@@ -199,7 +199,8 @@ program define _dataprobe_reconcile, rclass
                         forvalues j = 1/`nsum' {
                             local v : word `j' of `sum'
                             quietly summarize `v', meanonly
-                            local `s'S`j' = cond(r(N) == 0, 0, r(sum))
+                            tempname `s'S`j'
+                            scalar ``s'S`j'' = cond(r(N) == 0, 0, r(sum))
                         }
                         if "`by'" != "" {
                             sort `by'
@@ -259,14 +260,16 @@ program define _dataprobe_reconcile, rclass
                 }
                 else {
                     local j = substr("`q'", 2, .)
-                    local a = `mS`j''
-                    local b = `fS`j''
+                    local a "scalar(`mS`j'')"
+                    local b "scalar(`fS`j'')"
                     local qv : word `j' of `sum'
                     local qn "sum(`qv')"
                 }
-                local d = `a' - `b'
+                local d "(`a' - `b')"
                 local issum = (substr("`q'", 1, 1) == "s")
-                _dataprobe_rcok `a' `b' `expect' `=cond(`issum', `tol', 0)'
+                local tt = 0
+                if `issum' local tt "`tol'"
+                _dataprobe_rcok `a' `b' `expect' `tt'
                 local ok = r(ok)
                 local dir = cond(`d' < 0, "lower in memory", cond(`d' > 0, "higher in memory", "equal"))
                 local qm = 0
@@ -310,11 +313,11 @@ program define _dataprobe_reconcile, rclass
                 local ptxt = cond(`ok', "", "  [fails]")
                 display as text "  `qn': " as result "`obs'" as error "`ptxt'"
                 if !`ok' local ++nfail
-                local exp = "memory `_rel' `fbase'" + cond(`issum', ", tol " + strtrim(string(`tol', "%9.3g")), "")
+                local exp = "memory `_rel' `fbase'" + cond(`issum', ", tol `tol'", "")
                 local msg `"reconcile(`fbase'): `qn' — `obs', expected `exp'"'
                 // under the mask a total is never stored: its difference
                 // over the printed relative rate would give the file's total
-                local onum = cond(`issum' & `m' > 0, ., `d')
+                local onum "cond(`issum' & `m' > 0, ., `d')"
                 frame post `rf' ("reconcile") ("`kind'") (`ok') ("`fbase' `qn'") ("`qv'") ///
                     ("") ("`obs'") (`onum') ("`exp'") (`nscope') ("") (`"`macval(msg)'"') (`mins') (`qm')
             }
@@ -345,7 +348,8 @@ program define _dataprobe_reconcile, rclass
                         else local pr "`gs`=substr("`q'", 2, .)''"
                         tempvar x_`q'
                         local issum = (substr("`q'", 1, 1) == "s")
-                        local tt = cond(`issum', `tol', 0)
+                        local tt = 0
+                        if `issum' local tt "`tol'"
                         if "`expect'" == "eq" quietly generate byte `x_`q'' = abs(m`pr' - f`pr') > `tt' * abs(f`pr')
                         else if "`expect'" == "le" quietly generate byte `x_`q'' = (m`pr' - f`pr') > `tt' * abs(f`pr')
                         else quietly generate byte `x_`q'' = (m`pr' - f`pr') < -`tt' * abs(f`pr')
@@ -445,6 +449,7 @@ program define _dataprobe_reconcile, rclass
                         }
                         local obs "`gfs' of `G' groups fail"
                         local exp "memory `_rel' `fbase' in every group"
+                        if substr("`q'", 1, 1) == "s" local exp "`exp', tol `tol'"
                         local msg `"reconcile(`fbase'): `qn' by(`by') — `obs', expected `exp'"'
                         frame post `rf' ("reconcile") ("`kind'") (`ok') ("`fbase' `qn' by(`by')") ///
                             ("`qv'") ("") ("`obs'") (`gfn') ("`exp'") (`nscope') ("") ///

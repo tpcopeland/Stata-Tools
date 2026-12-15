@@ -43,21 +43,10 @@ capture log close _all
 log using "test_datamap_v210_final.log", replace text name(main)
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-* restored before the RESULT line so a runner's install sandbox stays in force
-local _old_plus : sysdir PLUS
-local _old_personal : sysdir PERSONAL
 tempfile base
 local W "`base'_v210fin"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global TC 0
 global PASS 0
 global FAIL 0
@@ -572,7 +561,7 @@ capture noisily {
     quietly summarize dy, meanonly
     local sumall = r(sum)
     quietly count if missing(dy)
-    assert r(N) >= 5
+    assert !missing(r(N)) & r(N) >= 5
     local f "`W'/s3b.log"
     _fn_cap "`f'" : dataprobe, maskrare mincell(5) gatesonly by(g) stat(sum dy 0 10 \ mean dy 0 0.1)
     assert `_fn_rc' == 9
@@ -629,7 +618,7 @@ capture noisily {
     local pm : word 2 of `r(r1)'
     quietly count if g == 1 & missing(z)
     local m1 = r(N)
-    assert reldif(real("`pm'"), `m1' / 100) < 1e-4
+    assert !missing(real("`pm'"), `m1' / 100) & reldif(real("`pm'"), `m1' / 100) < 1e-4
 }
 _ft `=_rc' "S3c groupstat(n pmiss:): no pmiss beside a withheld n, and the shown groups' rows never fall 1..m-1 short of N"
 
@@ -666,11 +655,10 @@ _ft `rc' "S5 dataqa flow report phase() tags the flow gate row; else the session
 **# Cleanup
 
 macro drop DATAMAP_DQ
-sysdir set PLUS `"`_old_plus'"'
-sysdir set PERSONAL `"`_old_personal'"'
 discard
 capture mata: mata drop _fn_has() _fn_lines() _fn_tabm()
 display as result "Results: $PASS/$TC passed, $FAIL failed"
-display "RESULT: test_datamap_v210_final tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_datamap_v210_final tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL > 0 exit 1

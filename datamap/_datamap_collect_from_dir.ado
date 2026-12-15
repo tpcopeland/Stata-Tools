@@ -1,4 +1,4 @@
-*! _datamap_collect_from_dir Version 2.1.1  2026/11/30
+*! _datamap_collect_from_dir Version 2.1.2  2026/12/15
 *! Shared datamap directory scanner
 *! Author: Timothy P Copeland, Karolinska Institutet
 

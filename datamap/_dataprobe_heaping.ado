@@ -1,4 +1,4 @@
-*! _dataprobe_heaping Version 2.1.1  2026/11/30
+*! _dataprobe_heaping Version 2.1.2  2026/12/15
 *! dataprobe heaping(): placeholder-date heaping on 1 January, the 1st, the 15th
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -52,7 +52,11 @@ program define _dataprobe_heaping, rclass
             }
         }
         local 0 `", `opts'"'
-        syntax [, FOLD(real 5) MAX(numlist max=3 >=0 <=1)]
+        syntax [, FOLD(real 5) MAX(string)]
+        if `"`max'"' != "" {
+            _dataprobe_numlist, max(`"`max'"')
+            local max "`r(values)'"
+        }
         if `fold' <= 0 | missing(`fold') {
             display as error "heaping(): fold() must be positive"
             exit 198
@@ -87,7 +91,7 @@ program define _dataprobe_heaping, rclass
                 local obs ""
                 local marks ""
                 forvalues j = 1/3 {
-                    local sh`j' = cond(`n' > 0, `c`j'' / `n', .)
+                    local sh`j' "cond(`n' > 0, `c`j'' / `n', .)"
                     // p`j' is the printed share: "5.00%", "[masked]" or "n/a"
                     _dataprobe_mshare `c`j'' `n' `mask'
                     local p`j' "`r(pcttxt)'"
@@ -113,7 +117,7 @@ program define _dataprobe_heaping, rclass
                     %10s "`p1'" as text "`f1'" as result %10s "`p2'" as text "`f2'" ///
                     as result %10s "`p3'" as text "`f3'"
                 local obs "Jan 1 `p1', 1st `p2', 15th `p3'"
-                local onum = cond(`sm1', ., `sh1')
+                local onum "cond(`sm1', ., `sh1')"
                 local rmsg `"`pfx'heaping(`dv'): `obs'"'
                 if "`marks'" != "" local rmsg `"`rmsg' (above `ftxt'x chance)"'
                 frame post `rf' ("heaping") ("review") (2) ("`dv'") ("`dv'") ///
@@ -128,7 +132,8 @@ program define _dataprobe_heaping, rclass
                     local lab3 "15th"
                     forvalues j = 1/3 {
                         if "`m`j''" == "" continue
-                        local exp = strtrim("`exp' `lab`j'' <= " + strtrim(string(100 * `m`j'', "%9.3g")) + "%")
+                        _dataprobe_sharetxt `m`j''
+                        local exp = strtrim("`exp' `lab`j'' <= `r(text)'")
                         if `n' == 0 | `sh`j'' > `m`j'' {
                             local ok = 0
                             local bad = strtrim("`bad' `lab`j'' `p`j''")

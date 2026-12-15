@@ -11,13 +11,10 @@ set linesize 255
 * Oracles: count if for group sizes, hand-written values, round trip by
 * float()/real(), and the dataqa compare pairing of two runs.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 global TC 0
 global PASS 0
@@ -36,7 +33,7 @@ program define _cv
     }
 end
 
-local W "`c(tmpdir)'/rv190"
+local W "`qa_tmp'/rv190"
 capture mkdir "`W'"
 
 * count lines of a text file holding a needle
@@ -294,5 +291,6 @@ foreach f of local files {
 }
 capture rmdir "`W'"
 
-display as text _newline "RESULT: test_datamap_v190_review tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_datamap_v190_review tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 if $FAIL > 0 exit 1

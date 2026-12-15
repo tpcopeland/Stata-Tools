@@ -41,12 +41,7 @@ local tmp_dir "`test_workspace'_data"
 * Create data directory for test outputs
 capture mkdir "`tmp_dir'"
 
-* Uninstall any existing version
-
-capture ado uninstall datamap
-
-* Install from local directory
-quietly net install datamap, from("`pkg_dir'") force
+do _datamap_qa_install.do "`2'"
 do "`qa_dir'/_qa_md.do"
 
 * ============================================================
@@ -2122,11 +2117,13 @@ display as result "Test Results: `pass_count'/`test_count' passed, `fail_count' 
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_datamap tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    local qa_result "RESULT: test_datamap tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    include _qa_result.do
     exit 1
 }
 else {
     display as result "ALL TESTS PASSED"
 }
-display "RESULT: test_datamap tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 exit 0

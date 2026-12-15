@@ -14,17 +14,7 @@ tempfile base
 * tempfile names repeat across suites in one runner session: own suffix
 local work "`base'_v180work"
 capture mkdir "`work'"
-capture mkdir "`work'/plus"
-capture mkdir "`work'/personal"
-mata: assert(direxists(st_local("work") + "/plus") & direxists(st_local("work") + "/personal"))
-local oldplus : sysdir PLUS
-local oldpersonal : sysdir PERSONAL
-sysdir set PLUS "`work'/plus"
-sysdir set PERSONAL "`work'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 local tests = 0
 local pass = 0
 local fail = 0
@@ -598,8 +588,7 @@ else {
     display as result "PASS: C04 compare baseline N of 0"
 }
 
-sysdir set PLUS "`oldplus'"
-sysdir set PERSONAL "`oldpersonal'"
-display "RESULT: test_datamap_v180 tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamap_v180 tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 log close main
 if `fail' exit 1

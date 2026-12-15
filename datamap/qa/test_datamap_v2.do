@@ -34,8 +34,7 @@ local tmp_dir "`qa_dir'/data"
 
 capture mkdir "`tmp_dir'"
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
+do _datamap_qa_install.do "`2'"
 do "`qa_dir'/_qa_md.do"
 
 * ============================================================
@@ -1383,5 +1382,6 @@ if `fail_count' > 0 {
 else {
     display as result "ALL TESTS PASSED"
 }
-display "RESULT: test_datamap_v2 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_v2 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1

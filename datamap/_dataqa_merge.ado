@@ -1,4 +1,4 @@
-*! _dataqa_merge Version 2.1.1  2026/11/30
+*! _dataqa_merge Version 2.1.2  2026/12/15
 *! dataqa merge: fold per-worker ledger shards into one QA ledger
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -43,30 +43,30 @@ program define _dataqa_merge, rclass
     local _m_made = 0
     local _s_made = 0
     tempname M S
-    tempfile part
     capture noisily {
         syntax , INTO(string) [FROM(string) RUN(string) REPLACE]
         local _rungiven = (`"`macval(run)'"' != "")
         mata: st_local("into", strtrim(subinstr(st_local("into"), char(34), "")))
         mata: st_local("from", strtrim(subinstr(st_local("from"), char(34), "")))
-        if `"`into'"' == "" {
+        if `"`macval(into)'"' == "" {
             display as error "dataqa merge: into() names the ledger the shards are folded into"
             exit 198
         }
-        _datamap_validate_path `"`into'"', option(into())
+        _datamap_validate_path `"`macval(into)'"', option(into())
         mata: st_local("_ext", pathsuffix(st_local("into")))
         if `"`_ext'"' == "" local into `"`into'.dta"'
+        _dataqa_outputok, output(`"`into'"') who(merge)
         mata: st_local("_ishow", _dataqa_mshow(st_local("into")))
         // the shard file list
         _dataqa_shardpath `"`into'"', worker(x)
         local stem `"`r(stem)'"'
         local filt 1
-        if `"`from'"' == "" {
+        if `"`macval(from)'"' == "" {
             mata: _dataqa_msplit(st_local("into"))
             local glob `"`stem'.shard-*.dta"'
         }
         else {
-            _datamap_validate_path `"`from'"', option(from())
+            _datamap_validate_path `"`macval(from)'"', option(from())
             mata: st_local("_isdir", strofreal(direxists(st_local("from"))))
             if `_isdir' {
                 local sdir `"`from'"'
@@ -137,6 +137,7 @@ program define _dataqa_merge, rclass
                         exit 610
                     }
                 }
+                _dataqa_schema, file(`"`f`nk''"') who(merge)
                 quietly ds
                 local have `r(varlist)'
                 local extra : list have - nmcols
@@ -205,13 +206,7 @@ program define _dataqa_merge, rclass
         if `exists' {
             frame `M' {
                 quietly use `"`into'"', clear
-                foreach v in run seq dataset family label status observed observed_num kind {
-                    capture confirm variable `v', exact
-                    if _rc {
-                        display as error `"dataqa merge: `macval(_ishow)' is not a dataprobe ledger (no variable `v')"'
-                        exit 610
-                    }
-                }
+                _dataqa_schema, file(`"`into'"') who(merge)
                 foreach c of local cols {
                     gettoken nm kd : c, parse(":")
                     local kd = substr("`kd'", 2, 1)
@@ -226,8 +221,6 @@ program define _dataqa_merge, rclass
                 }
             }
         }
-        local N0 = 0
-        frame `M': local N0 = _N
         // rows of a shard's worker and run already in the ledger: merged before
         foreach i of local _order {
             frame `S' {
@@ -254,20 +247,18 @@ program define _dataqa_merge, rclass
             frame `S' {
                 quietly use `"`f`i''"', clear
                 local n_added = `n_added' + _N
-                quietly generate byte _dqm_new = 1
-                quietly save `"`part'"', replace
             }
             frame `M' {
-                capture confirm variable _dqm_new, exact
-                if _rc quietly generate byte _dqm_new = 0
-                quietly append using `"`part'"'
-                quietly replace _dqm_new = 0 if missing(_dqm_new)
-                mata: _dataqa_mreseq()
-                quietly replace _dqm_new = 0
+                // Appended rows follow all prior rows. Keep this boundary
+                // outside the data so no target column can collide with it.
+                local prior = _N
+                quietly append using `"`f`i''"'
+                // A compressed seq need not accommodate the merged rank.
+                quietly recast double seq
+                mata: _dataqa_mreseq(`prior')
             }
         }
         frame `M' {
-            quietly drop _dqm_new
             foreach v in phase worker {
                 capture confirm variable `v', exact
                 if !_rc quietly replace `v' = "" if missing(`v')
@@ -417,24 +408,22 @@ real scalar _dataqa_mprior(string scalar sf, string scalar w, real scalar drop)
 	if (drop & sum(hit)) st_dropobsif(hit)
 	return(sum(hit))
 }
-// seq of the rows marked _dqm_new: per run, the run's largest seq among
+// seq of the appended rows: per run, the run's largest seq among
 // the other rows plus the dense rank of the row's own seq in its shard
-void _dataqa_mreseq()
+void _dataqa_mreseq(real scalar prior)
 {
 	string colvector r, kr
-	real colvector s, nw, ns, u
+	real colvector s, ns, u
 	real scalar i, j, base
 	transmorphic B, R, Q
 	r = st_sdata(., "run")
 	s = st_data(., "seq")
-	nw = st_data(., "_dqm_new")
 	B = asarray_create()
 	R = asarray_create()
 	Q = asarray_create()
 	asarray_notfound(B, 0)
 	for (i = 1; i <= rows(r); i++) {
-		if (missing(s[i])) continue
-		if (!nw[i]) {
+		if (i <= prior) {
 			if (s[i] > asarray(B, r[i])) asarray(B, r[i], s[i])
 		}
 		else {
@@ -450,7 +439,7 @@ void _dataqa_mreseq()
 	}
 	ns = s
 	for (i = 1; i <= rows(r); i++) {
-		if (!nw[i] | missing(s[i])) continue
+		if (i <= prior) continue
 		ns[i] = asarray(Q, r[i] + char(0) + strofreal(s[i], "%20.0f"))
 	}
 	st_store(., "seq", ns)

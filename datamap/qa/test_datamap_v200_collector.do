@@ -749,6 +749,7 @@ else {
 
 sysdir set PLUS "`oldplus'"
 sysdir set PERSONAL "`oldpersonal'"
-display "RESULT: test_datamap_v200_collector tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamap_v200_collector tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 log close main
 if `fail' exit 1

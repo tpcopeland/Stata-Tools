@@ -1,4 +1,4 @@
-*! _dataprobe_ledger Version 2.1.1  2026/11/30
+*! _dataprobe_ledger Version 2.1.2  2026/12/15
 *! Append one dataprobe call's gate records to a QA ledger dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -97,14 +97,14 @@ program define _dataprobe_ledger, rclass
                 generate strL signature = ""
                 mata: st_sstore(., "signature", J(st_nobs(), 1, st_local("signature")))
                 generate byte masked = (`maskrare' & `mask' >= 5)
-                generate int mincell = `mask'
+                generate double mincell = `mask'
                 rename fam family
                 rename obsnum observed_num
                 rename nscope n_scope
                 rename omasked obs_masked
                 rename msg message
                 drop ok
-                generate str32 phase = "`phase'"
+                generate str128 phase = "`phase'"
                 order run stamp seq dataset scope family label variable grp kind status ///
                     observed observed_num expected n_scope version signature masked ///
                     mincell minshown obs_masked message phase

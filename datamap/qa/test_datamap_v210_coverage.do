@@ -12,17 +12,14 @@ set linesize 255
 * summarize/detail medians, -merge-), never read back from the package.
 * Gate results are read from the ledger() file.
 
-**# Bootstrap: targeted local reinstall
+**# Bootstrap
 local qa_dir "`c(pwd)'"
 if substr("`qa_dir'", -3, 3) != "/qa" {
     display as error "run this suite from the package qa/ directory"
     exit 198
 }
 local pkg_dir = substr("`qa_dir'", 1, strlen("`qa_dir'") - 3)
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 global TC 0
 global PASS 0
@@ -104,7 +101,7 @@ program define _years
     format dt %td
 end
 
-local W "`c(tmpdir)'/dm210cov"
+local W "`qa_tmp'/dm210cov"
 capture mkdir "`W'"
 
 * base fixture: 2,000 dates in 2010-2023, 3 before and 7 after the window
@@ -465,14 +462,17 @@ capture noisily {
     quietly datasignature
     assert "`r(datasignature)'" == "`sig0'"
     assert "`: format ymd'" == "%10.0g"
+    * Preserve every bit of the nonterminating fraction between reads.
+    tempname n1
     foreach ck in outside late_end early_start year_gap dropoff {
         _row "`W'/t11a.dta" `ck'
         local s1 "`r(st)'"
         local o1 "`r(obs)'"
-        local n1 = r(num)
+        scalar `n1' = r(num)
+        if "`ck'" == "outside" assert scalar(`n1') == 10 / 1990
         _row "`W'/t11b.dta" `ck'
         assert "`r(st)'" == "`s1'" & "`r(obs)'" == "`o1'"
-        assert r(num) == `n1' | (missing(r(num)) & missing(`n1'))
+        assert r(num) == scalar(`n1')
     }
 }
 local trc = _rc
@@ -858,5 +858,6 @@ capture restore
 _t `trc' "T23 groupstat: all-missing groups warn as undefined, n of all-missing is 0, an empty sample warns 'no rows in scope'"
 
 **# Result
-display as text _newline "RESULT: test_datamap_v210_coverage tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_datamap_v210_coverage tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 if $FAIL > 0 exit 1

@@ -1,4 +1,4 @@
-*! _dataqa_shardpath Version 2.1.1  2026/11/30
+*! _dataqa_shardpath Version 2.1.2  2026/12/15
 *! The per-worker shard file that stands in for a QA ledger (dataqa set worker())
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -29,6 +29,7 @@ program define _dataqa_shardpath, rclass
         mata: _dataqa_shardname(st_local("file"), st_local("worker"), st_local("sharddir"))
         return local file `"`_sf'"'
         return local stem `"`_ss'"'
+        return local flowfile `"`_flow'"'
         return local worker "`worker'"
     }
     local rc = _rc
@@ -62,5 +63,6 @@ void _dataqa_shardname(string scalar f, string scalar w, string scalar d)
 	st_local("_ss", stem)
 	if (dir != "" & substr(dir, -1, 1) != "/" & substr(dir, -1, 1) != char(92)) dir = dir + "/"
 	st_local("_sf", dir + stem + ".shard-" + w + ".dta")
+	st_local("_flow", dir + stem + ".flow.dta")
 }
 end

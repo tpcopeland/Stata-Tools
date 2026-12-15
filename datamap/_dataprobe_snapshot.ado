@@ -1,4 +1,4 @@
-*! _dataprobe_snapshot Version 2.1.1  2026/11/30
+*! _dataprobe_snapshot Version 2.1.2  2026/12/15
 *! dataprobe snapshot(): the profile rows, and the key they were taken with, in a frame
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -66,7 +66,7 @@ program define _dataprobe_snapshot, rclass
         if "`replace'" != "" capture frame drop `name'
         frame copy `cur' `name'
         frame `name' {
-            quietly generate str32 varname = variable
+            quietly clonevar varname = variable
             quietly generate str20 dc_class = class
             char _dta[dataprobe_key] "`key'"
             if "`key'" != "" char _dta[dataprobe_keyuniq] "`ku'"

@@ -123,6 +123,7 @@ else {
     local ++fail_count
 }
 
-display "RESULT: test_help_render tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_help_render tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 log close help_render
 if `fail_count' > 0 exit 1

@@ -17,15 +17,7 @@ local pkg_dir = regexr("`c(pwd)'", "/qa$", "")
 tempfile base
 local work "`base'_work"
 quietly mkdir "`work'"
-quietly mkdir "`work'/plus"
-quietly mkdir "`work'/personal"
-local oldplus : sysdir PLUS
-local oldpersonal : sysdir PERSONAL
-sysdir set PLUS "`work'/plus"
-sysdir set PERSONAL "`work'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
+do _datamap_qa_install.do "`2'"
 do "`c(pwd)'/_qa_state.do"
 do "`c(pwd)'/_qa_hostile.do"
 do "`c(pwd)'/_qa_parity.do"
@@ -1043,8 +1035,7 @@ else {
 }
 
 
-sysdir set PLUS "`oldplus'"
-sysdir set PERSONAL "`oldpersonal'"
-display "RESULT: test_datamap_v171 tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamap_v171 tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 log close
 if `fail' exit 1

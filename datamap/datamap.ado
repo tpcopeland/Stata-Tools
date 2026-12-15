@@ -1,4 +1,4 @@
-*! datamap Version 2.1.1  2026/11/30
+*! datamap Version 2.1.2  2026/12/15
 *! Generate privacy-safe LLM-readable dataset documentation
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -231,9 +231,11 @@ program define datamap, rclass
 		// maxcat() distinct values or holding a digit; samples() prints rows
 		// and is refused.  dataqa set agent turns it on for the session.  It
 		// covers the document and saving(); r() is not masked.
-		if "`safe'" == "" & `"$DATAMAP_DQ"' != "" {
+		local _protect_ledger = 0
+		if `"$DATAMAP_DQ"' != "" {
 			_datamap_dqdefaults
 			if r(safe) local safe "safe"
+			local _protect_ledger = (`"`r(ledger)'"' != "" | `"`r(baseledger)'"' != "")
 		}
 		local _safe = ("`safe'" != "")
 		if `_safe' {
@@ -639,6 +641,11 @@ program define datamap, rclass
 			noisily di as error `"`_dsto`_dca'' destination `_dst`_dca'' is the input `_dcsrc'; name another file"'
 			exit 198
 		}
+		if `_protect_ledger' {
+			forvalues _i = 1/`_ndst' {
+				_dataqa_outputok, output(`"`_dst`_i''"') who(datamap)
+			}
+		}
 		if "`separate'" != "" {
 			forvalues _i = 1/`nfiles' {
 				_datamap_stage check `"`_out`_i''"'
@@ -1003,6 +1010,7 @@ program define _datamap_CollectDataset, rclass
 			date(`"`fdate'"') cap(`nuniq_cap') quality_level("`quality_level'") ///
 			docvars(`"`docvars'"') textsave("`classtext'") `_aex'
 		local _autox "`r(auto_excluded)'"
+		local _forced_dates "`r(forced_dates)'"
 		foreach _s in n_categorical n_continuous n_date n_string n_excluded n_suggested_exclude {
 			local `_s' = r(`_s')
 		}
@@ -1053,7 +1061,20 @@ program define _datamap_CollectDataset, rclass
 		frame `levframe': local _lf0 = _N + 1
 		if `needlevels' {
 			local _lvv ""
+			// A forced text category still obeys safe's maxcat() limit,
+			// even when maxfreq() would allow its level table. Keep the
+			// withheld values out of the levels frame altogether.
+			local _lvwide ""
+			if "`safe'" != "" & `_vf' > 0 {
+				frame `varframe' {
+					quietly replace tokens_hidden = 2 if class == "categorical" & ///
+						substr(storage_type, 1, 3) == "str" & unique > `maxcat' in `_vf'/`_vl'
+					quietly levelsof variable if tokens_hidden == 2 in `_vf'/`_vl', ///
+						clean local(_lvwide)
+				}
+			}
 			foreach _v of local categorical_vars {
+				if `: list _v in _lvwide' continue
 				_datamap_sumpolicy, class(categorical) vfmt("`: format `_v''") `datesafe'
 				if r(datehide) continue
 				// datesafe (safe sets it): text forced categorical lists no
@@ -1124,9 +1145,12 @@ program define _datamap_CollectDataset, rclass
 		if `detect_panel' | `detect_binary' | `detect_survival' | `detect_survey' | ///
 			`detect_common' | "`panelid'" != "" | `"`survivalvars'"' != "" | ///
 			`missing_detail' | `missing_pattern' | `samples' > 0 {
+			// survivalvars() may name a forced date outside the reported
+			// varlist. Keep its date treatment without changing r(date_vars).
+			local _detdates : list date_vars | _forced_dates
 			_datamap_md_sections, dsframe(`dsframe') dsindex(`dsx') ///
 				varframe(`varframe') vfirst(`_vf') vlast(`_vl') ///
-				docvars(`docvars') excluded(`exall') datevars(`date_vars') ///
+				docvars(`docvars') excluded(`exall') datevars(`_detdates') ///
 				catvars(`categorical_vars') detect_panel(`detect_panel') ///
 				detect_binary(`detect_binary') detect_survival(`detect_survival') ///
 				detect_survey(`detect_survey') detect_common(`detect_common') ///
@@ -1236,6 +1260,9 @@ void _datamap_destcheck(real scalar n, string scalar srcfile)
 	// an output() of the same name would also replace (2026-11-30)
 	src = J(0, 1, "")
 	if (srcfile != "") src = cat(srcfile)
+	// Protect the caller's backing file even when a different dataset
+	// was requested. preserve protects in-memory edits only.
+	if (c("filename") != "") src = src \ c("filename")
 	if (rows(src)) src = select(src, strtrim(src) :!= "")
 	lab = J(rows(src), 1, "dataset ")
 	if (st_local("manifest") != "") {

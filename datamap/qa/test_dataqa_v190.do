@@ -7,13 +7,10 @@ set linesize 255
 * dataqa report, bands (O4).  Expectations are hand-built from the fixture
 * designs below; every gate must fail on a planted defect.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 * === Tally helper ===
 global TC 0
@@ -88,13 +85,13 @@ program define _dq_fix
     gen double x = _n
 end
 
-local LB "`c(tmpdir)'/dq190_base.dta"
-local LC "`c(tmpdir)'/dq190_cur.dta"
-local L  "`c(tmpdir)'/dq190_all.dta"
-local MD "`c(tmpdir)'/dq190_md.md"
-local MD2 "`c(tmpdir)'/dq190_md2.md"
-local LG "`c(tmpdir)'/dq190_log.txt"
-local EXP "`c(tmpdir)'/dq190_exp.md"
+local LB "`qa_tmp'/dq190_base.dta"
+local LC "`qa_tmp'/dq190_cur.dta"
+local L  "`qa_tmp'/dq190_all.dta"
+local MD "`qa_tmp'/dq190_md.md"
+local MD2 "`qa_tmp'/dq190_md2.md"
+local LG "`qa_tmp'/dq190_log.txt"
+local EXP "`qa_tmp'/dq190_exp.md"
 foreach f in "`LB'" "`LC'" "`L'" "`MD'" "`MD2'" {
     capture erase `"`f'"'
 }
@@ -323,18 +320,18 @@ capture noisily {
     capture dataqa assert using "`L'", run(n2) baseline(nosuchrun)
     assert _rc == 2000
     * an absent baseledger file is r(601)
-    capture dataqa assert using "`L'", run(n2) baseline(b0) baseledger("`c(tmpdir)'/dq190_nofile.dta")
+    capture dataqa assert using "`L'", run(n2) baseline(b0) baseledger("`qa_tmp'/dq190_nofile.dta")
     assert _rc == 601
     * a file that is not a ledger is r(610)
     preserve
     clear
     set obs 3
     gen z = 1
-    save "`c(tmpdir)'/dq190_notled.dta", replace
+    save "`qa_tmp'/dq190_notled.dta", replace
     restore
-    capture dataqa assert using "`L'", run(n2) baseline(b0) baseledger("`c(tmpdir)'/dq190_notled.dta")
+    capture dataqa assert using "`L'", run(n2) baseline(b0) baseledger("`qa_tmp'/dq190_notled.dta")
     assert _rc == 610
-    capture erase "`c(tmpdir)'/dq190_notled.dta"
+    capture erase "`qa_tmp'/dq190_notled.dta"
 }
 _dq `=_rc' "assert baseline(): baseledger() without baseline() r(198); empty baseline 2000; missing file 601; not a ledger 610"
 
@@ -474,7 +471,7 @@ capture file close `fh'
 **# O4: no mask means no masking; a stat() value shown unmasked is the stored one
 
 capture noisily {
-    local LU "`c(tmpdir)'/dq190_unmasked.dta"
+    local LU "`qa_tmp'/dq190_unmasked.dta"
     capture erase "`LU'"
     dataqa set ledger("`LU'") run(u)
     _dq_fix
@@ -537,13 +534,13 @@ capture noisily {
     keep if run == "bd" & family == "stat" & kind == "band"
     replace expected = ""
     replace run = "old"
-    save "`c(tmpdir)'/dq190_old.dta", replace
+    save "`qa_tmp'/dq190_old.dta", replace
     restore
     capture erase "`MD'"
-    dataqa report using "`c(tmpdir)'/dq190_old.dta", run(old) bands markdown("`MD'")
+    dataqa report using "`qa_tmp'/dq190_old.dta", run(old) bands markdown("`MD'")
     _dq_has "`MD'" "| fail | (not recorded) | mean 10.5 |"
     assert r(has) == 1
-    capture erase "`c(tmpdir)'/dq190_old.dta"
+    capture erase "`qa_tmp'/dq190_old.dta"
 }
 _dq `=_rc' "report bands: an empty expected column is shown as (not recorded), not reconstructed"
 
@@ -558,9 +555,11 @@ macro drop DATAMAP_DQ
 display as result "Results: $PASS/$TC passed, $FAIL failed"
 if $FAIL > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_dataqa_v190 tests=$TC pass=$PASS fail=$FAIL"
+    local qa_result "RESULT: test_dataqa_v190 tests=$TC pass=$PASS fail=$FAIL"
+    include _qa_result.do
     exit 1
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_dataqa_v190 tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataqa_v190 tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 exit 0

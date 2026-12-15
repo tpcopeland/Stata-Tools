@@ -982,11 +982,11 @@ share prints as {bf:[masked]} when the 1sts of the other months number 1 to
 {opt groupstat(spec)} prints a statistic by group next to its pooled value. Each
 {cmd:\}-separated entry is {it:statistic varlist}{cmd:,} {cmd:by(}{it:groupvars}{cmd:)} [{cmd:min(}{it:#}{cmd:)}
 {cmd:band(}{it:lo hi}{cmd:)} {cmd:relative}] [{cmd:if} {it:exp}], with the statistics of {opt stat()} other than
-{cmd:ratio}. An {cmd:ess} with a negative weight in scope is r(459), as in
-{opt stat()}. A row whose {it:groupvars} value is missing belongs to no group and is left
-out of the groups and of the pooled value, so the pooled value always
-describes the rows of the groups. Groups with fewer than {cmd:min()} rows
-(default: the mask threshold, or 1 without masking) are pooled into one
+{cmd:ratio}. An {cmd:ess} with a negative weight in scope is r(459), as in {opt stat()}. A row
+whose {it:groupvars} value is missing belongs to no group and is left out of the
+groups and of the pooled value, so the pooled value always describes the rows
+of the groups. {cmd:min()} takes a nonnegative integer. Groups with fewer than {cmd:min()}
+rows (default: the mask threshold, or 1 without masking) are pooled into one
 line. Under masking, an explicit {cmd:min()} below the mask can list a group of 1 to
 {it:m}-1 rows; its cells are masked and it is named by its number ({cmd:group 3}), never
 by its value, which would be a rare level. With {cmd:band()}, every group's
@@ -1219,22 +1219,22 @@ the option, so a do-file can reinstall on a nonzero return code.
 {dlgtab:Output}
 
 {phang}
-{opt sav:ing(name[, replace])} saves the per-variable profile, the 27 columns
-of {help datamap##saving:datamap's saving()} table plus {cmd:varname} and
-{cmd:dc_class}. The target follows one rule in {opt saving()}, {opt compare()},
-{opt diff()}, {opt snapshot()}, and {opt makespec()}: a name that ends in
-{opt .dta} (or {cmd:.do}, for {opt makespec()}) or holds a {cmd:/} or {cmd:\}
-is a file, and any other name is a frame. {opt compare()} and {opt diff()} read
-the frame of that name when one exists, and otherwise the file ({it:name} or
-{it:name}{cmd:.dta}; a {it:name} that ends in {opt .dta} is read as
-given); {opt snapshot()} takes a frame only. The target is
-checked right after the options are parsed, before any profile output: an
-existing frame (r(110)) or file (r(602)) without {cmd:replace}, a folder that
-does not exist (r(603)), a file that cannot be found (r(601)), and the current
-frame (r(198)) stop the call. {opt saving()} and {opt snapshot()} cannot name
-the same frame, and a suboption other than {cmd:replace} is r(198). The
-{cmd:datasignature} column holds the {help datasignature} of the dataset as
-loaded, before {cmd:if}/{cmd:in}, the value {opt signature} returns.
+{opt sav:ing(name[, replace])} saves the per-variable profile, the 27 columns of
+{help datamap##saving:datamap's saving()} table plus {cmd:varname} and {cmd:dc_class}. The target follows one
+rule in {opt saving()}, {opt compare()}, {opt diff()}, {opt snapshot()}, and {opt makespec()}: a name that
+ends in {opt .dta} (or {cmd:.do}, for {opt makespec()}) or holds a {cmd:/} or {cmd:\} is a file, and any
+other name is a frame. {opt compare()} and {opt diff()} read the frame of that name when
+one exists, and otherwise the file ({it:name} or {it:name}{cmd:.dta}; a {it:name} that ends in {opt .dta}
+is read as given); {opt snapshot()} takes a frame only. The target is checked right
+after the options are parsed, before any profile output: an existing frame
+(r(110)) or file (r(602)) without {cmd:replace}, a folder that does not exist
+(r(603)), a file that cannot be found (r(601)), and the current frame (r(198))
+stop the call. {opt saving()} and {opt snapshot()} cannot name the same frame, and a
+suboption other than {cmd:replace} is r(198). Even with {cmd:replace}, {opt saving()},
+{opt makespec()}, and {opt violations()} cannot overwrite the file backing the current
+data or the input named in {opt single()} (r(198)). The {cmd:datasignature} column holds
+the {help datasignature} of the dataset as loaded, before {cmd:if}/{cmd:in}, the value {opt signature}
+returns.
 
 {phang}
 {opt snap:shot(frame[, replace])} stores the profile of the data in a frame
@@ -1261,30 +1261,33 @@ cannot be combined with {opt gatesonly}.
 only value it accepts.
 
 {phang}
-{opt viol:ations(name[, replace])} saves one row per failed or warned gate
-entry with variables {cmd:check}, {cmd:gate}, {cmd:variable}, {cmd:label},
-{cmd:group}, {cmd:observed} (masked as printed), {cmd:expected},
-{cmd:severity}, {cmd:kind}, and {cmd:message}. The only suboption is
-{cmd:replace}; any other word is r(198) before any work. A {it:name} that ends
-in {opt .dta} or holds a {cmd:/} or {cmd:\} is a file, quoted when it holds a
-space ({cmd:violations("my vio.dta", replace)}); any other name is a frame.
-It cannot name the same frame or file as {opt saving()}, {opt snapshot()}, or
-{opt makespec()} (r(198), before either is written).
+{opt viol:ations(name[, replace])} saves one row per failed or warned gate entry with
+variables {cmd:check}, {cmd:gate}, {cmd:variable}, {cmd:label}, {cmd:group}, {cmd:observed} (masked as printed),
+{cmd:expected}, {cmd:severity}, {cmd:kind}, and {cmd:message}. The only suboption is {cmd:replace}; any
+other word is r(198) before any work. A {it:name} that ends in {opt .dta} or holds a {cmd:/} or
+{cmd:\} is a file, quoted when it holds a space
+({cmd:violations("my vio.dta", replace)}); any other name is a frame. It cannot name
+the same frame or file as {opt saving()}, {opt snapshot()}, or {opt makespec()} (r(198), before
+either is written).
 
 {phang}
 {opt ledger(filename[, run(string)])} appends one row per gate entry, passed or
 failed, and one per review item, to a Stata dataset, creating it when
 absent; {opt .dta} is added to a filename without an extension. Quote the filename
 when it contains spaces; embedded double quotes, backticks and shell
-metacharacters in the actual filename are refused. The ledger is normally set
-once for a do-file with {help dataqa:dataqa set ledger() run()}. Its columns are {cmd:run}, {cmd:stamp},
-{cmd:seq} (call number within the run), {cmd:dataset}, {cmd:scope} (the call's and the entry's
-{cmd:if}), {cmd:family}, {cmd:label}, {cmd:variable}, {cmd:grp}, {cmd:kind} (invariant, band, or review), {cmd:status}
-(pass, fail, warn, review, or error), {cmd:observed} (masked, as printed),
-{cmd:observed_num} (missing whenever {cmd:observed} is masked), {cmd:expected}, {cmd:n_scope} (missing
-below the mask threshold), {cmd:version}, {cmd:signature}, {cmd:masked} (1 when the call ran
-under {opt maskrare} with a threshold of at least 5), {cmd:mincell}, {cmd:minshown} (the
-smallest positive count printed unmasked), {cmd:obs_masked}, {cmd:message}, and {cmd:phase} (see
+metacharacters in the actual filename are refused. {opt saving()}, {opt makespec()}, and
+{opt violations()} cannot replace a ledger, its worker shard, or the corresponding
+flow file. This also protects the session ledger and {opt baseledger()} when the
+call specifies a different ledger. A conflict returns r(198) and records the
+error in the active ledger or shard. The ledger is normally set once for a
+do-file with {help dataqa:dataqa set ledger() run()}. Its columns are {cmd:run}, {cmd:stamp}, {cmd:seq} (call
+number within the run), {cmd:dataset}, {cmd:scope} (the call's and the entry's {cmd:if}),
+{cmd:family}, {cmd:label}, {cmd:variable}, {cmd:grp}, {cmd:kind} (invariant, band, or review), {cmd:status} (pass,
+fail, warn, review, or error), {cmd:observed} (masked, as printed), {cmd:observed_num}
+(missing whenever {cmd:observed} is masked), {cmd:expected}, {cmd:n_scope} (missing below the
+mask threshold), {cmd:version}, {cmd:signature}, {cmd:masked} (1 when the call ran under
+{opt maskrare} with a threshold of at least 5), {cmd:mincell}, {cmd:minshown} (the smallest
+positive count printed unmasked), {cmd:obs_masked}, {cmd:message}, and {cmd:phase} (see
 {opt phase()}). In a session set with {help dataqa:dataqa set worker()} the rows go to that job's
 shard of the ledger, with one more column, {cmd:worker}, and {help dataqa:dataqa merge} folds the
 shards into the ledger; {cmd:r(ledger)} still names the ledger. The working ledger

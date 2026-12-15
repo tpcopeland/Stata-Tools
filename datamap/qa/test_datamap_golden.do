@@ -157,11 +157,10 @@ local golden_dir "`qa_dir'/golden"
 
 capture mkdir "`golden_dir'"
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
+do _datamap_qa_install.do "`2'" scratch
 
 tempname tmpstub
-local tmp_dir "`c(tmpdir)'/datamap_golden_`tmpstub'"
+local tmp_dir "`qa_tmp'/datamap_golden_`tmpstub'"
 capture mkdir "`tmp_dir'"
 
 local test_count 0
@@ -385,5 +384,6 @@ capture rmdir "`tmp_dir'"
 
 display as result "Golden-output tests passed: `test_count'"
 display as result "ALL TESTS PASSED"
-display "RESULT: test_datamap_golden tests=`test_count' pass=`test_count' fail=0"
+local qa_result "RESULT: test_datamap_golden tests=`test_count' pass=`test_count' fail=0"
+include _qa_result.do
 exit 0

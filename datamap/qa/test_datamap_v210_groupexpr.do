@@ -56,17 +56,7 @@ local pkg_dir = regexr("`c(pwd)'", "/qa$", "")
 tempfile base
 local W "`base'_v210gx"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-local oldplus : sysdir PLUS
-local oldpersonal : sysdir PERSONAL
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global GX_T 0
 global GX_P 0
 global GX_F 0
@@ -312,6 +302,9 @@ capture noisily {
     }
     use "`g2a'", clear
     assert _N == 14
+    unab _cols : _all
+    quietly describe using "`g2b'", varlist
+    assert _N == r(N) & "`_cols'" == "`r(varlist)'"
     cf _all using "`g2b'"
 }
 local rc = _rc
@@ -359,7 +352,7 @@ capture noisily {
             }
             else {
                 quietly count if g2 == "`lv'"
-                assert r(N) >= 5
+                assert !missing(r(N)) & r(N) >= 5
             }
             quietly count if g2 == "`lv'" & !missing(`v')
             local cnt = r(N)
@@ -451,7 +444,7 @@ capture noisily {
     dataprobe, gatesonly groupstat(n mean sd p5 p25 median p75: y z, by(g) if g == "none") ledger("`W'/g4.dta")
     quietly log close g4
     _gx_has "`lg'.log" "no rows in scope"
-    assert r(n) >= 14
+    assert !missing(r(n)) & r(n) >= 14
     use "`W'/g4.dta", clear
     quietly count if family == "groupstat" & observed == "no rows in scope" & status == "review"
     assert r(N) == 14
@@ -611,12 +604,12 @@ capture noisily {
     assert _N == 2
     assert label == "mean (dx == 1)"
     assert variable == "(dx == 1)"
-    assert reldif(observed_num, `p') < 1e-14
+    assert !missing(observed_num, `p') & reldif(observed_num, `p') < 1e-14
     assert status[1] == "pass"
     assert status[2] == "fail"
     assert strpos(message[2], "stat(mean (dx == 1)): ") == 1
     _gx_has "`lg'.log" "stat(mean (dx == 1)): "
-    assert r(n) >= 1
+    assert !missing(r(n)) & r(n) >= 1
 }
 local rc = _rc
 capture log close x1
@@ -662,11 +655,11 @@ capture noisily {
             cond("`s'" == "sum", `esum', cond("`s'" == "n", `en', cond("`s'" == "distinct", `edist', ///
             cond("`s'" == "pmiss", `epm', `eess')))))))
         assert label[`i'] == "`s' ((y > 50) * z)"
-        assert reldif(observed_num[`i'], `e') < 1e-12
+        assert !missing(observed_num[`i'], `e') & reldif(observed_num[`i'], `e') < 1e-12
     }
     assert label[9] == "ratio ((y > 50) * z)/(dx > 0)"
     assert variable[9] == "((y > 50) * z) (dx > 0)"
-    assert reldif(observed_num[9], `rat') < 1e-12
+    assert !missing(observed_num[9], `rat') & reldif(observed_num[9], `rat') < 1e-12
 }
 local rc = _rc
 _gx_tally `rc' "X2 every statistic over an expression, and ratio of two, against base Stata"
@@ -704,9 +697,9 @@ capture noisily {
     quietly dataprobe, gatesonly ledger("`W'/x4.dta") stat(mean (sex == "F") 0 1 \ mean (sl == "F") 0 1 \ pmiss (sl == "F") 0 1)
     use "`W'/x4.dta", clear
     quietly keep if family == "stat"
-    assert reldif(observed_num[1], `p') < 1e-14
-    assert reldif(observed_num[2], `p') < 1e-14
-    assert reldif(observed_num[3], 3 / 120) < 1e-14
+    assert !missing(observed_num[1], `p') & reldif(observed_num[1], `p') < 1e-14
+    assert !missing(observed_num[2], `p') & reldif(observed_num[2], `p') < 1e-14
+    assert !missing(observed_num[3], 3 / 120) & reldif(observed_num[3], 3 / 120) < 1e-14
     assert label[2] == `"mean (sl == "F")"'
 }
 local rc = _rc
@@ -728,10 +721,10 @@ capture noisily {
     quietly keep if family == "stat"
     assert _N == 1
     assert label == "mean " + `"`macval(ex)'"'
-    assert reldif(observed_num, 0.25) < 1e-14
+    assert !missing(observed_num, 0.25) & reldif(observed_num, 0.25) < 1e-14
     assert status == "fail"
     _gx_has "`lg'.log" `"stat(mean `macval(ex)'): "'
-    assert r(n) >= 1
+    assert !missing(r(n)) & r(n) >= 1
     * a backtick inside the literal
     _gx_fix
     local hv2 = "a" + char(96) + "b"
@@ -742,7 +735,7 @@ capture noisily {
     use "`W'/x5b.dta", clear
     quietly keep if family == "stat"
     assert label == "mean " + `"`macval(ex2)'"'
-    assert reldif(observed_num, 0.25) < 1e-14
+    assert !missing(observed_num, 0.25) & reldif(observed_num, 0.25) < 1e-14
 }
 local rc = _rc
 capture log close x5
@@ -814,7 +807,7 @@ capture noisily {
         stat(mean (dx == 1) 0 1 if g == "A" \ mean (dx == 1) 0 1)
     use "`W'/x7.dta", clear
     quietly keep if family == "stat"
-    assert reldif(observed_num[1], `p') < 1e-14
+    assert !missing(observed_num[1], `p') & reldif(observed_num[1], `p') < 1e-14
     _gx_fix
     capture erase "`W'/x7b.dta"
     capture noisily dataprobe, gatesonly exclude(dx) ledger("`W'/x7b.dta") stat(mean (dx == 1) 0.9 1)
@@ -933,6 +926,9 @@ capture noisily {
             tempfile ref
             quietly save `ref'
             _gx_x9rows "`W'/x9_`b'`bf'.dta"
+            unab _cols : _all
+            quietly describe using `ref', varlist
+            assert _N == r(N) & "`_cols'" == "`r(varlist)'"
             cf _all using `ref'
         }
     }
@@ -1187,9 +1183,8 @@ _gx_tally `rc' "R5 refusals (nested, missing(), subscripts, ., unclosed, unknown
 
 quietly cd "`c(pwd)'"
 macro drop DATAMAP_DQ
-sysdir set PLUS "`oldplus'"
-sysdir set PERSONAL "`oldpersonal'"
-display "RESULT: test_datamap_v210_groupexpr tests=$GX_T pass=$GX_P fail=$GX_F"
+local qa_result "RESULT: test_datamap_v210_groupexpr tests=$GX_T pass=$GX_P fail=$GX_F"
+include _qa_result.do
 local _f = $GX_F
 macro drop GX_T GX_P GX_F
 log close main

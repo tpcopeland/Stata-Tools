@@ -53,21 +53,10 @@ capture log close _all
 log using "test_review_2026_11_17_dataprobe.log", replace text name(main)
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-* restored before the RESULT line so a runner's install sandbox stays in force
-local _old_plus : sysdir PLUS
-local _old_personal : sysdir PERSONAL
 tempfile base
 local W "`base'_rv1117"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global b "EXPANDED_B"
 global TC 0
 global PASS 0
@@ -459,7 +448,7 @@ capture noisily {
     _rv_cap "`f'" : dataprobe, gatesonly isid(make) nodups by(foreign)
     assert `_rv_rc' == 0
     quietly duplicates report rep78
-    assert r(unique_value) < r(N)
+    assert !missing(r(N)) & r(unique_value) < r(N)
     _rv_cap "`f'" : dataprobe, gatesonly isid(rep78)
     assert `_rv_rc' == 9
     capture frame drop rv9
@@ -595,7 +584,7 @@ capture noisily {
     generate double w2 = w^2
     quietly summarize w2
     local e = `s1'^2 / r(sum)
-    assert reldif(`e', 4.5) < 1e-12
+    assert !missing(`e', 4.5) & reldif(`e', 4.5) < 1e-12
     _rv_cap "`f'" : dataprobe, gatesonly stat(ess w 4.4 4.6)
     assert `_rv_rc' == 0
     _rv_cap "`f'" : dataprobe, gatesonly stat(ess w 4.6 5)
@@ -818,18 +807,19 @@ _rv `=_rc' "R20 reconcile(): r() deltas exact beside a [suppressed] console (sto
 
 **# R21 help text for the 2026-11-17 fixes
 
+* Prose wraps in the Viewer. Check every phrase across source line breaks.
 capture noisily {
-    mata: _rv_T = invtokens(cat(st_local("pkg_dir") + "/dataprobe.sthlp")', char(10))
+    mata: _rv_T = invtokens(cat(st_local("pkg_dir") + "/dataprobe.sthlp")', " ")
     mata: assert(strpos(_rv_T, "{opt topvalues()} and no {it:varlist} is r(198).") > 0)
     mata: assert(strpos(_rv_T, "{cmd:replace}; any other word is r(198) before any work.") > 0)
     mata: assert(strpos(_rv_T, "space ({cmd:violations(" + char(34) + "my vio.dta" + char(34) + ", replace)}); any other name is a frame.") > 0)
-    mata: assert(strpos(_rv_T, "extension is optional; a {it:filename} that ends in {opt .dta} is read as" + char(10) + "given, never as {it:filename}{cmd:.dta}.") > 0)
-    mata: assert(strpos(_rv_T, "{it:name}{cmd:.dta}; a {it:name} that ends in {opt .dta} is read as" + char(10) + "given);") > 0)
+    mata: assert(strpos(_rv_T, "extension is optional; a {it:filename} that ends in {opt .dta} is read as given, never as {it:filename}{cmd:.dta}.") > 0)
+    mata: assert(strpos(_rv_T, "{it:name}{cmd:.dta}; a {it:name} that ends in {opt .dta} is read as given);") > 0)
     mata: assert(strpos(_rv_T, "both. A {it:filename} that ends in {opt .dta} is read as given, and one without") > 0)
     mata: assert(strpos(_rv_T, "not changed. A {it:filename} that ends in {opt .dta} is read as given, and one") > 0)
-    mata: assert(strpos(_rv_T, "{opt check:s(filename)} reads gate specifications from {it:filename} (a name" + char(10) + "that ends in {opt .dta} is read as given") > 0)
+    mata: assert(strpos(_rv_T, "{opt check:s(filename)} reads gate specifications from {it:filename} (a name that ends in {opt .dta} is read as given") > 0)
     mata: assert(strpos(_rv_T, "{cmd:ratio}. An {cmd:ess} with a negative weight in scope is r(459), as in") > 0)
-    mata: _rv_T = invtokens(cat(st_local("pkg_dir") + "/datamap.sthlp")', char(10))
+    mata: _rv_T = invtokens(cat(st_local("pkg_dir") + "/datamap.sthlp")', " ")
     mata: assert(strpos(_rv_T, "{bf:candidates withheld (datesafe)}. Text forced into {opt categorical()}") > 0)
     mata: assert(strpos(_rv_T, "reads {it:k}{bf: distinct; frequencies withheld (datesafe)}.") > 0)
     mata: assert(strpos(_rv_T, "variable prints in the date format when it is date-formatted") > 0)
@@ -846,11 +836,10 @@ local files : dir "`W'" files "*"
 foreach fl of local files {
     capture erase "`W'/`fl'"
 }
-sysdir set PLUS `"`_old_plus'"'
-sysdir set PERSONAL `"`_old_personal'"'
 discard
 capture mata: mata drop _rv_x() _rv_lines() _rv_has() _rv_eq()
 display as result "Results: $PASS/$TC passed, $FAIL failed"
-display "RESULT: test_review_2026_11_17_dataprobe tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_review_2026_11_17_dataprobe tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL > 0 exit 1

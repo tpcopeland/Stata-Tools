@@ -28,9 +28,7 @@ local tmp_dir "`qa_dir'/data"
 
 capture mkdir "`tmp_dir'"
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
+do _datamap_qa_install.do "`2'"
 do "`qa_dir'/_qa_md.do"
 
 capture program drop _v15_contains
@@ -322,9 +320,11 @@ foreach f in "`dta'" "`dta_changed'" "`map_txt'" "`map_meta'" "`dict_md'" ///
 display as text "datamap v15 tests: `pass_count' passed, `fail_count' failed"
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_datamap_v15 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    local qa_result "RESULT: test_datamap_v15 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    include _qa_result.do
     exit 9
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_datamap_v15 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_v15 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 exit 0

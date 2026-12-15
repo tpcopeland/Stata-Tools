@@ -1,4 +1,4 @@
-*! _dataprobe_ckmacro Version 2.1.1  2026/11/30
+*! _dataprobe_ckmacro Version 2.1.2  2026/12/15
 *! Refuse a dataprobe checks() spec row whose text holds a Stata macro character
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

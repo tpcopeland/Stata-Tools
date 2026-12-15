@@ -12,12 +12,10 @@ set linesize 255
 * violations()/makespec().  Expected values are hand-computed from the
 * constructed fixtures; console contracts are checked by scanning a text log.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'" scratch
 
 * === Tally helper ===
 global TC 0
@@ -809,7 +807,7 @@ capture {
     frame dg_ks: assert _N == 1 & strpos(message[1], "type conflict: id str4 in memory, long in ") > 0
     capture dataprobe, gatesonly keyset(id using "`dg_ids'")
     assert _rc == 9
-    capture dataprobe, gatesonly keyset(id using "`c(tmpdir)'/no_such_ids_file")
+    capture dataprobe, gatesonly keyset(id using "`qa_tmp'/no_such_ids_file")
     assert _rc == 601
     gen long k = _n
     capture dataprobe, gatesonly keyset(k using "`dg_ids'", sideways)
@@ -1281,7 +1279,7 @@ _dg `=_rc' "checks(): 1.8.0 family rows, including a band row, reproduce the inl
 * 22. the verdict names the dataset; minversion() (E3 E4)
 * ============================================================
 _dg_flags
-local dgfile "`c(tmpdir)'/dg_named_fixture.dta"
+local dgfile "`qa_tmp'/dg_named_fixture.dta"
 quietly save "`dgfile'", replace
 use "`dgfile'", clear
 capture log close _dgq
@@ -1584,7 +1582,7 @@ input long id float t float v
 1 2 1.1
 1 3 12
 end
-local dgled "`c(tmpdir)'/dg_b_jumps_ledger.dta"
+local dgled "`qa_tmp'/dg_b_jumps_ledger.dta"
 capture erase "`dgled'"
 capture frame drop dg_led
 capture {
@@ -1602,7 +1600,7 @@ capture erase "`dgled'"
 clear
 set obs 3
 gen long id = _n
-local dgkf "`c(tmpdir)'/dg b,keys.dta"
+local dgkf "`qa_tmp'/dg b,keys.dta"
 save "`dgkf'", replace
 capture frame drop dg_rf
 frame create dg_rf str32 fam str10 kind byte ok strL label strL variable strL grp ///
@@ -1701,8 +1699,8 @@ _dg `=_rc' "intervals() tol(): float precision applies when either start or stop
 clear
 set obs 3
 gen long id = _n
-local dgkq "`c(tmpdir)'/dg_b_keyset.dta"
-local dgkc "`c(tmpdir)'/dg b,keyset.dta"
+local dgkq "`qa_tmp'/dg_b_keyset.dta"
+local dgkc "`qa_tmp'/dg b,keyset.dta"
 save "`dgkq'", replace
 save "`dgkc'", replace
 capture frame drop dg_b
@@ -1732,7 +1730,7 @@ clear
 set obs 20
 gen double x = cond(_n <= 3, 1, .)
 gen byte g = cond(_n <= 17, 1, 2)
-local dgcl "`c(tmpdir)'/dg_b_complete_ledger.dta"
+local dgcl "`qa_tmp'/dg_b_complete_ledger.dta"
 capture erase "`dgcl'"
 capture log close _dgc
 log using "`lg'", text replace name(_dgc)
@@ -2092,9 +2090,11 @@ _dg `=_rc' "groupstat() masking: pmiss and ratio cells use [suppr.], not . or <5
 display as result "Results: $PASS/$TC passed, $FAIL failed"
 if $FAIL > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_dataprobe_gates tests=$TC pass=$PASS fail=$FAIL"
+    local qa_result "RESULT: test_dataprobe_gates tests=$TC pass=$PASS fail=$FAIL"
+    include _qa_result.do
     exit 1
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_dataprobe_gates tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataprobe_gates tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 exit 0

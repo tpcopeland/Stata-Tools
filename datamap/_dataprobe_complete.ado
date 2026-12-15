@@ -1,4 +1,4 @@
-*! _dataprobe_complete Version 2.1.1  2026/11/30
+*! _dataprobe_complete Version 2.1.2  2026/12/15
 *! dataprobe complete(): complete cases over a varlist
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -32,12 +32,16 @@ program define _dataprobe_complete, rclass
         }
         unab cvars : `head'
         local 0 `", `opts'"'
-        syntax [, MIN(real -1)]
-        if `min' != -1 & (`min' < 0 | `min' > 1) {
-            display as error "complete(): min() must be a share between 0 and 1"
-            exit 198
+        syntax [, MIN(string)]
+        local isgate = (`"`min'"' != "")
+        if `isgate' {
+            capture confirm number `min'
+            if _rc exit 198
+            if !inrange(`min', 0, 1) {
+                display as error "complete(): min() must be a share between 0 and 1"
+                exit 198
+            }
         }
-        local isgate = (`min' != -1)
         local vars "`cvars'"
         if "`parseonly'" == "" {
             if `"`cond'"' == "" local cond "1"
@@ -95,20 +99,22 @@ program define _dataprobe_complete, rclass
             if length("`vtxt'") > 60 local vtxt = substr("`vtxt'", 1, 57) + "..."
             // a masked share is left out rather than printed as ".%"
             local obs = "`kc' of `ns'" + cond(`om', "", " (`kp')")
-            local share = cond(`n' > 0, `k' / `n', .)
-            local onum = cond(`om', ., `share')
+            tempname share
+            scalar `share' = cond(`n' > 0, `k' / `n', .)
+            local onum "cond(`om', ., scalar(`share'))"
             local rmsg `"`pfx'complete(`vtxt'): `obs' complete"'
             display as text "  " as result `"`macval(rmsg)'"'
             frame post `rf' ("complete") ("review") (2) ("`vtxt'") ("`cvars'") ///
                 (`"`macval(grp)'"') ("`obs'") (`onum') ("complete cases") ///
                 (`nscope') ("") (`"`macval(rmsg)'"') (`mins') (`om')
             if `isgate' {
-                local mtxt = strtrim(string(100 * `min', "%9.3g"))
+                _dataprobe_sharetxt `min'
+                local mtxt "`r(text)'"
                 local ok = (`n' > 0 & `share' >= `min')
                 if !`ok' local ++nfail
-                local gmsg `"`pfx'complete(`vtxt'): `obs' complete, expected >= `mtxt'%"'
+                local gmsg `"`pfx'complete(`vtxt'): `obs' complete, expected >= `mtxt'"'
                 frame post `rf' ("complete") ("`kind'") (`ok') ("`vtxt'") ("`cvars'") ///
-                    (`"`macval(grp)'"') ("`obs'") (`onum') (">= `mtxt'%") ///
+                    (`"`macval(grp)'"') ("`obs'") (`onum') (">= `mtxt'") ///
                     (`nscope') ("") (`"`macval(gmsg)'"') (`mins') (`om')
             }
         }

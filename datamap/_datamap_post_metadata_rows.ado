@@ -1,4 +1,4 @@
-*! _datamap_post_metadata_rows Version 2.1.1  2026/11/30
+*! _datamap_post_metadata_rows Version 2.1.2  2026/12/15
 *! Post common variable-metadata rows from a loaded dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -577,6 +577,15 @@ program define _datamap_post_metadata_rows, nclass
                 local vallabname ""
                 local notes ""
                 local chars ""
+            }
+
+            // Stata names allow 32 Unicode characters. Widen only when
+            // needed to retain the usual str32 schema for shorter names.
+            if strlen("`vname'") > 32 {
+                frame `frame': quietly recast str128 variable
+            }
+            if strlen("`vallabname'") > 32 {
+                frame `frame': quietly recast str128 value_label
             }
 
             mata: st_local("post_vlab", _datamap_ucut(st_local("vlab"), 2045))

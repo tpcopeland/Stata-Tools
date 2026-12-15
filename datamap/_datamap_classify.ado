@@ -1,4 +1,4 @@
-*! _datamap_classify Version 2.1.1  2026/11/30
+*! _datamap_classify Version 2.1.2  2026/12/15
 *! Shared classification engine for datamap and dataprobe
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -337,8 +337,8 @@ program define _datamap_classify, rclass
         }
 
         tempname posth
-        quietly postfile `posth' str32 varname str12 vartype str48 varformat ///
-            str2045 varlabel str80 valuelabel double missing_n ///
+        quietly postfile `posth' str128 varname str12 vartype str48 varformat ///
+            str2045 varlabel str128 valuelabel double missing_n ///
             double missing_pct str16 classification double unique_vals ///
             byte is_binary str80 quality_flag int orig_position ///
             double max_length byte unique_capped using `"`saving'"', replace
@@ -564,7 +564,7 @@ program define _datamap_classify, rclass
                 (`maxlen') (`ncapped')
             // the posted macro texts: re-evaluated by the reader, they give
             // the doubles saving() holds (varname, class and the flag are
-            // shorter than their str32/str16/str80 columns)
+            // shorter than their str128/str16/str80 columns)
             if `_tfh_open' {
                 file write `_tfh' `"`vname'"' _n `"`class'"' _n `"`qflag'"' _n ///
                     `"`nmiss'"' _n `"`pctmiss'"' _n `"`nuniq'"' _n ///
@@ -595,6 +595,9 @@ program define _datamap_classify, rclass
         return local excluded_vars "`excluded_vars'"
         return local suggested_exclude "`suggested_exclude'"
         return local auto_excluded "`_autoex'"
+        // Explicit detector inputs may be outside docvars().
+        local _forced_dates : list force_date & all_vars
+        return local forced_dates "`_forced_dates'"
     }
     local rc = _rc
     if `_pfh_open' capture file close `_pfh'

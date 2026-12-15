@@ -1,4 +1,4 @@
-*! _dataprobe_errrow Version 2.1.1  2026/11/30
+*! _dataprobe_errrow Version 2.1.2  2026/12/15
 *! Append one error row to the QA ledger for a dataprobe call that failed
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -47,27 +47,27 @@ program define _dataprobe_errrow, nclass
         // the ledger: what the body resolved, else ledger() as typed, else
         // the session default
         local lrun ""
-        if `"`ledfile'"' == "" & `rl' {
-            local ledfile `"`rl_file'"'
+        if `"`macval(ledfile)'"' == "" & `rl' {
+            local ledfile `"`macval(rl_file)'"'
             local lrun `"`macval(rl_run)'"'
         }
-        else if `"`ledfile'"' != "" mata: st_local("lrun", st_local("ledrun"))
+        else if `"`macval(ledfile)'"' != "" mata: st_local("lrun", st_local("ledrun"))
         local sess_run ""
-        if `"`ledfile'"' == "" | `"`macval(lrun)'"' == "" {
+        if `"`macval(ledfile)'"' == "" | `"`macval(lrun)'"' == "" {
             if `"$DATAMAP_DQ"' != "" {
                 capture _datamap_dqdefaults
                 if !_rc {
-                    if `"`ledfile'"' == "" local ledfile `"`r(ledger)'"'
+                    if `"`macval(ledfile)'"' == "" local ledfile `"`r(ledger)'"'
                     if `"`macval(lrun)'"' == "" mata: st_local("lrun", st_global("r(run)"))
                 }
             }
         }
-        local skip = (`"`ledfile'"' == "")
+        local skip = (`"`macval(ledfile)'"' == "")
         local lrun = subinstr(`"`macval(lrun)'"', char(34), "", .)
         if !`skip' {
-            capture _datamap_validate_path `"`ledfile'"', option(ledger())
+            capture _datamap_validate_path `"`macval(ledfile)'"', option(ledger())
             if _rc {
-                display as error `"dataprobe: no error row written; ledger path `ledfile' is not usable"'
+                display as error `"dataprobe: no error row written; ledger path `macval(ledfile)' is not usable"'
                 local skip = 1
             }
         }

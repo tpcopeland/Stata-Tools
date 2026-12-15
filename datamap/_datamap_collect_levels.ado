@@ -1,4 +1,4 @@
-*! _datamap_collect_levels Version 2.1.1  2026/11/30
+*! _datamap_collect_levels Version 2.1.2  2026/12/15
 *! The levels frame of the datamap collector: one row per dataset x variable x value
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -34,7 +34,7 @@
 //           values lists any value.
 //           Under datesafe every listed value of the variable is withheld
 //           (tokens_hidden) when the text reads as dates (date_mask) or any
-//           listed value holds a digit (2026-11-10: date() masks alone let
+//           value holds a digit (2026-11-10: date() masks alone let
 //           "2020-01-10 10:30", "2020-01", "1/10/20" and "born 10 jan 1980"
 //           through; text without a digit cannot carry a day or a year).
 //
@@ -493,7 +493,7 @@ void _datamap_prof_string(string scalar src, string scalar v, string scalar nnva
 	string colvector sx, su, rest
 	real colvector idx, cnt, o, c, h, pre, pm, b
 	real matrix kp
-	real scalar nv, nnon, nnum, pad, top, oth, isl, hide, j, r0, few, nc, vec
+	real scalar nv, nnon, nnum, pad, padmask, top, oth, isl, hide, j, r0, few, nc, vec
 	real rowvector dc
 	string rowvector mk
 
@@ -563,6 +563,14 @@ void _datamap_prof_string(string scalar src, string scalar v, string scalar nnva
 			su = sx[idx]
 			cnt = _datamap_lvrunlen(idx, rows(sx))
 		}
+		// The digit rule covers the whole variable, including numeric
+		// text and non-numeric tokens outside the printed top five.
+		if (datesafe) {
+			hide = (dm != "" | nnum > 0)
+			for (j = 1; j <= rows(su) & !hide; j++) {
+				if (ustrregexm(su[j], "\p{Nd}")) hide = 1
+			}
+		}
 		// a value held by fewer than mincell() observations is never
 		// listed (a rare text value can be a name or an identifier): it
 		// stays in the rest
@@ -579,17 +587,6 @@ void _datamap_prof_string(string scalar src, string scalar v, string scalar nnva
 		}
 	}
 	if (nc | top > 0) {
-		// datesafe: listed values that read as dates are exact dates
-		if (datesafe & top > 0) {
-			// date text takes more forms than date() masks read (ISO
-			// datetimes, year-month, two-digit years, dates inside other
-			// text): any listed value holding a digit (ASCII or any Unicode
-			// decimal digit) withholds them all (2026-11-10)
-			if (dm != "") hide = 1
-			for (j = 1; j <= top; j++) {
-				if (regexm(su[j], "[0-9]") | ustrregexm(su[j], "\p{Nd}")) hide = 1
-			}
-		}
 		// the numeric count, the listed values and the rest (never printed,
 		// so it pools with the withheld cells) are one table over N=, which
 		// the row prints: a cell below m, the rest included, is withheld
@@ -599,7 +596,7 @@ void _datamap_prof_string(string scalar src, string scalar v, string scalar nnva
 		if (top > 0) c = c \ cnt
 		pre = J(rows(c), 1, 0)
 		// values withheld under datesafe are not printed: they pool
-		if (hide) pre[|nc + 1 \ nc + top|] = J(top, 1, 1)
+		if (hide & top > 0) pre[|nc + 1 \ nc + top|] = J(top, 1, 1)
 		oth = nnon - (top > 0 ? sum(cnt) : 0)
 		if (oth > 0) {
 			c = c \ oth
@@ -632,8 +629,11 @@ void _datamap_prof_string(string scalar src, string scalar v, string scalar nnva
 		st_framecurrent(cur)
 	}
 	st_framecurrent(vframe)
+	// The padded and unpadded groups sum to the printed nonmissing N.
+	padmask = (m > 0 & pad > 0 & pad < m)
+	if (!padmask & pad > 0 & nv > pad & nv - pad < m) padmask = 2
 	st_store(vr, ("numeric_n", "padded_n", "padded_state", "is_strl", "tokens_hidden"),
-		(nnum, pad, (m > 0 & pad > 0 & pad < m), isl, hide))
+		(nnum, pad, padmask, isl, hide))
 	st_sstore(vr, "date_mask", dm)
 	st_framecurrent(cur)
 }
@@ -655,7 +655,7 @@ program define _datamap_collect_levels, nclass
                 noisily display as error "_datamap_collect_levels: create takes no varlist"
                 exit 198
             }
-            frame create `frame' long ds_index str32 variable long level ///
+            frame create `frame' long ds_index str128 variable long level ///
                 double value strL value_str strL label double count ///
                 double share byte suppressed byte complementary ///
                 byte is_missing_code

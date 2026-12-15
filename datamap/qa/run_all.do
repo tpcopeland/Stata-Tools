@@ -1,4 +1,4 @@
-*! run_all.do Version 2.0.0  2026/08/11
+*! run_all.do Version 2.1.0  2026/12/15
 *! Curated lane runner for the datamap QA suite
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -6,10 +6,10 @@ clear all
 set varabbrev off
 version 16.0
 
-args mode extra
+args mode shard extra
 if "`mode'" == "" local mode "full"
 if "`extra'" != "" {
-    display as error "run_all.do accepts at most one lane argument"
+    display as error "usage: run_all.do [lane [k:n]]"
     exit 198
 }
 if !inlist("`mode'", "quick", "core", "full", "benchmark") {
@@ -56,7 +56,12 @@ local quick_suites ///
     test_dataprobe_v1103r2.do ///
     test_datamap_v1104.do ///
     test_dataprobe_v1105.do ///
-    test_datamvp_graph_text.do
+    test_datamvp_graph_text.do ///
+    test_profile_lifecycle.do ///
+    test_review_map.do ///
+    test_review_probe.do ///
+    test_review_dataqa.do ///
+    test_review_mvp.do
 
 local core_suites ///
     validation_datamap_precision.do validation_dataqa_writer_precision.do ///
@@ -120,60 +125,134 @@ local suites "`core_suites'"
 if "`mode'" == "quick" local suites "`quick_suites'"
 if "`mode'" == "benchmark" local suites "`benchmark_suites'"
 
+* Optional k:n partition. Keep the two dominant stress workloads apart.
+* With two workers, give the longer search fewer of the ordinary suites.
+* Extra workers share the ordinary suites in lane order.
+local lane_total : word count `suites'
+local distinct : list uniq suites
+if `: word count `distinct'' != `lane_total' {
+    display as error "duplicate suite in `mode' lane"
+    exit 198
+}
+if "`shard'" != "" {
+    if !regexm("`shard'", "^([1-9][0-9]*):([1-9][0-9]*)$") error 198
+    local k = real(regexs(1))
+    local n = real(regexs(2))
+    if `k' > `n' | `n' > `lane_total' error 198
+    local search test_dataprobe_v1106.do
+    local ledger test_datamap_v210_dataqa_core.do
+    local split = `n' > 1 & (`: list search in suites') & (`: list ledger in suites')
+    local selected ""
+    local index = 0
+    foreach suite of local suites {
+        if `split' & "`suite'" == "`search'" local worker = 1
+        else if `split' & "`suite'" == "`ledger'" local worker = 2
+        else {
+            if !`split' local worker = 1 + mod(`index', `n')
+            else if `n' == 2 local worker = cond(mod(`index', 3) == 0, 1, 2)
+            else local worker = 3 + mod(`index', `n' - 2)
+            * The example suite took 14s in a 302s/330s split. Move only
+            * this suite, keeping every subsequent assignment stable.
+            if `split' & `n' == 2 & "`suite'" == "test_datamap_documentation_examples.do" local worker = 1
+            local ++index
+        }
+        if `worker' == `k' local selected "`selected' `suite'"
+    }
+    local suites : list retokenize selected
+    local count : word count `suites'
+    display "SHARD: `shard' lane=`mode' lane_total=`lane_total' count=`count'"
+    foreach suite of local suites {
+        display "SHARD_FILE: `suite'"
+    }
+}
+
+* One install per lane. Argument 1 remains available to standalone benchmarks.
 local old_plus : sysdir PLUS
 local old_personal : sysdir PERSONAL
-tempfile sandbox_base
-local sandbox_plus "`sandbox_base'_plus"
-local sandbox_personal "`sandbox_base'_personal"
-capture mkdir "`sandbox_plus'"
-capture mkdir "`sandbox_personal'"
+local old_adopath `"$S_ADO"'
+local taken 1
+while `taken' {
+    tempfile sandbox_base
+    mata: st_local("taken", strofreal(direxists(st_local("sandbox_base") + "_plus") | direxists(st_local("sandbox_base") + "_personal")))
+}
+local sandbox_plus "`sandbox_base'_plus/"
+local sandbox_personal "`sandbox_base'_personal/"
+mkdir "`sandbox_plus'"
+mkdir "`sandbox_personal'"
 sysdir set PLUS "`sandbox_plus'"
 sysdir set PERSONAL "`sandbox_personal'"
 
 local suite_count : word count `suites'
-local old_adopath `"$S_ADO"'
 local suite_pass = 0
-local suite_fail = 0
-
 capture ado uninstall datamap
 capture noisily net install datamap, from("`pkg_dir'") replace
 local install_rc = _rc
 if `install_rc' {
-    local suite_fail = `suite_count'
     display as error "datamap local install failed with rc `install_rc'"
 }
 else {
     foreach suite of local suites {
-        capture noisily do "`qa_dir'/`suite'"
+        local qa_receipt ""
+        local started = clock(c(current_date) + " " + c(current_time), "DMYhms")
+        capture noisily do "`qa_dir'/`suite'" "" "`sandbox_plus'"
         local suite_rc = _rc
+        local elapsed = (clock(c(current_date) + " " + c(current_time), "DMYhms") - `started') / 1000
+        display as text "TIME: `suite' `elapsed's"
+
+        * Fail closed on early exits, zero tests, skips and mismatched totals.
+        local name = substr("`suite'", 1, strlen("`suite'") - 3)
+        if !`suite_rc' {
+            local valid = regexm("`qa_receipt'", "^RESULT: `name' tests=([0-9]+) pass=([0-9]+) fail=0( skip=0)?$")
+            if `valid' {
+                local total = real(regexs(1))
+                local passed = real(regexs(2))
+                local valid = `total' > 0 & `total' < . & `total' == `passed'
+            }
+            if !`valid' {
+                display as error "`suite' missing or inconsistent result: `qa_receipt'"
+                local suite_rc = 9
+            }
+        }
+
+        * Restore before another suite can touch an unintended installation.
+        discard
+        local plus : sysdir PLUS
+        local personal : sysdir PERSONAL
+        if "`c(pwd)'" != "`qa_dir'" | "`plus'" != "`sandbox_plus'" | "`personal'" != "`sandbox_personal'" {
+            display as error "`suite' changed the working directory or install sandbox"
+            local suite_rc = 9
+            quietly cd "`qa_dir'"
+            sysdir set PLUS "`sandbox_plus'"
+            sysdir set PERSONAL "`sandbox_personal'"
+        }
+        foreach cmd in datamap dataprobe dataqa datamvp {
+            capture quietly findfile `cmd'.ado
+            if _rc | strpos(`"`r(fn)'"', "`sandbox_plus'") != 1 {
+                display as error "`suite' left `cmd'.ado outside the install sandbox"
+                local suite_rc = 9
+            }
+        }
+        if `"$S_ADO"' != `"`old_adopath'"' {
+            display as error "`suite' changed the ado search path"
+            local suite_rc = 9
+            global S_ADO `"`old_adopath'"'
+        }
         if `suite_rc' {
-            display as error "`suite' failed with rc `suite_rc'"
-            local ++suite_fail
+            display as error "FAILED: `suite' (rc=`suite_rc')"
+            capture log close _all
+            capture noisily net install datamap, from("`pkg_dir'") replace
+            if _rc continue, break
         }
         else {
+            display as result "PASSED: `suite'"
             local ++suite_pass
-        }
-        discard
-        * the suite must leave the sandbox-installed copy as the one that resolves
-        local resolved ""
-        capture quietly findfile datamap.ado
-        if !_rc local resolved `"`r(fn)'"'
-        if strpos(`"`resolved'"', `"`sandbox_plus'"') != 1 {
-            display as error "`suite' left datamap.ado resolving outside the install sandbox: `resolved'"
-            if !`suite_rc' {
-                local --suite_pass
-                local ++suite_fail
-            }
-            global S_ADO `"`old_adopath'"'
-            capture ado uninstall datamap
-            quietly net install datamap, from("`pkg_dir'") replace
-            discard
         }
     }
 }
-
+do _datamap_qa_cleanup.do "`sandbox_base'"
 sysdir set PLUS "`old_plus'"
 sysdir set PERSONAL "`old_personal'"
-
-display "RESULT: run_all_`mode' tests=`suite_count' pass=`suite_pass' fail=`suite_fail'"
+local suite_fail = `suite_count' - `suite_pass'
+if "`shard'" != "" display "RESULT: run_all tests=`suite_count' pass=`suite_pass' fail=`suite_fail' skip=0"
+else display "RESULT: run_all_`mode' tests=`suite_count' pass=`suite_pass' fail=`suite_fail'"
 if `suite_fail' > 0 exit 1

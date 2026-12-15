@@ -1,4 +1,4 @@
-*! _dataprobe_bound Version 2.1.1  2026/11/30
+*! _dataprobe_bound Version 2.1.2  2026/12/15
 *! Parse a range bound (number, date literal, or date string) for a variable
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

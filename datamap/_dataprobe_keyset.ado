@@ -1,4 +1,4 @@
-*! _dataprobe_keyset Version 2.1.1  2026/11/30
+*! _dataprobe_keyset Version 2.1.2  2026/12/15
 *! dataprobe keyset(): the same distinct keys as a saved dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -111,12 +111,24 @@ program define _dataprobe_keyset, rclass
         if !inlist("`mode'", "equal", "subset", "superset") & strpos(`"`opts'"', "(") {
             // 2.1.0 (F11): asof()/window() and their thresholds
             local 0 `", `opts'"'
-            local _u = -999999999
-            capture syntax [, EQUAL SUBSET SUPERSET ASOF(string) WINDOW(string) MAXLag(real `_u') ///
-                MAXNone(real `_u') MAXMulti(real `_u') MAXTies(real `_u') MAXStale(real `_u')]
+            capture syntax [, EQUAL SUBSET SUPERSET ASOF(string) WINDOW(string) MAXLag(string) ///
+                MAXNone(string) MAXMulti(string) MAXTies(string) MAXStale(string)]
             if _rc {
                 display as error "keyset(): after the comma: equal|subset|superset, asof(), window(), maxlag(), maxnone(), maxmulti(), maxties(), maxstale(); got `opts'"
                 exit 198
+            }
+            // Negative values mark omitted options only after validation.
+            local _u = -1
+            foreach _t in maxlag maxnone maxmulti maxties maxstale {
+                if `"``_t''"' == "" local `_t' = `_u'
+                else {
+                    capture confirm number ``_t''
+                    if _rc exit 198
+                    if missing(``_t'') | ``_t'' < 0 {
+                        display as error "keyset(): `_t'() must be a nonnegative number"
+                        exit 198
+                    }
+                }
             }
             local mode = strtrim("`equal' `subset' `superset'")
             local link = cond(`"`asof'"' != "", "asof", cond(`"`window'"' != "", "window", ""))
@@ -147,12 +159,12 @@ program define _dataprobe_keyset, rclass
                 display as error "keyset(): maxlag(), maxties() and maxstale() go with asof()"
                 exit 198
             }
-            if (`maxstale' != `_u' & `maxlag' == `_u') | (`maxlag' != `_u' & `maxlag' < 0) {
+            if `maxstale' != `_u' & `maxlag' == `_u' {
                 display as error "keyset(): maxstale() needs maxlag(#), a lag of 0 or more"
                 exit 198
             }
             foreach _t in maxnone maxmulti maxties maxstale {
-                if ``_t'' != `_u' & (``_t'' < 0 | ``_t'' > 1) {
+                if ``_t'' > 1 {
                     display as error "keyset(): `_t'() must be a share between 0 and 1"
                     exit 198
                 }

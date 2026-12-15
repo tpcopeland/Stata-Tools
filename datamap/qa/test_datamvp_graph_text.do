@@ -17,8 +17,7 @@ version 16.0
 local qa_dir  "`c(pwd)'"
 local pkg_dir "`qa_dir'/.."
 
-capture ado uninstall datamap
-net install datamap, from("`pkg_dir'/") replace force
+do _datamap_qa_install.do "`2'"
 
 local test_count = 0
 local pass_count = 0
@@ -635,5 +634,6 @@ capture graph drop _all
 capture scalar drop __gt_a __gt_b __gt_c __gt_e __gt_q __gt_s
 
 **# Summary
-display "RESULT: test_datamvp_graph_text tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamvp_graph_text tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1

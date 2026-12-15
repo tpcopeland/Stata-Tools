@@ -1,4 +1,4 @@
-*! _datamap_md_sections Version 2.1.1  2026/11/30
+*! _datamap_md_sections Version 2.1.2  2026/12/15
 *! datamap's Markdown fragments that need the data: structure, missingness, sample rows
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -137,6 +137,8 @@ string scalar _dms_datefmt(string scalar vfmt, string scalar dfmt)
 {
 	string scalar f, d, clk
 	f = subinstr(vfmt, "%-", "%", 1)
+	// date() assigns daily units to a plain numeric variable.
+	if (!_dms_isdatefmt(f)) return(dfmt)
 	if (strpos(f, "%td") | strpos(f, "%d")) return(dfmt)
 	if (strpos(f, "%tc") | strpos(f, "%tC")) {
 		clk = (strpos(f, "%tC") ? "%tC" : "%tc")
@@ -808,8 +810,20 @@ program define _datamap_md_sections, nclass
         local _smp ""
         if `samples' > 0 & _N == 0 local _smp "No rows: the dataset has no observations."
         else if `samples' > 0 {
+            // Apply the digit rule to text even when no levels were
+            // collected (nofreq, high cardinality, or all values rare).
+            local _smpdates "`datevars'"
+            if `_ds' {
+                foreach vn of local docvars {
+                    if `: list vn in excluded' continue
+                    capture confirm string variable `vn'
+                    if _rc continue
+                    quietly count if ustrregexm(`vn', "\p{Nd}")
+                    if r(N) local _smpdates "`_smpdates' `vn'"
+                }
+            }
             mata: _dms_samples(st_local("docvars"), st_local("excluded"), ///
-                st_local("datevars"), `samples', `_ds', st_local("dateformat"))
+                st_local("_smpdates"), `samples', `_ds', st_local("dateformat"))
             local _sh "First `=min(`samples', _N)' rows (excluded variables masked"
             if `_ds' local _sh "`_sh'; dates suppressed"
             local _sh "`_sh'):"

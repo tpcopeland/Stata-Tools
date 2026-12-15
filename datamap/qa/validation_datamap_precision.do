@@ -9,13 +9,56 @@ set more off
 capture log close _all
 log using "validation_datamap_precision.log", text replace
 local pkg_dir=substr("`c(pwd)'",1,strlen("`c(pwd)'")-3)
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'"
 local tests 0
 local pass 0
 local fail 0
 do _qa_fx_a7.do
+* Reuse the same source values for the document, metadata, and ledger.
+qa_fx_a7_labelled, clear seed(37)
+keep if id<=4
+keep id x
+replace x=0.12345678912345 in 1
+replace x=0.99999998099999998 in 2
+replace x=1.2345678912345e-12 in 3
+replace x=2.3456789012344998 in 4
+generate double tiny=.
+replace tiny=1.2345678912345e-12 in 1
+replace tiny=1.9e-12 in 2
+replace tiny=9.8765432198764995e-12 in 3
+replace tiny=1.2345678912345e-11 in 4
+generate double nearone=.
+replace nearone=0.99999998099999998 in 1
+replace nearone=0.99999999912344995 in 2
+replace nearone=1.0000000187 in 3
+replace nearone=0.98765432198765002 in 4
+generate double big=.
+replace big=1234567891234.5 in 1
+replace big=1234567891235.75 in 2
+replace big=1234567891240.125 in 3
+replace big=1234567891250.625 in 4
+
+* Direct arithmetic on the four inputs is the independent oracle.
+* Each column of tol retains the absolute double-precision tolerances
+* for the corresponding mean, sample SD, minimum, and maximum.
+tempname truth tol mu ss expanded
+matrix `truth' = J(4,4,.)
+matrix `tol' = (3.5527136788005009e-15, 7.1054273576010019e-15, 1e-25, 1.4210854715202004e-14 \ ///
+    1e-25, 1e-25, 1e-25, 1e-25 \ ///
+    3.5527136788005009e-15, 2.7755575615628914e-17, 3.5527136788005009e-15, 7.1054273576010019e-15 \ ///
+    0.0078125, 2.8421709430404007e-14, 0.0078125, 0.0078125)
+local i 0
+foreach v in x tiny nearone big {
+    local ++i
+    scalar `mu' = (`v'[1] + `v'[2] + `v'[3] + `v'[4]) / 4
+    scalar `ss' = (`v'[1] - `mu')^2 + (`v'[2] - `mu')^2 + ///
+        (`v'[3] - `mu')^2 + (`v'[4] - `mu')^2
+    matrix `truth'[`i',1] = (`mu', sqrt(`ss'/3), min(`v'[1], `v'[2], `v'[3], `v'[4]), ///
+        max(`v'[1], `v'[2], `v'[3], `v'[4]))
+    if "`v'" == "nearone" scalar `expanded' = sqrt(5 * `ss' / 19)
+}
+tempfile fixture output metadata
+quietly save "`fixture'"
 **# Markdown statistics cells show tiny and large doubles at their scale
 * 2026-11-10 (datamap 2.0.0): this was "JSON full stored double numerical
 * summaries" (unrounded 17-digit JSON summaries checked in Python).  format(json)
@@ -27,29 +70,7 @@ do _qa_fx_a7.do
 * cell carries.
 local ++tests
 capture noisily {
-    qa_fx_a7_labelled, clear seed(37)
-    keep if id<=4
-    keep id x
-    replace x=0.12345678912345 in 1
-    replace x=0.99999998099999998 in 2
-    replace x=1.2345678912345e-12 in 3
-    replace x=2.3456789012344998 in 4
-    generate double tiny=.
-    replace tiny=1.2345678912345e-12 in 1
-    replace tiny=1.9e-12 in 2
-    replace tiny=9.8765432198764995e-12 in 3
-    replace tiny=1.2345678912345e-11 in 4
-    generate double nearone=.
-    replace nearone=0.99999998099999998 in 1
-    replace nearone=0.99999999912344995 in 2
-    replace nearone=1.0000000187 in 3
-    replace nearone=0.98765432198765002 in 4
-    generate double big=.
-    replace big=1234567891234.5 in 1
-    replace big=1234567891235.75 in 2
-    replace big=1234567891240.125 in 3
-    replace big=1234567891250.625 in 4
-    tempfile output
+    * Keep the report-only path independent of the two metadata layouts.
     quietly datamap, output("`output'") continuous(x tiny nearone big) mincell(0)
     assert r(nfiles)==1 & r(nobs)==4 & r(nvars)==5
     do "`c(pwd)'/_qa_md.do"
@@ -75,171 +96,47 @@ else {
     display as result "PASS: Markdown statistics cells show tiny and large doubles at their scale"
 }
 
-**# datamap exact numeric metadata double cells
-local ++tests
-capture noisily {
-    qa_fx_a7_labelled, clear seed(37)
-    keep if id<=4
-    keep id x
-    replace x=0.12345678912345 in 1
-    replace x=0.99999998099999998 in 2
-    replace x=1.2345678912345e-12 in 3
-    replace x=2.3456789012344998 in 4
-    generate double tiny=.
-    replace tiny=1.2345678912345e-12 in 1
-    replace tiny=1.9e-12 in 2
-    replace tiny=9.8765432198764995e-12 in 3
-    replace tiny=1.2345678912345e-11 in 4
-    generate double nearone=.
-    replace nearone=0.99999998099999998 in 1
-    replace nearone=0.99999999912344995 in 2
-    replace nearone=1.0000000187 in 3
-    replace nearone=0.98765432198765002 in 4
-    generate double big=.
-    replace big=1234567891234.5 in 1
-    replace big=1234567891235.75 in 2
-    replace big=1234567891240.125 in 3
-    replace big=1234567891250.625 in 4
-    tempfile output metadata
-    quietly datamap, output("`output'") saving("`metadata'", replace) continuous(x tiny nearone big) mincell(0)
-    use "`metadata'", clear
-    format mean sd min max %21x
-    noisily list variable mean sd min max, noobs
-    assert _N==5
-    quietly count if variable=="x"
-    assert r(N)==1
-    assert !missing(mean) & abs(mean-0.86728391783979608)<=3.5527136788005009e-15 if variable=="x"
-    assert !missing(sd) & abs(sd-1.0814689812015226)<=7.1054273576010019e-15 if variable=="x"
-    assert !missing(min) & abs(min-1.2345678912345e-12)<=1e-25 if variable=="x"
-    assert !missing(max) & abs(max-2.3456789012344998)<=1.4210854715202004e-14 if variable=="x"
-    quietly count if variable=="tiny"
-    assert r(N)==1
-    assert !missing(mean) & abs(mean-6.3391975058640001e-12)<=1e-25 if variable=="tiny"
-    assert !missing(sd) & abs(sd-5.6081592816617421e-12)<=1e-25 if variable=="tiny"
-    assert !missing(min) & abs(min-1.2345678912345e-12)<=1e-25 if variable=="tiny"
-    assert !missing(max) & abs(max-1.2345678912345e-11)<=1e-25 if variable=="tiny"
-    quietly count if variable=="nearone"
-    assert r(N)==1
-    assert !missing(mean) & abs(mean-0.99691358020277498)<=3.5527136788005009e-15 if variable=="nearone"
-    assert !missing(sd) & abs(sd-0.0061728388101025076)<=2.7755575615628914e-17 if variable=="nearone"
-    assert !missing(min) & abs(min-0.98765432198765002)<=3.5527136788005009e-15 if variable=="nearone"
-    assert !missing(max) & abs(max-1.0000000187)<=7.1054273576010019e-15 if variable=="nearone"
-    quietly count if variable=="big"
-    assert r(N)==1
-    assert !missing(mean) & abs(mean-1234567891240.25)<=0.0078125 if variable=="big"
-    assert !missing(sd) & abs(sd-7.3250426619918061)<=2.8421709430404007e-14 if variable=="big"
-    assert !missing(min) & abs(min-1234567891234.5)<=0.0078125 if variable=="big"
-    assert !missing(max) & abs(max-1234567891250.625)<=0.0078125 if variable=="big"
-    erase "`output'"
-    erase "`metadata'"
-
-}
-if _rc {
-    local ++fail
-    display as error "FAIL: datamap exact numeric metadata double cells; rc=" _rc
-}
-else {
-    local ++pass
-    display as result "PASS: datamap exact numeric metadata double cells"
-}
-
-**# datamap exact numeric metadata double cells, compact document with a title
-* 2026-11-10 (datamap 2.0.0): was the datadict twin of the test above (datadict
-* is removed).  The same exact-value assertions now run through the document
-* mode (title() and compact), so a second render path must write the same
-* unrounded saving() table.
-local ++tests
-capture noisily {
-    qa_fx_a7_labelled, clear seed(37)
-    keep if id<=4
-    keep id x
-    replace x=0.12345678912345 in 1
-    replace x=0.99999998099999998 in 2
-    replace x=1.2345678912345e-12 in 3
-    replace x=2.3456789012344998 in 4
-    generate double tiny=.
-    replace tiny=1.2345678912345e-12 in 1
-    replace tiny=1.9e-12 in 2
-    replace tiny=9.8765432198764995e-12 in 3
-    replace tiny=1.2345678912345e-11 in 4
-    generate double nearone=.
-    replace nearone=0.99999998099999998 in 1
-    replace nearone=0.99999999912344995 in 2
-    replace nearone=1.0000000187 in 3
-    replace nearone=0.98765432198765002 in 4
-    generate double big=.
-    replace big=1234567891234.5 in 1
-    replace big=1234567891235.75 in 2
-    replace big=1234567891240.125 in 3
-    replace big=1234567891250.625 in 4
-    tempfile output metadata
-    quietly datamap, output("`output'") saving("`metadata'", replace) continuous(x tiny nearone big) mincell(0) compact title("Precision")
-    use "`metadata'", clear
-    format mean sd min max %21x
-    noisily list variable mean sd min max, noobs
-    assert _N==5
-    quietly count if variable=="x"
-    assert r(N)==1
-    assert !missing(mean) & abs(mean-0.86728391783979608)<=3.5527136788005009e-15 if variable=="x"
-    assert !missing(sd) & abs(sd-1.0814689812015226)<=7.1054273576010019e-15 if variable=="x"
-    assert !missing(min) & abs(min-1.2345678912345e-12)<=1e-25 if variable=="x"
-    assert !missing(max) & abs(max-2.3456789012344998)<=1.4210854715202004e-14 if variable=="x"
-    quietly count if variable=="tiny"
-    assert r(N)==1
-    assert !missing(mean) & abs(mean-6.3391975058640001e-12)<=1e-25 if variable=="tiny"
-    assert !missing(sd) & abs(sd-5.6081592816617421e-12)<=1e-25 if variable=="tiny"
-    assert !missing(min) & abs(min-1.2345678912345e-12)<=1e-25 if variable=="tiny"
-    assert !missing(max) & abs(max-1.2345678912345e-11)<=1e-25 if variable=="tiny"
-    quietly count if variable=="nearone"
-    assert r(N)==1
-    assert !missing(mean) & abs(mean-0.99691358020277498)<=3.5527136788005009e-15 if variable=="nearone"
-    assert !missing(sd) & abs(sd-0.0061728388101025076)<=2.7755575615628914e-17 if variable=="nearone"
-    assert !missing(min) & abs(min-0.98765432198765002)<=3.5527136788005009e-15 if variable=="nearone"
-    assert !missing(max) & abs(max-1.0000000187)<=7.1054273576010019e-15 if variable=="nearone"
-    quietly count if variable=="big"
-    assert r(N)==1
-    assert !missing(mean) & abs(mean-1234567891240.25)<=0.0078125 if variable=="big"
-    assert !missing(sd) & abs(sd-7.3250426619918061)<=2.8421709430404007e-14 if variable=="big"
-    assert !missing(min) & abs(min-1234567891234.5)<=0.0078125 if variable=="big"
-    assert !missing(max) & abs(max-1234567891250.625)<=0.0078125 if variable=="big"
-    erase "`output'"
-    erase "`metadata'"
-
-}
-if _rc {
-    local ++fail
-    display as error "FAIL: datamap exact numeric metadata double cells, compact document; rc=" _rc
-}
-else {
-    local ++pass
-    display as result "PASS: datamap exact numeric metadata double cells, compact document"
+**# The two document layouts must store the same unrounded values.
+foreach layout in standard compact {
+    local ++tests
+    capture noisily {
+        quietly use "`fixture'", clear
+        local options ""
+        if "`layout'" == "compact" local options `"compact title("Precision")"'
+        quietly datamap, output("`output'") saving("`metadata'", replace) ///
+            continuous(x tiny nearone big) mincell(0) `options'
+        erase "`output'"
+        use "`metadata'", clear
+        assert _N == 5
+        isid variable
+        local i 0
+        foreach v in x tiny nearone big {
+            local ++i
+            quietly count if variable == "`v'"
+            assert r(N) == 1
+            local j 0
+            foreach stat in mean sd min max {
+                local ++j
+                assert !missing(`stat') & abs(`stat' - `truth'[`i',`j']) <= `tol'[`i',`j'] if variable == "`v'"
+            }
+        }
+        erase "`metadata'"
+    }
+    local rc = _rc
+    if `rc' {
+        local ++fail
+        display as error "FAIL: exact numeric metadata, `layout' document (rc=`rc')"
+    }
+    else {
+        local ++pass
+        display as result "PASS: exact numeric metadata, `layout' document"
+    }
 }
 
 **# dataprobe dataqa valid masked numeric ledger transport
 local ++tests
 capture noisily {
-    qa_fx_a7_labelled, clear seed(37)
-    keep if id<=4
-    keep id x
-    replace x=0.12345678912345 in 1
-    replace x=0.99999998099999998 in 2
-    replace x=1.2345678912345e-12 in 3
-    replace x=2.3456789012344998 in 4
-    generate double tiny=.
-    replace tiny=1.2345678912345e-12 in 1
-    replace tiny=1.9e-12 in 2
-    replace tiny=9.8765432198764995e-12 in 3
-    replace tiny=1.2345678912345e-11 in 4
-    generate double nearone=.
-    replace nearone=0.99999998099999998 in 1
-    replace nearone=0.99999999912344995 in 2
-    replace nearone=1.0000000187 in 3
-    replace nearone=0.98765432198765002 in 4
-    generate double big=.
-    replace big=1234567891234.5 in 1
-    replace big=1234567891235.75 in 2
-    replace big=1234567891240.125 in 3
-    replace big=1234567891250.625 in 4
+    quietly use "`fixture'", clear
     * Genuine release-copy masking domain: five copies of each stored IEEE
     * value give twenty rows; means unchanged, sum and sampleSD rederived.
     expand 5
@@ -256,13 +153,13 @@ capture noisily {
     assert _N==3 & family=="stat" & status=="pass" & masked==1 & mincell==5 & obs_masked==0 & n_scope==20
     quietly count if label=="mean x"
     assert r(N)==1
-    assert !missing(observed_num) & abs(observed_num-0.86728391783979608)<=3.5527136788005009e-15 if label=="mean x"
+    assert !missing(observed_num) & abs(observed_num-`truth'[1,1])<=3.5527136788005009e-15 if label=="mean x"
     quietly count if label=="sum tiny"
     assert r(N)==1
-    assert !missing(observed_num) & abs(observed_num-1.2678395011727999e-10)<=8.2718061255302767e-25 if label=="sum tiny"
+    assert !missing(observed_num) & abs(observed_num-20*`truth'[2,1])<=8.2718061255302767e-25 if label=="sum tiny"
     quietly count if label=="sd nearone"
     assert r(N)==1
-    assert !missing(observed_num) & abs(observed_num-0.005484711212627987)<=2.7755575615628914e-17 if label=="sd nearone"
+    assert !missing(observed_num) & abs(observed_num-`expanded')<=2.7755575615628914e-17 if label=="sd nearone"
     erase "`ledger'"
     erase "`exported_path'"
 
@@ -307,6 +204,7 @@ else {
     display as result "PASS: datamvp nonterminating missingness counts"
 }
 
-display "RESULT: validation_datamap_precision tests=`tests' pass=`pass' fail=`fail' skip=0"
+local qa_result "RESULT: validation_datamap_precision tests=`tests' pass=`pass' fail=`fail' skip=0"
+include _qa_result.do
 log close
 if `fail' exit 1

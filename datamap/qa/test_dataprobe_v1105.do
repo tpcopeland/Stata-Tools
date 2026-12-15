@@ -18,15 +18,13 @@ set linesize 255
 
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'" scratch
 
 local test_count = 0
 local pass_count = 0
 local fail_count = 0
 
-local W "`c(tmpdir)'/v1105"
+local W "`qa_tmp'/v1105"
 capture mkdir "`W'"
 macro drop DATAMAP_DQ
 
@@ -35,7 +33,8 @@ macro drop DATAMAP_DQ
 capture python: import scipy.optimize; scipy.optimize.milp
 if _rc {
     display as error "test_dataprobe_v1105 needs Stata Python integration with scipy (milp)"
-    display as text "RESULT: test_dataprobe_v1105 tests=1 pass=0 fail=1"
+    local qa_result "RESULT: test_dataprobe_v1105 tests=1 pass=0 fail=1"
+    include _qa_result.do
     exit 1
 }
 python: import sys; sys.path.insert(0, r"`qa_dir'")
@@ -641,5 +640,6 @@ foreach f of local files {
 }
 capture rmdir "`W'"
 
-display as text _newline "RESULT: test_dataprobe_v1105 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_dataprobe_v1105 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1

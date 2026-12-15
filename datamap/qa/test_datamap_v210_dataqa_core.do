@@ -15,13 +15,10 @@ set linesize 255
 * Hostile ledgers are built directly in the ledger schema; the phase tests
 * run real dataprobe calls.  Expectations come from the fixture designs.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 * === Tally helper ===
 global TC 0
@@ -60,14 +57,18 @@ string scalar _v2_read(string scalar f)
     fclose(fh)
     return(s)
 }
-real scalar _v2_nline(string scalar f, string scalar pre)
+// Count all expected prefixes in a single pass over each large output.
+real rowvector _v2_nline(string scalar f, string rowvector pre)
 {
-    real scalar fh, n, L
+    real scalar fh, j
+    real rowvector n, L
     string matrix ln
     fh = fopen(f, "r")
-    n = 0
+    n = J(1, cols(pre), 0)
     L = strlen(pre)
-    while ((ln = fget(fh)) != J(0, 0, "")) n = n + (substr(ln, 1, L) == pre)
+    while ((ln = fget(fh)) != J(0, 0, "")) {
+        for (j = 1; j <= cols(pre); j++) n[j] = n[j] + (substr(ln, 1, L[j]) == pre[j])
+    }
     fclose(fh)
     return(n)
 }
@@ -131,7 +132,7 @@ program define _v2_cap, rclass
 end
 
 tempfile L LB LG MD EX L20 LP
-local work "`c(tmpdir)'"
+local work "`qa_tmp'"
 
 **# R1 - hostile ledger text, every subcommand
 
@@ -440,7 +441,7 @@ capture noisily {
     dataqa compare, run(r1) baseline(r0) phase(build)
     assert r(n_flags) == 0 & "`r(phase)'" == "build"
     dataqa compare, run(r1) baseline(r0)
-    assert r(n_flags) >= 0
+    assert r(n_flags) == 1  // C is absent from the unfiltered run
     * pending() without a baseline: ignored, with a note
     capture dataqa assert, run(r1) pending(analysis)
     assert _rc == 9
@@ -603,7 +604,7 @@ capture noisily {
         (b == 0 & a != 0) | (b != 0 & abs((a - b) / b) > 0.05))
     local o_n = r(N)
     quietly count if _m == 3 & family == "stat" & !(missing(sa) & missing(sb)) & ///
-        (missing(sa) | missing(sb) | abs(cond(sb != 0, (sa - sb) / abs(sb), sa - sb)) > 0.05)
+        (missing(sa) | missing(sb) | (sb == 0 & sa != 0) | (sb != 0 & abs((sa - sb) / sb) > 0.05))
     local o_s = r(N)
     display as text "oracle: N `o_n', stat `o_s', absent `o_abs'"
     assert `o_n' > 50 & `o_s' > 20 & `o_abs' > 20
@@ -631,16 +632,14 @@ capture noisily {
     * assert: every failed row listed, the last one included
     _v2_cap `"`LG'"' dataqa assert using `"`L'"', run(r0)
     assert `_rc' == 9 & r(n_failed) == `NB'
-    mata: assert(_v2_nline(st_local("LG"), "    dsA: ") == `NB')
-    mata: assert(_v2_nline(st_local("LG"), "    dsA: stat(g`NB'): ") == 1)
+    mata: assert(all(_v2_nline(st_local("LG"), ("    dsA: ", "    dsA: stat(g`NB'): ")) :== (`NB', 1)))
     * report: every open row and band row in the markdown, every band row
     * on the console (and the one summary row)
     _v2_cap `"`LG'"' dataqa report using `"`L'"', run(r0) bands markdown(`"`MD'"') replace
     assert `_rc' == 0 & r(n_bands) == `NB' & r(n_rows) == `NB'
     mata: assert(_v2_nline(st_local("LG"), "  dsA ") == `NB' + 1)
-    mata: assert(_v2_nline(st_local("MD"), "| r0 | dsA | ") == 2 * `NB')
-    mata: assert(_v2_nline(st_local("MD"), "| r0 | dsA | stat(g`NB'): ") == 1)
-    mata: assert(_v2_nline(st_local("MD"), "| r0 | dsA | stat(g`NB') | ") == 1)
+    mata: assert(all(_v2_nline(st_local("MD"), ("| r0 | dsA | ", ///
+        "| r0 | dsA | stat(g`NB'): ", "| r0 | dsA | stat(g`NB') | ")) :== (2 * `NB', 1, 1)))
 }
 _v2t `=_rc' "P2 a selection of 120,000 rows is listed, counted and written in full by compare, assert and report"
 
@@ -648,5 +647,6 @@ macro drop DATAMAP_DQ HG
 capture mata: mata drop _v2_H _v2_t _v2_m _v2_read() _v2_count() _v2_nline()
 
 display as result "Results: $PASS/$TC passed, $FAIL failed"
-display "RESULT: test_datamap_v210_dataqa_core tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_datamap_v210_dataqa_core tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 if $FAIL > 0 exit 1

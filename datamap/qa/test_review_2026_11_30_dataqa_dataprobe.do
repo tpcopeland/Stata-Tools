@@ -34,21 +34,10 @@ capture log close _all
 log using "test_review_2026_11_30_dataqa_dataprobe.log", replace text name(main)
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-* restored before the RESULT line so a runner's install sandbox stays in force
-local _old_plus : sysdir PLUS
-local _old_personal : sysdir PERSONAL
 tempfile base
 local W "`base'_r1130d"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global TC 0
 global PASS 0
 global FAIL 0
@@ -342,10 +331,9 @@ _ft `=_rc' "F14b compare, strict refuses a baseline without rows (2000) and no b
 
 cd "`qa_dir'"
 macro drop DATAMAP_DQ
-sysdir set PLUS `"`_old_plus'"'
-sysdir set PERSONAL `"`_old_personal'"'
 discard
 display as result "Results: $PASS/$TC passed, $FAIL failed"
-display "RESULT: test_review_2026_11_30_dataqa_dataprobe tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_review_2026_11_30_dataqa_dataprobe tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL > 0 exit 1

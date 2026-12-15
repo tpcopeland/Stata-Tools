@@ -8,13 +8,10 @@ set linesize 255
 * verdict from hand-written rule() equivalents, and direct count if
 * computations.  Gate results are read from the ledger() file.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 global TC 0
 global PASS 0
@@ -33,7 +30,7 @@ program define _cv
     }
 end
 
-local W "`c(tmpdir)'/sc190"
+local W "`qa_tmp'/sc190"
 capture mkdir "`W'"
 
 * Narcolepsy-style results table; m = 5.  Row 5 is suppressed and carries
@@ -504,5 +501,6 @@ foreach f of local files {
 }
 capture rmdir "`W'"
 
-display as text _newline "RESULT: test_dataprobe_v190_smallcells tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataprobe_v190_smallcells tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 if $FAIL > 0 exit 1

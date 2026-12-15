@@ -1,4 +1,4 @@
-*! _dataqa_flow Version 2.1.1  2026/11/30
+*! _dataqa_flow Version 2.1.2  2026/12/15
 *! dataqa flow: cohort attrition (CONSORT) steps with disclosure-safe reporting
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -69,13 +69,13 @@ program define _dataqa_flow_where, rclass
     _datamap_dqdefaults
     local wk "`r(worker)'"
     local sd `"`r(sharddir)'"'
-    if `"`ledger'"' == "" local ledger `"`r(ledger)'"'
+    if `"`macval(ledger)'"' == "" local ledger `"`r(ledger)'"'
     if !`rungiven' mata: st_local("run", st_global("r(run)"))
-    if `"`ledger'"' == "" {
+    if `"`macval(ledger)'"' == "" {
         display as error "dataqa flow `who': no ledger; give ledger() or set one with dataqa set ledger()"
         exit 198
     }
-    _datamap_validate_path `"`ledger'"', option(ledger())
+    _datamap_validate_path `"`macval(ledger)'"', option(ledger())
     mata: st_local("_ext", pathsuffix(st_local("ledger")))
     if `"`_ext'"' == "" local ledger `"`ledger'.dta"'
     mata: st_local("_bad", strofreal(_dataqa_fbadrun(st_local("run"))))
@@ -88,7 +88,8 @@ program define _dataqa_flow_where, rclass
         _dataqa_shardpath `"`ledger'"', worker(`wk') sharddir(`"`sd'"')
         local eff `"`r(file)'"'
     }
-    mata: st_local("ff", _dataqa_fflowname(st_local("eff")))
+    _dataqa_shardpath `"`eff'"', worker(x)
+    local ff `"`r(flowfile)'"'
     return local ledger `"`ledger'"'
     return local flowfile `"`ff'"'
     return local run `"`macval(run)'"'
@@ -108,7 +109,7 @@ program define _dataqa_flow_step, rclass
             display as error "dataqa flow step: step and flow names have at most 32 characters"
             exit 198
         }
-        _dataqa_flow_where, who(step) ledger(`"`ledger'"') run(`"`macval(run)'"') rungiven(`rungiven')
+        _dataqa_flow_where, who(step) ledger(`"`macval(ledger)'"') run(`"`macval(run)'"') rungiven(`rungiven')
         local ledger `"`r(ledger)'"'
         local ff `"`r(flowfile)'"'
         mata: st_local("run", st_global("r(run)"))
@@ -217,6 +218,13 @@ program define _dataqa_flow_schema
             exit 610
         }
     }
+    foreach v in step n_rows n_ids ex_rows ex_ids {
+        capture confirm numeric variable `v', exact
+        if _rc {
+            display as error `"dataqa flow: `macval(_fshow)' is not a flow file (`v' is not a numeric variable)"'
+            exit 610
+        }
+    }
     foreach v in run flow name label idvar {
         capture confirm string variable `v', exact
         if _rc {
@@ -246,11 +254,12 @@ program define _dataqa_flow_clear, rclass
         }
         if "`flow'" == "" local flow "main"
         if `"`efile'"' != "" {
-            mata: st_local("ff", _dataqa_fflowname(st_local("efile")))
+            _dataqa_shardpath `"`efile'"', worker(x)
+            local ff `"`r(flowfile)'"'
             local all "all"
         }
         else {
-            _dataqa_flow_where, who(clear) ledger(`"`ledger'"') run(`"`macval(run)'"') rungiven(`rungiven')
+            _dataqa_flow_where, who(clear) ledger(`"`macval(ledger)'"') run(`"`macval(run)'"') rungiven(`rungiven')
             local ff `"`r(flowfile)'"'
             mata: st_local("run", st_global("r(run)"))
         }
@@ -293,11 +302,11 @@ program define _dataqa_flow_report, rclass
     local _halt = 0
     tempname F rf T
     capture noisily {
-        syntax [, LEDger(string) RUN(string) FLOW(name) MINcell(integer -999999999) POOLsmall ///
+        syntax [, LEDger(string) RUN(string) FLOW(name) MINcell(string) POOLsmall ///
             COUNT(string) EXPort(string) REPLACE PHASE(name)]
         local rungiven = (`"`macval(run)'"' != "")
         if "`flow'" == "" local flow "main"
-        _dataqa_flow_where, who(report) ledger(`"`ledger'"') run(`"`macval(run)'"') rungiven(`rungiven')
+        _dataqa_flow_where, who(report) ledger(`"`macval(ledger)'"') run(`"`macval(run)'"') rungiven(`rungiven')
         local ledger `"`r(ledger)'"'
         local ff `"`r(flowfile)'"'
         mata: st_local("run", st_global("r(run)"))
@@ -307,11 +316,16 @@ program define _dataqa_flow_report, rclass
         _datamap_dqdefaults
         local _safe = r(safe)
         local _collect = r(collect)
-        if `mincell' == -999999999 {
+        if `"`macval(mincell)'"' == "" {
             local mincell = 5
             if r(mincell) > 0 local mincell = r(mincell)
         }
-        if `mincell' < 0 | inlist(`mincell', 1, 2) {
+        else {
+            capture confirm integer number `macval(mincell)'
+            if _rc exit 198
+            local mincell = real(`"`macval(mincell)'"')
+        }
+        if missing(`mincell') | `mincell' < 0 | inlist(`mincell', 1, 2) {
             display as error "dataqa flow report: mincell() must be 0 (no protection) or 3 or more"
             exit 198
         }
@@ -325,14 +339,15 @@ program define _dataqa_flow_report, rclass
             exit 198
         }
         local xfmt ""
-        if `"`export'"' != "" {
+        if `"`macval(export)'"' != "" {
             mata: st_local("export", strtrim(subinstr(st_local("export"), char(34), "")))
-            _datamap_validate_path `"`export'"', option(export())
+            _datamap_validate_path `"`macval(export)'"', option(export())
             mata: st_local("xfmt", strlower(pathsuffix(st_local("export"))))
             if !inlist(`"`xfmt'"', ".md", ".csv") {
                 display as error "dataqa flow report: export() writes a .md or .csv file"
                 exit 198
             }
+            _dataqa_outputok, file(`"`ledger'"') output(`"`export'"') who("flow report")
             capture confirm file `"`export'"'
             if !_rc & "`replace'" == "" {
                 display as error "dataqa flow report: export() file exists; add replace"
@@ -426,7 +441,7 @@ program define _dataqa_flow_report, rclass
             }
             if `_npool' display as text "  pooled: steps whose exclusions are each below `mincell' are reported together"
             display as text "PASS flow `flow': remaining `_chk' never increase (`_S' steps)"
-            if `"`export'"' != "" {
+            if `"`macval(export)'"' != "" {
                 frame `F': mata: _dataqa_fexport(st_local("export"), st_local("xfmt"))
                 mata: st_local("_xshow", _dataqa_fshow(st_local("export")))
                 display as text `"  written: `macval(_xshow)'"'
@@ -455,7 +470,6 @@ end
 
 capture mata: mata drop _dataqa_fshow()
 capture mata: mata drop _dataqa_fbadrun()
-capture mata: mata drop _dataqa_fflowname()
 capture mata: mata drop _dataqa_fidmiss()
 capture mata: mata drop _dataqa_fnids()
 capture mata: mata drop _dataqa_fsel()
@@ -497,15 +511,6 @@ real scalar _dataqa_fbadrun(string scalar s)
 		if (strpos(s, c[i])) return(1)
 	}
 	return(0)
-}
-// the flow file of ledger f: <dir>/<stem>.flow.dta
-string scalar _dataqa_fflowname(string scalar f)
-{
-	string scalar dir, base
-	pathsplit(f, dir, base)
-	if (strlower(substr(base, -4, 4)) == ".dta" & strlen(base) > 4) base = substr(base, 1, strlen(base) - 4)
-	if (dir != "" & substr(dir, -1, 1) != "/" & substr(dir, -1, 1) != char(92)) dir = dir + "/"
-	return(dir + base + ".flow.dta")
 }
 real scalar _dataqa_fidmiss(string scalar v)
 {
@@ -618,6 +623,11 @@ void _dataqa_fload(string scalar run, string scalar flow)
 		}
 		if (missing(nr[i]) | nr[i] < 0 | nr[i] != trunc(nr[i])) {
 			st_local("_bad", "1"); st_local("_badwhy", "step " + nm[i] + " has no valid row count")
+			return
+		}
+		if ((missing(ni[i]) != (st_sdata(i, "idvar") == "")) |
+			(!missing(ni[i]) & (ni[i] < 0 | ni[i] > nr[i] | ni[i] != trunc(ni[i]) | (nr[i] > 0 & ni[i] == 0)))) {
+			st_local("_bad", "1"); st_local("_badwhy", "step " + nm[i] + " has no valid id count")
 			return
 		}
 		if (i > 1) {

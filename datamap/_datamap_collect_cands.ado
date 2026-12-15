@@ -1,4 +1,4 @@
-*! _datamap_collect_cands Version 2.1.1  2026/11/30
+*! _datamap_collect_cands Version 2.1.2  2026/12/15
 *! Placeholder candidates of each variable, for datamap's quality section
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -89,9 +89,12 @@ void _datamap_cd_run(string scalar src, real scalar vf, real scalar vl,
 	string scalar cur, v, f, txt, what
 	real scalar i, j, k, today, c, h, a1, a2, hn, nl, isfl, per, anyh
 	real colvector x, day, pd, lr, b, lday, lper
+	real colvector counts, masks
+	string colvector items
+	real scalar remainder, best
 	real rowvector cd
 	real colvector st, len
-	transmorphic A
+	transmorphic A, seen
 
 	if (vf < 1 | vl < vf) return
 	cur = st_framecurrent()
@@ -144,6 +147,8 @@ void _datamap_cd_run(string scalar src, real scalar vf, real scalar vl,
 		st_framecurrent(cur)
 		x = select(x, x :< .)
 		txt = ""
+		counts = masks = J(0, 1, .)
+		items = J(0, 1, "")
 		// k = 1..K: the items; b marks the candidate rows of x, lday the
 		// rows of the levels that make the candidate
 		if (f != "") {
@@ -176,13 +181,19 @@ void _datamap_cd_run(string scalar src, real scalar vf, real scalar vl,
 				anyh = 0
 				if (length(lr)) anyh = sum(select(LD[lr, 3], lper)) > 0
 				if (m > 0 & (anyh | hn)) h = (c < m ? 1 : 2)
-				txt = txt + (txt == "" ? "" : "; ") + _datamap_cd_item(what, c, h, m)
+				counts = counts \ c
+				masks = masks \ h
+				items = items \ what
 			}
-			if (datesafe & txt != "") txt = "candidates withheld (datesafe)"
 		}
 		else {
+			// Different declarations can denote the same stored float.
+			// Count that cell once, keeping the first spelling.
+			seen = asarray_create("real", 1)
 			for (k = 1; k <= cols(codes); k++) {
 				cd = (isfl ? fcodes[k] : codes[k])
+				if (asarray_contains(seen, cd)) continue
+				asarray(seen, cd, 1)
 				c = sum(x :== cd)
 				if (c == 0) continue
 				if (safe & m > 0 & c < m) continue
@@ -192,9 +203,30 @@ void _datamap_cd_run(string scalar src, real scalar vf, real scalar vl,
 				if (m > 0 & (anyh | hn)) h = (c < m ? 1 : 2)
 				// the value as the numlist wrote it
 				what = ctxt[k]
-				txt = txt + (txt == "" ? "" : "; ") + _datamap_cd_item(what, c, h, m)
+				counts = counts \ c
+				masks = masks \ h
+				items = items \ what
 			}
 		}
+		// When no frequency table is shown, candidates alone can
+		// identify a rare cell by subtraction. Pool all non-printed
+		// observations (including candidates omitted under safe).
+		if (m > 0 & rows(counts)) {
+			remainder = rows(x) - sum(select(counts, masks :== 0))
+			if (remainder > 0 & remainder < m) {
+				best = 0
+				for (j = 1; j <= rows(counts); j++) {
+					if (masks[j]) continue
+					if (!best) best = j
+					else if (counts[j] < counts[best]) best = j
+				}
+				if (best) masks[best] = 2
+			}
+		}
+		for (j = 1; j <= rows(counts); j++) {
+			txt = txt + (j > 1 ? "; " : "") + _datamap_cd_item(items[j], counts[j], masks[j], m)
+		}
+		if (datesafe & f != "" & txt != "") txt = "candidates withheld (datesafe)"
 		out[i] = txt
 	}
 	st_sstore((vf::vl), "candidates", out)

@@ -1,4 +1,4 @@
-*! _dataprobe_byhits Version 2.1.1  2026/11/30
+*! _dataprobe_byhits Version 2.1.2  2026/12/15
 *! One-pass by() group blocks and per-group row counts for dataprobe
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)
@@ -131,7 +131,8 @@ real scalar _dataprobe_byhits_distinct(string scalar v, string scalar tv, real s
 	if (b < a) return(0)
 	t = st_data((a, b), tv)
 	ix = selectindex(t :== 1)
-	if (rows(ix) == 0) return(0)
+	// selectindex() on a false singleton has shape 1 x 0.
+	if (length(ix) == 0) return(0)
 	ix = ix :+ (a - 1)
 	if (st_isstrvar(v)) return(rows(uniqrows(st_sdata(ix, v))))
 	return(rows(uniqrows(st_data(ix, v))))

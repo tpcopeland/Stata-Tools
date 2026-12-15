@@ -21,15 +21,13 @@ set linesize 255
 
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'" scratch
 
 local test_count = 0
 local pass_count = 0
 local fail_count = 0
 
-local W "`c(tmpdir)'/v1106"
+local W "`qa_tmp'/v1106"
 capture mkdir "`W'"
 macro drop DATAMAP_DQ
 
@@ -143,7 +141,7 @@ capture noisily {
     local fails "`r(fails)'"
     local nfail = r(nfail)
     local nsens = r(nsens)
-    assert `U' > 100
+    assert !missing(`U') & `U' > 100
     _dataprobe_linkaudit, grp(grp) mask(5) cell(5) maxfreq(20) spec(`"`spec'"') budget(`U')
     assert r(capped) == 0
     assert r(used) == `U'
@@ -189,9 +187,10 @@ capture noisily {
     local _hideg ""
     _dataprobe_audpass grp, mask(5) cell(5) maxfreq(20) pooled() spec(`"`spec'"') budget(100000000)
     assert `_aud_cap' == 0
-    _dataprobe_linkaudit, grp(grp) mask(5) cell(5) maxfreq(20) spec(`"`spec'"') budget(100000000)
-    assert `_aud_bud' == 100000000 - r(used)
-    assert `_aud_go' == ("`r(add)'" != "")
+    * A2 ran this exact seeded fixture at the same budget. Reuse its
+    * direct audit as the oracle for the wrapper instead of solving it twice.
+    assert `_aud_bud' == 100000000 - `U'
+    assert `_aud_go' == ("`add'" != "")
 }
 if _rc == 0 {
     local ++pass_count
@@ -661,5 +660,6 @@ foreach f of local files {
 capture rmdir "`W'"
 discard
 
-display as text _newline "RESULT: test_dataprobe_v1106 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_dataprobe_v1106 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1

@@ -7,9 +7,7 @@ set more off
 capture log close _all
 log using "validation_dataqa_writer_precision.log", text replace
 local pkg_dir=substr("`c(pwd)'",1,strlen("`c(pwd)'")-3)
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'"
 local tests 0
 local pass 0
 local fail 0
@@ -102,6 +100,7 @@ else {
     display as result "PASS: groupstat valid masked raw double ledger export"
 }
 
-display "RESULT: validation_dataqa_writer_precision tests=`tests' pass=`pass' fail=`fail' skip=0"
+local qa_result "RESULT: validation_dataqa_writer_precision tests=`tests' pass=`pass' fail=`fail' skip=0"
+include _qa_result.do
 log close
 if `fail' exit 1

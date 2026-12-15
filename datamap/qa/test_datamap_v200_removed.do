@@ -20,9 +20,6 @@ version 16.0
 * data, settings and frames untouched.  The replacement meanings are pinned at
 * the end: date(varlist) classifies, docdate() is the document date,
 * missing(detail|pattern) is the missingness section, det abbreviates detect.
-*
-* Not covered here (open, reported to the supervisor): format() and datevars()
-* with EMPTY parentheses are accepted at rc 0.
 
 local test_count = 0
 local pass_count = 0
@@ -31,8 +28,7 @@ local fail_count = 0
 local qa_dir  "`c(pwd)'"
 local pkg_dir "`qa_dir'/.."
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
+do _datamap_qa_install.do "`2'"
 
 do "`qa_dir'/_qa_md.do"
 do "`qa_dir'/_qa_state.do"
@@ -408,9 +404,11 @@ capture erase "`srcdta'"
 display as text "datamap v200 removed-option tests: `pass_count' passed, `fail_count' failed"
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_datamap_v200_removed tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    local qa_result "RESULT: test_datamap_v200_removed tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    include _qa_result.do
     exit 9
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_datamap_v200_removed tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_v200_removed tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 exit 0

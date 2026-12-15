@@ -6,8 +6,8 @@ set linesize 255
 * benchmark_dataqa_ledger.do - datamap 2.1.0 P2: dataqa report, assert,
 * compare, and export on a 20,000-row ledger.  Benchmark lane only (timing
 * depends on the machine): run from its own lane with set processors 1 in a
-* profile.do in the working directory.  Timing only; never part of quick,
-* core, or full, and never a correctness gate.
+* profile.do in the working directory. Check the workload and exported
+* rows outside the timers. Elapsed time has no pass/fail threshold.
 *
 * Design: a synthetic ledger in the dataprobe ledger schema, generated from
 * seed 20261115: two runs (base, cur) of 10,000 rows each, 1,000 calls of 10
@@ -34,14 +34,11 @@ args outdir
 
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 local keep = (`"`outdir'"' != "")
 if !`keep' {
-    local outdir `"`c(tmpdir)'/dq_bench_`=floor(runiform() * 1e9)'"'
+    local outdir `"`qa_tmp'/dq_bench_`=floor(runiform() * 1e9)'"'
     capture mkdir `"`outdir'"'
 }
 
@@ -104,6 +101,7 @@ _bench_log on `"`outdir'/report.log"'
 timer on 1
 dataqa report using `"`ledger'"', bands markdown(`"`outdir'/register.md"') replace
 timer off 1
+local reported = r(N)
 _bench_log off
 
 _bench_log on `"`outdir'/assert.log"'
@@ -117,12 +115,14 @@ _bench_log on `"`outdir'/compare.log"'
 timer on 3
 dataqa compare using `"`ledger'"', run(cur) baseline(base)
 timer off 3
+local compared = r(compared)
 _bench_log off
 
 _bench_log on `"`outdir'/export.log"'
 timer on 4
 dataqa export using `"`ledger'"', run(base) saving(`"`outdir'/release.dta"') replace
 timer off 4
+local exported = r(N)
 _bench_log off
 
 quietly timer list
@@ -131,10 +131,25 @@ display as text "BENCH report  " %8.2f r(t1)
 display as text "BENCH assert  " %8.2f r(t2)
 display as text "BENCH compare " %8.2f r(t3)
 display as text "BENCH export  " %8.2f r(t4)
+capture noisily {
+    assert `reported' == 2 * `nper' & `arc' == 9
+    assert `compared' == 1 & `exported' == `nper'
+    quietly use "`outdir'/release.dta", clear
+    assert _N == `nper' & run == "base"
+    * Rule and allowed labels with four or more digits are redacted.
+    quietly count if label == ""
+    assert r(N) == 3601
+    assert message == "" & inlist(family, "rule", "allowed") if label == ""
+    generate byte vnum = real(substr(variable, 2, .))
+    isid seq family vnum
+}
+local rc = _rc
 if !`keep' {
     foreach f in report.log assert.log compare.log export.log register.md release.dta {
         capture erase `"`outdir'/`f'"'
     }
     capture rmdir `"`outdir'"'
 }
-display "RESULT: benchmark_dataqa_ledger tests=0 pass=0 fail=0"
+local qa_result "RESULT: benchmark_dataqa_ledger tests=1 pass=`=!`rc'' fail=`=`rc'!=0'"
+include _qa_result.do
+if `rc' exit 1

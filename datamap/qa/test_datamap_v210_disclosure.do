@@ -50,16 +50,7 @@ local pkg_dir = regexr("`c(pwd)'", "/qa$", "")
 tempfile base
 local W "`base'_v210dc"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-local oldplus : sysdir PLUS
-local oldpersonal : sysdir PERSONAL
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
+do _datamap_qa_install.do "`2'"
 quietly do _qa_state.do
 quietly do _qa_hostile.do
 local tests = 0
@@ -1498,9 +1489,8 @@ local files : dir "`W'" files "*"
 foreach fl of local files {
     capture erase "`W'/`fl'"
 }
-sysdir set PLUS "`oldplus'"
-sysdir set PERSONAL "`oldpersonal'"
 macro drop DATAMAP_DQ
-display "RESULT: test_datamap_v210_disclosure tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamap_v210_disclosure tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 log close main
 if `fail' exit 1

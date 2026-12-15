@@ -38,21 +38,10 @@ capture log close _all
 log using "test_review_2026_11_17_datamvp_dataqa.log", replace text name(main)
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-* restored before the RESULT line so a runner's install sandbox stays in force
-local _old_plus : sysdir PLUS
-local _old_personal : sysdir PERSONAL
 tempfile base
 local W "`base'_rv1117c"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global TC 0
 global PASS 0
 global FAIL 0
@@ -399,7 +388,7 @@ capture noisily {
     mata: assert(_rv_line(st_local("f"), "Mean missing/obs:") == "Mean missing/obs:        [suppressed]")
     assert r(masked) == 1
     assert r(N_mv_total) == `ntot'
-    assert reldif(r(mean_miss), `ntot' / 100) < 1e-12
+    assert !missing(r(mean_miss), `ntot' / 100) & reldif(r(mean_miss), `ntot' / 100) < 1e-12
 }
 _rv `=_rc' "R13 datamvp: r(mean_miss) and r(N_mv_total) exact beside a [suppressed] console (stored results are not masked)"
 
@@ -407,11 +396,10 @@ _rv `=_rc' "R13 datamvp: r(mean_miss) and r(N_mv_total) exact beside a [suppress
 
 macro drop DATAMAP_DQ
 capture quietly cd "`qa_dir'"
-sysdir set PLUS `"`_old_plus'"'
-sysdir set PERSONAL `"`_old_personal'"'
 discard
 capture mata: mata drop _rv_has() _rv_line() _rv_after()
 display as result "Results: $PASS/$TC passed, $FAIL failed"
-display "RESULT: test_review_2026_11_17_datamvp_dataqa tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_review_2026_11_17_datamvp_dataqa tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL > 0 exit 1

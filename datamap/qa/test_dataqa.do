@@ -8,13 +8,10 @@ set linesize 255
 * the fixture designs; the register draft is compared with a hand-written
 * golden file (golden/dataqa_report.md) with the date column normalized.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 * === Tally helper ===
 global TC 0
@@ -57,10 +54,10 @@ program define _dq_fix
     gen double x = _n
 end
 
-local L "`c(tmpdir)'/dq_ledger_test.dta"
-local L2 "`c(tmpdir)'/dq_ledger_test2.dta"
-local MD "`c(tmpdir)'/dq_report_test.md"
-local EX "`c(tmpdir)'/dq_export_test.dta"
+local L "`qa_tmp'/dq_ledger_test.dta"
+local L2 "`qa_tmp'/dq_ledger_test2.dta"
+local MD "`qa_tmp'/dq_report_test.md"
+local EX "`qa_tmp'/dq_export_test.dta"
 tempfile lg
 
 **# dataqa set
@@ -81,7 +78,7 @@ capture noisily {
     assert _rc == 198
     capture dataqa set run(r1)
     assert _rc == 198
-    capture dataqa set ledger("`c(tmpdir)'/a;b.dta")
+    capture dataqa set ledger("`qa_tmp'/a;b.dta")
     assert _rc == 198
     capture dataqa
     assert _rc == 198
@@ -353,7 +350,7 @@ capture noisily {
     clear
     set obs 3
     gen x = 1
-    local notl "`c(tmpdir)'/dq_not_a_ledger.dta"
+    local notl "`qa_tmp'/dq_not_a_ledger.dta"
     save "`notl'", replace
     _dq_fix
     capture dataprobe, gatesonly isid(id) ledger("`notl'")
@@ -362,7 +359,7 @@ capture noisily {
     assert r(n_checks) == 1
     capture dataqa report using "`notl'"
     assert _rc == 610
-    capture dataqa report using "`c(tmpdir)'/dq_no_such_ledger.dta"
+    capture dataqa report using "`qa_tmp'/dq_no_such_ledger.dta"
     assert _rc == 601
     capture erase "`notl'"
     * profile-only calls write no rows
@@ -696,9 +693,11 @@ macro drop DATAMAP_DQ
 display as result "Results: $PASS/$TC passed, $FAIL failed"
 if $FAIL > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_dataqa tests=$TC pass=$PASS fail=$FAIL"
+    local qa_result "RESULT: test_dataqa tests=$TC pass=$PASS fail=$FAIL"
+    include _qa_result.do
     exit 1
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_dataqa tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataqa tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 exit 0

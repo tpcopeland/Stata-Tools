@@ -31,21 +31,10 @@ capture log close _all
 log using "test_datamap_v210_final_fixes.log", replace text name(main)
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-* restored before the RESULT line so a runner's install sandbox stays in force
-local _old_plus : sysdir PLUS
-local _old_personal : sysdir PERSONAL
 tempfile base
 local W "`base'_v210ff"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global TC 0
 global PASS 0
 global FAIL 0
@@ -162,7 +151,7 @@ capture program drop _ff_pair
 program define _ff_pair, rclass
     args fs ts ks cs nbs fm tm km cm N miss m
     _ff_tab "`fs'" "`ts'" `ks'
-    assert r(nr) > 0 & `"`r(rp)'"' != ""
+    assert !missing(r(nr)) & r(nr) > 0 & `"`r(rp)'"' != ""
     local ps : word `=1 + `cs'' of `r(rp)'
     local S = real("`ps'")
     if missing(`S') {
@@ -236,7 +225,7 @@ capture noisily {
     local nr2 = r(N)
     assert `nr2' >= 1
     quietly count if run == "r2" & status == "fail"
-    assert r(N) >= 1
+    assert !missing(r(N)) & r(N) >= 1
     _dataqa_unmerged, file("`L'") run(r2)
     assert r(n_shards) == 1 & r(n_rows) == `nr2' & "`r(workers)'" == "w1"
     * r1 is fully merged: nothing counted
@@ -268,7 +257,7 @@ capture noisily {
     dataqa merge, into("`L'") replace
     use "`L'", clear
     quietly count if run == "r2" & status == "fail"
-    assert r(N) >= 1
+    assert !missing(r(N)) & r(N) >= 1
     sysuse auto, clear
     dataqa set ledger("`L'") run(r2) collect
     _ff_cap "`f'" : dataqa assert
@@ -424,11 +413,10 @@ _ff `=_rc' "F2c unchanged: no mask, a variable without missing values, a mean ov
 
 macro drop DATAMAP_DQ
 capture quietly cd "`qa_dir'"
-sysdir set PLUS `"`_old_plus'"'
-sysdir set PERSONAL `"`_old_personal'"'
 discard
 capture mata: mata drop _ff_has() _ff_lines() _ff_tabm()
 display as result "Results: $PASS/$TC passed, $FAIL failed"
-display "RESULT: test_datamap_v210_final_fixes tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_datamap_v210_final_fixes tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL > 0 exit 1

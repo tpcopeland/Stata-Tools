@@ -195,6 +195,11 @@ so a log shows that masking was on.
 {dlgtab:dataqa report}
 
 {pstd}
+{opt markdown()}, {cmd:dataqa export}'s {opt saving()}, {cmd:dataqa flow report}'s
+{opt export()}, and {cmd:dataqa merge}'s {opt into()} cannot overwrite the file
+backing the data in memory, even with {opt replace} (r(602)).
+
+{pstd}
 {cmd:dataqa report} prints, per dataset, the number of calls, gate entries,
 failures, warnings, and review items. Within a run, {cmd:report}, {cmd:assert}, and {cmd:export}
 read only the latest call of each gate, a gate being matched as in
@@ -214,7 +219,10 @@ dataset name (no {opt name()} and no file in memory) is never superseded, since 
 cannot be told apart from another unnamed dataset. In a ledger merged from
 worker shards ({cmd:dataqa merge}) a call supersedes only earlier rows of its own
 worker: when two workers ran the same gate, both rows stand and a failure in
-either is counted. Ledger text (a dataset name, label, expectation, or
+either is counted. The report lists rows with a missing call number
+({cmd:seq}) without counting them as calls or letting them supersede other
+rows. The other ledger readers, {cmd:merge}, and {cmd:set} with {opt replace}
+refuse a missing or invalid call number with r(610). Ledger text (a dataset name, label, expectation, or
 observed value) is printed as text in the console and the draft: no SMCL,
 quote, or macro character in it is live. {opt markdown(filename)} writes draft
 register rows in the column order Run | Dataset | Check | Observed |
@@ -301,7 +309,7 @@ in {opt pending()} (r(198)).
 {pstd}
 {cmd:dataqa export} writes the release copy of one run to {opt saving()}. It
 refuses with r(459) when any row comes from a call not run under
-{opt maskrare} with a threshold of at least 5, when any row was masked below
+{opt maskrare} with a recorded threshold of at least 5, when any row was masked below
 {opt threshold()} (default 5), when any row prints a count between 1 and
 {opt threshold()}-1, or when a masked row keeps {cmd:observed_num}. The copy
 blanks {cmd:scope} expressions that contain a quoted string or a number of four
@@ -317,7 +325,8 @@ gates ({opt inrange()}, {opt stat()}, and the like) keep their numbers. A
 {opt threshold()}-1 is blanked. The working
 ledger stays on the server; only the exported copy leaves it, so the copy is
 a different file: {opt saving()} naming the ledger being read, or the
-session's {opt ledger()} or {opt baseledger()}, is refused
+session's {opt ledger()}, {opt baseledger()}, active worker shard, or any of
+their flow files, is refused
 with r(602), even with {opt replace}. The comparison resolves a relative
 path against the working directory and folds {cmd:./} and
 {cmd:dir/..} segments; on Windows it treats {cmd:\} as {cmd:/} and, as on macOS,
@@ -612,7 +621,9 @@ check as well.
 {phang}
 {opt mark:down(filename)} ({cmd:report}) writes the register draft to
 {it:filename}. {opt replace} permits overwriting an existing file; without it
-an existing file is an error, r(602).
+an existing file is an error, r(602). Even with {opt replace}, the draft
+cannot overwrite the source ledger, session ledger, baseline ledger, or
+active worker shard, or their flow files (r(602)).
 
 {phang}
 {opt exp:ect(names)} ({cmd:assert}) lists the datasets that must have rows in
@@ -702,7 +713,9 @@ needs {opt id()} on every step.
 
 {phang}
 {opt exp:ort(filename)} ({cmd:report}) writes the printed table, withheld numbers included
-as {cmd:suppressed}, to a {cmd:.md} or {cmd:.csv} file; {opt replace} permits overwriting it.
+as {cmd:suppressed}, to a {cmd:.md} or {cmd:.csv} file. {opt replace} permits
+overwriting the export file. The working ledger, session ledger, baseline
+ledger, and active worker shard are protected (r(602)).
 
 {dlgtab:Options for merge}
 

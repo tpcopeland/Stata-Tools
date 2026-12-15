@@ -1,4 +1,4 @@
-*! dataqa Version 2.1.1  2026/11/30
+*! dataqa Version 2.1.2  2026/12/15
 *! Session defaults and a structured QA ledger over dataprobe gate calls
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -67,16 +67,19 @@ program define _dataqa_set, rclass
         exit
     }
     local 0 `", `macval(rest)'"'
-    // the not-given sentinel is out of any typed range: with -1, a typed
-    // mincell(-1) passed as "not given" and the call wiped the defaults
     // agent (2.0.0, U2): the safe preset for the session; dataqa set agent
     // reads as dataqa set, agent
-    syntax [, MASKrare MINcell(integer -999999999) LEDger(string) WORKER(string) SHARDdir(string) RUN(string) PHASE(name) BANDWARN SIGnature COLLect REPLACE ///
+    syntax [, MASKrare MINcell(string) LEDger(string) WORKER(string) SHARDdir(string) RUN(string) PHASE(name) BANDWARN SIGnature COLLect REPLACE ///
         BASEline(string) BASELEDger(string) AGENT]
-    if `mincell' < 0 & `mincell' != -999999999 {
-        display as error "dataqa set: mincell() must be non-negative"
-        exit 198
+    if `"`macval(mincell)'"' != "" {
+        capture confirm integer number `macval(mincell)'
+        if _rc | missing(real(`"`macval(mincell)'"')) | real(`"`macval(mincell)'"') < 0 {
+            display as error "dataqa set: mincell() must be a non-negative integer"
+            exit 198
+        }
+        local mincell = real(`"`macval(mincell)'"')
     }
+    else local mincell = -1
     // quotes removed in Mata: the text as typed is never re-expanded, so a
     // backtick or dollar sign stays one for the checks below (R1)
     mata: st_local("ledger", subinstr(st_local("ledger"), char(34), ""))
@@ -89,8 +92,8 @@ program define _dataqa_set, rclass
         display as error `"dataqa set: run() is its own option here; type dataqa set ledger("`macval(_lf)'") run(`macval(_lr)')"'
         exit 198
     }
-    if `"`ledger'"' != "" {
-        _datamap_validate_path `"`ledger'"', option(ledger())
+    if `"`macval(ledger)'"' != "" {
+        _datamap_validate_path `"`macval(ledger)'"', option(ledger())
         // the ledger path rule, the one Stata's save uses: .dta is added
         // to a basename without a suffix; any suffix is kept as given
         mata: st_local("_ext", pathsuffix(st_local("ledger")))
@@ -134,8 +137,8 @@ program define _dataqa_set, rclass
         _dataqa_shardpath `"`ledger'"', worker(`worker') sharddir(`"`sharddir'"')
         local _shard `"`r(file)'"'
     }
-    if `"`baseledger'"' != "" {
-        _datamap_validate_path `"`baseledger'"', option(baseledger())
+    if `"`macval(baseledger)'"' != "" {
+        _datamap_validate_path `"`macval(baseledger)'"', option(baseledger())
         mata: st_local("_ext", pathsuffix(st_local("baseledger")))
         if `"`_ext'"' == "" local baseledger `"`baseledger'.dta"'
     }
@@ -203,14 +206,7 @@ program define _dataqa_set, rclass
                             exit `_vrc'
                         }
                         quietly use `"`ledger'"', clear
-                        foreach v in run seq dataset family label status kind observed observed_num {
-                            capture confirm variable `v'
-                            if _rc {
-                                mata: st_local("_lshow", _dataqa_show(st_local("ledger")))
-                                display as error `"dataqa set: `macval(_lshow)' is not a dataprobe ledger (no variable `v'); replace left it untouched"'
-                                exit 610
-                            }
-                        }
+                        _dataqa_schema, file(`"`ledger'"') who(set)
                         quietly count if run == `"`run'"'
                         local n_removed = r(N)
                         if `n_removed' > 0 {
@@ -314,22 +310,22 @@ capture program drop _dataqa_load
 program define _dataqa_load, rclass
     version 16.0
     syntax name(name=fr) [, FILE(string) RUN(string) NEEDRUN WHO(string) PHASE(namelist)]
-    if `"`file'"' == "" | `"`macval(run)'"' == "" {
+    if `"`macval(file)'"' == "" | `"`macval(run)'"' == "" {
         _datamap_dqdefaults
         // in a worker session (2.1.0, F12) the session ledger reads as
         // this job's shard; a using file is read as given
         local _wk "`r(worker)'"
         local _sd `"`r(sharddir)'"'
         if `"`macval(run)'"' == "" mata: st_local("run", st_global("r(run)"))
-        if `"`file'"' == "" {
+        if `"`macval(file)'"' == "" {
             local file `"`r(ledger)'"'
-            if "`_wk'" != "" & `"`file'"' != "" {
-                _dataqa_shardpath `"`file'"', worker(`_wk') sharddir(`"`_sd'"')
+            if "`_wk'" != "" & `"`macval(file)'"' != "" {
+                _dataqa_shardpath `"`macval(file)'"', worker(`_wk') sharddir(`"`_sd'"')
                 local file `"`r(file)'"'
             }
         }
     }
-    if `"`file'"' == "" {
+    if `"`macval(file)'"' == "" {
         display as error "dataqa `who': no ledger; give using filename or set one with dataqa set ledger()"
         exit 198
     }
@@ -337,7 +333,7 @@ program define _dataqa_load, rclass
         display as error "dataqa `who': run() is required"
         exit 198
     }
-    _datamap_validate_path `"`file'"', option(using)
+    _datamap_validate_path `"`macval(file)'"', option(using)
     // the writers' path rule (dataprobe ledger(), dataqa set): .dta is
     // added to a basename without a suffix, any suffix is kept as given
     mata: st_local("_ext", pathsuffix(st_local("file")))
@@ -350,13 +346,7 @@ program define _dataqa_load, rclass
     }
     frame `fr' {
         quietly use `"`file'"', clear
-        foreach v in run seq dataset family label status kind observed observed_num {
-            capture confirm variable `v'
-            if _rc {
-                display as error `"dataqa `who': `macval(_fshow)' is not a dataprobe ledger (no variable `v')"'
-                exit 610
-            }
-        }
+        _dataqa_schema, file(`"`file'"') who(`who')
         // the run compared in Mata: a quote or macro character in run()
         // is matched as typed, never expanded (R1)
         if `"`macval(run)'"' != "" {
@@ -365,19 +355,6 @@ program define _dataqa_load, rclass
             mata: st_store(., st_local("_ok"), st_sdata(., "run") :== st_local("run"))
             quietly keep if `_ok'
             quietly drop `_ok'
-        }
-        // the writers (dataprobe, _dataprobe_errrow) give every row one of
-        // these statuses; any other value would read as neither pass nor
-        // failure, and an edited or damaged ledger would pass assert
-        capture confirm string variable status
-        if _rc {
-            display as error `"dataqa `who': `macval(_fshow)' is not a dataprobe ledger (status is not a string variable)"'
-            exit 610
-        }
-        quietly count if !inlist(status, "pass", "fail", "warn", "review", "error")
-        if r(N) > 0 {
-            display as error `"dataqa `who': `macval(_fshow)' has `r(N)' row(s) with a status other than pass, fail, warn, review, or error; the ledger is damaged or was edited"'
-            exit 610
         }
         if "`phase'" != "" {
             capture confirm variable phase
@@ -440,21 +417,26 @@ program define _dataqa_latest, rclass
     // the by() variables of a dataprobe by() call, "by(foreign group 1)" or
     // "by(foreign | foreign=1)" -> "by(foreign)"; a helper's own level ("lv = 2", "by(g) = 2") drops
     quietly generate strL `gate' = ""
-    quietly replace `gate' = "by(" + regexs(1) + ")" if regexm(grp, "^by\(([^()]*) group [0-9]+\)")
+    // groupstat ignores the call's by(). When masked, its own failed
+    // level is also written as by(g group 2); the grouping is in expected.
+    quietly replace `gate' = "by(" + regexs(1) + ")" if family != "groupstat" & ///
+        regexm(grp, "^by\(([^()]*) group [0-9]+\)")
     quietly replace `gate' = "by(" + ustrregexs(1) + ")" if ustrregexm(grp, "^by\(([^()|]*) \| ")
     // kind is part of the gate: a failed stat() invariant rerun as a
     // bands() band (a warning under bandwarn) is a downgrade, not a rerun
-    tempvar knd
-    capture confirm variable kind
-    if _rc quietly generate str1 `knd' = ""
-    else quietly generate strL `knd' = kind
-    quietly replace `gate' = regexr(dataset, " \(modified\)$", "") + char(9) + ///
-        family + char(9) + label + char(9) + variable + char(9) + scope + ///
-        char(9) + expected + char(9) + `knd' + char(9) + `gate'
+    if _N {
+        mata: st_sstore(., st_local("gate"), ///
+            _dataqa_gatekey(_dataqa_unmod(st_sdata(., "dataset")), 1) :+ ///
+            char(9) :+ st_sdata(., st_local("gate")))
+    }
     local N0 = _N
     // a run with no rows: by would run nothing and create no variable
     if `N0' == 0 {
-        if "`one'" != "" quietly generate strL _key = ""
+        if "`one'" != "" {
+            quietly generate strL _key = ""
+            quietly generate strL _gkey = ""
+            quietly generate strL _gbase = ""
+        }
         return scalar n_superseded = 0
         exit
     }
@@ -468,7 +450,9 @@ program define _dataqa_latest, rclass
     local _hasw = !_rc
     if `_hasw' quietly generate strL `sgate' = `gate' + char(9) + worker
     else quietly generate strL `sgate' = `gate'
-    quietly bysort run `sgate' (seq): generate double `mx' = seq[_N]
+    // A row without a call number can appear in the diagnostic report.
+    // Keep it, but never let it supersede a numbered call.
+    quietly bysort run `sgate': egen double `mx' = max(seq)
     // The latest call supersedes an earlier row of its gate, as a fixed
     // file reloaded and rerun clears its failure (duplicates drop, save,
     // use).  The exception: a latest call on data changed in memory, a
@@ -476,7 +460,7 @@ program define _dataqa_latest, rclass
     // so a rerun on a subset (keep if ..., N 74 -> 12) cannot clear a
     // full-data failure.  A call's if/in is its scope, part of the gate.
     tempvar lastc dmod lmod
-    quietly generate byte `lastc' = (seq == `mx')
+    quietly generate byte `lastc' = !missing(seq) & (seq == `mx')
     quietly generate byte `dmod' = regexm(dataset, " \(modified\)$")
     quietly bysort run `sgate': egen byte `lmod' = max(`lastc' & `dmod')
     // an error row (a call that failed to run) is never superseded
@@ -520,7 +504,9 @@ program define _dataqa_gforms, rclass
     version 16.0
     tempvar bv
     quietly generate str2000 `bv' = ""
-    quietly replace `bv' = regexs(1) if regexm(grp, "^by\(([^()]*) group [0-9]+\)")
+    // As in _dataqa_latest, a masked groupstat level is not a by() call.
+    quietly replace `bv' = regexs(1) if family != "groupstat" & ///
+        regexm(grp, "^by\(([^()]*) group [0-9]+\)")
     quietly levelsof `bv' if `bv' != "", local(nlev)
     quietly replace `bv' = ""
     quietly replace `bv' = ustrregexs(1) if ustrregexm(grp, "^by\(([^()|]*) \| ")
@@ -539,75 +525,11 @@ program define _dataqa_loadbase, rclass
     syntax name(name=bf) , FILE(string) BASEline(string) [BASELEDger(string) WHO(string) ///
         PHASE(namelist)]
     local bfile `"`file'"'
-    if `"`baseledger'"' != "" local bfile = subinstr(`"`baseledger'"', char(34), "", .)
+    if `"`macval(baseledger)'"' != "" local bfile = subinstr(`"`macval(baseledger)'"', char(34), "", .)
     local _pho = cond("`phase'" != "", "phase(`phase')", "")
-    _dataqa_load `bf', file(`"`bfile'"') run(`"`macval(baseline)'"') who(`who') `_pho'
+    _dataqa_load `bf', file(`"`macval(bfile)'"') run(`"`macval(baseline)'"') who(`who') `_pho'
     return scalar N = r(N)
     return local file `"`r(file)'"'
-end
-
-// Resolve a file name for comparison: relative to c(pwd), "." segments
-// removed and "dir/.." folded.  On Windows "\" is a separator (elsewhere
-// it is a character of the name).  On Windows and macOS, whose file systems
-// ignore case by default, the result is lower-cased.  It does not see
-// through a symbolic link or a mapped drive.  Returns r(path).
-capture program drop _dataqa_canon
-program define _dataqa_canon, rclass
-    version 16.0
-    gettoken p : 0
-    local win = (c(os) == "Windows")
-    local pwd `"`c(pwd)'"'
-    if `win' {
-        local p = subinstr(`"`p'"', char(92), "/", .)
-        local pwd = subinstr(`"`pwd'"', char(92), "/", .)
-    }
-    else if `"`p'"' == "~" | substr(`"`p'"', 1, 2) == "~/" {
-        local home : env HOME
-        local p = `"`home'"' + substr(`"`p'"', 2, .)
-    }
-    local isabs = (substr(`"`p'"', 1, 1) == "/") | regexm(`"`p'"', "^[A-Za-z]:/")
-    if !`isabs' local p `"`pwd'/`p'"'
-    local pre ""
-    if regexm(`"`p'"', "^[A-Za-z]:/") {
-        local pre = substr(`"`p'"', 1, 3)
-        local p = substr(`"`p'"', 4, .)
-    }
-    else if `win' & substr(`"`p'"', 1, 2) == "//" {
-        local pre "//"
-        local p = substr(`"`p'"', 3, .)
-    }
-    else if substr(`"`p'"', 1, 1) == "/" {
-        // on Windows a leading / is the root of the current drive
-        local pre "/"
-        if `win' & regexm(`"`pwd'"', "^[A-Za-z]:") local pre = substr(`"`pwd'"', 1, 2) + "/"
-        local p = substr(`"`p'"', 2, .)
-    }
-    local n = 0
-    while `"`p'"' != "" {
-        local k = strpos(`"`p'"', "/")
-        if `k' == 0 {
-            local seg `"`p'"'
-            local p ""
-        }
-        else {
-            local seg = substr(`"`p'"', 1, `k' - 1)
-            local p = substr(`"`p'"', `k' + 1, .)
-        }
-        if `"`seg'"' == "" | `"`seg'"' == "." continue
-        if `"`seg'"' == ".." {
-            if `n' > 0 local --n
-            continue
-        }
-        local ++n
-        local s`n' `"`seg'"'
-    }
-    local out `"`pre'"'
-    forvalues i = 1/`n' {
-        if `i' > 1 local out `"`out'/"'
-        local out `"`out'`s`i''"'
-    }
-    if `win' | c(os) == "MacOSX" local out = ustrlower(`"`out'"')
-    return local path `"`out'"'
 end
 
 // Allowed dispositions per kind: the register may never widen an invariant.
@@ -631,7 +553,7 @@ program define _dataqa_report, rclass
         frame create `lf'
         local _lf_made = 1
         local _pho = cond("`phase'" != "", "phase(`phase')", "")
-        _dataqa_load `lf', file(`"`using'"') run(`"`macval(run)'"') who(report) `_pho'
+        _dataqa_load `lf', file(`"`macval(using)'"') run(`"`macval(run)'"') who(report) `_pho'
         local file `"`r(file)'"'
         mata: st_local("run", st_global("r(run)"))
         // unmerged worker shards (final review M2): reported, not refused
@@ -767,9 +689,10 @@ program define _dataqa_report, rclass
             }
         }
 
-        if `"`markdown'"' != "" {
-            local mfile = subinstr(`"`markdown'"', char(34), "", .)
-            _datamap_validate_path `"`mfile'"', option(markdown())
+        if `"`macval(markdown)'"' != "" {
+            local mfile = subinstr(`"`macval(markdown)'"', char(34), "", .)
+            _datamap_validate_path `"`macval(mfile)'"', option(markdown())
+            _dataqa_outputok, file(`"`file'"') output(`"`mfile'"') who(report)
             mata: st_local("_mshow", _dataqa_show(st_local("mfile")))
             capture confirm file `"`mfile'"'
             if !_rc & "`replace'" == "" {
@@ -901,9 +824,9 @@ program define _dataqa_assert, rclass
         if `"`macval(baseline)'"' == "" {
             _datamap_dqdefaults
             local baseline `"`r(baseline)'"'
-            if `"`baseledger'"' == "" local baseledger `"`r(baseledger)'"'
+            if `"`macval(baseledger)'"' == "" local baseledger `"`r(baseledger)'"'
         }
-        if `"`macval(baseline)'"' == "" & `"`baseledger'"' != "" {
+        if `"`macval(baseline)'"' == "" & `"`macval(baseledger)'"' != "" {
             display as error "dataqa assert: baseledger() needs baseline() (or dataqa set baseline())"
             exit 198
         }
@@ -922,7 +845,7 @@ program define _dataqa_assert, rclass
         frame create `lf'
         local _lf_made = 1
         local _pho = cond("`phase'" != "", "phase(`phase')", "")
-        _dataqa_load `lf', file(`"`using'"') run(`"`macval(run)'"') needrun who(assert) `_pho'
+        _dataqa_load `lf', file(`"`macval(using)'"') run(`"`macval(run)'"') needrun who(assert) `_pho'
         local file `"`r(file)'"'
         mata: st_local("run", st_global("r(run)"))
         // worker shards of the ledger holding rows of the run that the
@@ -963,7 +886,7 @@ program define _dataqa_assert, rclass
             frame create `bf'
             local _bf_made = 1
             _dataqa_loadbase `bf', file(`"`file'"') baseline(`"`macval(baseline)'"') ///
-                baseledger(`"`baseledger'"') who(assert) `_pho'
+                baseledger(`"`macval(baseledger)'"') who(assert) `_pho'
             if r(N) == 0 {
                 mata: st_local("_bfshow", _dataqa_show(st_global("r(file)")))
                 display as error `"dataqa assert: baseline run `macval(_baselineshow)' has no rows in `macval(_bfshow)'; nothing to hold the run against"'
@@ -1087,14 +1010,14 @@ program define _dataqa_export, rclass
             display as error "dataqa export: threshold() must be positive"
             exit 198
         }
-        local sfile = subinstr(`"`saving'"', char(34), "", .)
-        _datamap_validate_path `"`sfile'"', option(saving())
+        local sfile = subinstr(`"`macval(saving)'"', char(34), "", .)
+        _datamap_validate_path `"`macval(sfile)'"', option(saving())
         mata: st_local("_ext", pathsuffix(st_local("sfile")))
         if `"`_ext'"' == "" local sfile `"`sfile'.dta"'
         frame create `lf'
         local _lf_made = 1
         local _pho = cond("`phase'" != "", "phase(`phase')", "")
-        _dataqa_load `lf', file(`"`using'"') run(`"`macval(run)'"') needrun who(export) `_pho'
+        _dataqa_load `lf', file(`"`macval(using)'"') run(`"`macval(run)'"') needrun who(export) `_pho'
         local file `"`r(file)'"'
         mata: st_local("run", st_global("r(run)"))
         // names as text in every message (R1)
@@ -1109,32 +1032,7 @@ program define _dataqa_export, rclass
             exit 459
         }
         local _phtxt = cond("`phase'" != "", " in phase(s) `phase'", "")
-        // the release copy may never be written over the ledger it is read
-        // from: that would drop every other run and blank scope expressions
-        _dataqa_canon `"`file'"'
-        local cfile `"`r(path)'"'
-        _dataqa_canon `"`sfile'"'
-        local csfile `"`r(path)'"'
-        if `"`csfile'"' == `"`cfile'"' {
-            display as error "dataqa export: saving() names the ledger being exported; the release copy needs its own file"
-            exit 602
-        }
-        // nor over the session's ledger or baseline ledger when another
-        // ledger is exported with using
-        _datamap_dqdefaults
-        local _sl `"`r(ledger)'"'
-        local _sb `"`r(baseledger)'"'
-        foreach _L in _sl _sb {
-            if `"``_L''"' == "" continue
-            mata: st_local("_lx", pathsuffix(st_local("`_L'")))
-            if `"`_lx'"' == "" local `_L' `"``_L''.dta"'
-            _dataqa_canon `"``_L''"'
-            if `"`r(path)'"' == `"`csfile'"' {
-                display as error "dataqa export: saving() names the session's " ///
-                    cond("`_L'" == "_sl", "ledger", "baseline ledger") "; the release copy needs its own file"
-                exit 602
-            }
-        }
+        _dataqa_outputok, file(`"`file'"') output(`"`sfile'"') who(export)
         frame `lf': _dataqa_latest
         local nsup = r(n_superseded)
         frame `lf': local N = _N
@@ -1156,9 +1054,9 @@ program define _dataqa_export, rclass
                 display as error `"dataqa export: refused; run `macval(_runshow)' holds "' r(N) " error row(s) (calls that exited with an error); fix the calls and rerun"
                 exit 459
             }
-            quietly count if masked != 1
+            quietly count if masked != 1 | missing(mincell) | mincell < 5
             local n_unmasked = r(N)
-            quietly count if masked == 1 & mincell < `threshold'
+            quietly count if masked == 1 & mincell >= 5 & mincell < `threshold'
             local n_lowmask = r(N)
             quietly count if minshown >= 1 & minshown < `threshold'
             local n_small = r(N)
@@ -1260,7 +1158,7 @@ program define _dataqa_compare, rclass
     capture noisily {
         syntax [using/] [, RUN(string) BASEline(string) BASELEDger(string) PHASE(namelist) ///
             NTOL(real 0.05) STATTOL(real 0.05) STRICT]
-        if `ntol' < 0 | `stattol' < 0 {
+        if missing(`ntol', `stattol') | `ntol' < 0 | `stattol' < 0 {
             display as error "dataqa compare: ntol() and stattol() must be non-negative"
             exit 198
         }
@@ -1268,7 +1166,7 @@ program define _dataqa_compare, rclass
         if `"`macval(baseline)'"' == "" {
             _datamap_dqdefaults
             local baseline `"`r(baseline)'"'
-            if `"`baseledger'"' == "" local baseledger `"`r(baseledger)'"'
+            if `"`macval(baseledger)'"' == "" local baseledger `"`r(baseledger)'"'
         }
         local nflag = 0
         // r(compared) (2026-11-30): 0 when no baseline rows were compared,
@@ -1286,13 +1184,13 @@ program define _dataqa_compare, rclass
         else {
         frame create `lf'
         local _lf_made = 1
-        _dataqa_load `lf', file(`"`using'"') run(`"`macval(run)'"') needrun who(compare) `_pho'
+        _dataqa_load `lf', file(`"`macval(using)'"') run(`"`macval(run)'"') needrun who(compare) `_pho'
         local file `"`r(file)'"'
         mata: st_local("run", st_global("r(run)"))
         frame create `bf'
         local _bf_made = 1
         _dataqa_loadbase `bf', file(`"`file'"') baseline(`"`macval(baseline)'"') ///
-            baseledger(`"`baseledger'"') who(compare) `_pho'
+            baseledger(`"`macval(baseledger)'"') who(compare) `_pho'
         local NB = r(N)
         // run and baseline names as text (R1)
         foreach _v in run baseline {
@@ -1423,7 +1321,7 @@ program define _dataqa_compare, rclass
             // stat() values beyond stattol()
             quietly generate byte `_fS' = family == "stat" & !missing(`lk') & ///
                 !(missing(observed_num) & missing(_bo)) & (missing(observed_num) | missing(_bo) | ///
-                abs(cond(_bo != 0, (observed_num - _bo) / abs(_bo), observed_num - _bo)) > `stattol')
+                cond(_bo == 0, observed_num != 0, abs((observed_num - _bo) / _bo) > `stattol'))
             local _jfrom 0
             while `_jfrom' >= 0 {
                 mata: st_local("_jl", _dataqa_rowlist(st_local("_fS"), `_jfrom'))
@@ -1443,16 +1341,11 @@ program define _dataqa_compare, rclass
                         local ++nflag
                         continue
                     }
-                    local a = regexr(string(observed_num[`j'], "%21x"), "^[+]", "")
-                    local b = regexr(string(_bo[`j'], "%21x"), "^[+]", "")
-                    local rel = regexr(string(cond(`b' != 0, (`a' - `b') / abs(`b'), `a' - `b'), "%21x"), "^[+]", "")
-                    if abs(`rel') > `stattol' {
-                        mata: st_local("ds", _dataqa_show(st_sdata(`j', "dataset")))
-                        mata: st_local("fl", _dataqa_gatetxt(`j', 0))
-                        display as text "  stat  " as result `"`macval(ds)'"' as text `" `macval(fl)': "' ///
-                            as result %10.4g `b' as text " -> " as result %10.4g `a'
-                        local ++nflag
-                    }
+                    mata: st_local("ds", _dataqa_show(st_sdata(`j', "dataset")))
+                    mata: st_local("fl", _dataqa_gatetxt(`j', 0))
+                    display as text "  stat  " as result `"`macval(ds)'"' as text `" `macval(fl)': "' ///
+                        as result %10.4g _bo[`j'] as text " -> " as result %10.4g observed_num[`j']
+                    local ++nflag
                 }
             }
             quietly drop `_fN' `_fS'
@@ -1471,11 +1364,10 @@ program define _dataqa_compare, rclass
         }
         // a by() group of a gate the baseline also has, but not that group:
         // a new level of the by() variables
-        frame `bf': mata: _dq_A = asarray_create(); _dq_b = st_sdata(., "_gkey"); for (_dq_i = 1; _dq_i <= rows(_dq_b); _dq_i++) asarray(_dq_A, _dq_b[_dq_i], 1)
         tempvar newg _fG
         frame `lf' {
             quietly generate byte `newg' = 0
-            mata: _dq_l = st_sdata(., "_gkey"); _dq_r = J(rows(_dq_l), 1, 0); for (_dq_i = 1; _dq_i <= rows(_dq_l); _dq_i++) _dq_r[_dq_i] = asarray_contains(_dq_A, _dq_l[_dq_i]); st_store(., st_varindex("`newg'"), _dq_r)
+            mata: _dataqa_matchgates(st_local("bf"), st_local("newg"))
             quietly generate byte `_fG' = missing(`lk') & `newg' & _gbase != "" & grp == _gbase
             local _jfrom 0
             while `_jfrom' >= 0 {
@@ -1488,7 +1380,6 @@ program define _dataqa_compare, rclass
                 }
             }
         }
-        capture mata: mata drop _dq_A _dq_b _dq_l _dq_r _dq_i
         // gates present in the baseline but absent now
         tempvar bl _fA
         frame `bf' {
@@ -1516,8 +1407,6 @@ program define _dataqa_compare, rclass
         if "`phase'" != "" return local phase "`phase'"
     }
     local rc = _rc
-    // the pairing's Mata globals, also when the comparison stopped midway
-    capture mata: mata drop _dq_A _dq_b _dq_l _dq_r _dq_i
     if `_bf_made' capture frame drop `bf'
     if `_lf_made' capture frame drop `lf'
     if `rc' exit `rc'
@@ -1526,6 +1415,7 @@ end
 // Display text for a stored ledger message, as dataprobe prints it: a line
 // break, tab or other control character as \n, \r, \t or \xHH, a brace as
 // {c -(}, and a backtick, double quote and dollar sign as {char N}.
+capture mata: mata drop _dataqa_matchgates()
 capture mata: mata drop _dataqa_show()
 capture mata: mata drop _dataqa_dscounts()
 capture mata: mata drop _dataqa_openrows()
@@ -1550,6 +1440,27 @@ capture mata: mata drop _dataqa_gatekey()
 capture mata: mata drop _dataqa_badrun()
 capture mata: mata drop _dataqa_lrsplit()
 mata:
+// Keep the gate index local to the comparison. Never assign to, or
+// drop, a caller's Mata globals even if the comparison fails early.
+void _dataqa_matchgates(string scalar bf, string scalar dst)
+{
+    string scalar cur
+    string colvector b, l
+    real colvector hit
+    real scalar i
+    transmorphic A
+    if (!st_nobs()) return
+    cur = st_framecurrent()
+    st_framecurrent(bf)
+    b = st_sdata(., "_gkey")
+    st_framecurrent(cur)
+    l = st_sdata(., "_gkey")
+    A = asarray_create()
+    for (i = 1; i <= rows(b); i++) asarray(A, b[i], 1)
+    hit = J(rows(l), 1, 0)
+    for (i = 1; i <= rows(l); i++) hit[i] = asarray_contains(A, l[i])
+    st_store(., dst, hit)
+}
 string scalar _dataqa_show(string scalar s)
 {
 	real scalar i
@@ -1969,22 +1880,26 @@ void _dataqa_pendgates(string scalar lf, string scalar bf, string rowvector pp,
 	}
 	_dataqa_shownum(out, "_pg", "_pg_n")
 }
-// The gate key of every row in the frame in memory, d the dataset names
-// without " (modified)" (_dataqa_pendgates).
-string colvector _dataqa_gatekey(string colvector d)
+// A gate field can itself contain a tab, including a dataset name
+// or a rule label. Prefix each field with its byte length so that
+// one field cannot impersonate two others. Pending gates intentionally
+// ignore changed bounds. Supersession and compare use the full key.
+string colvector _dataqa_gatekey(string colvector d, | real scalar full)
 {
-	string colvector k
-	string scalar v
-	real scalar i
-	string rowvector vn
-	k = d
-	vn = ("family", "label", "variable", "scope", "kind")
-	for (i = 1; i <= cols(vn); i++) {
-		v = vn[i]
-		if (_st_varindex(v) < .) k = k :+ char(9) :+ st_sdata(., v)
-		else k = k :+ char(9)
-	}
-	return(k)
+    string colvector k, part
+    real scalar i
+    string rowvector vn
+    k = strofreal(strlen(d), "%12.0f") :+ ":" :+ d
+    vn = ("family", "label", "variable", "scope", "kind")
+    if (args() == 2) {
+        if (full) vn = vn, "expected"
+    }
+    for (i = 1; i <= cols(vn); i++) {
+        if (_st_varindex(vn[i]) < .) part = st_sdata(., vn[i])
+        else part = J(rows(d), 1, "")
+        k = k :+ strofreal(strlen(part), "%12.0f") :+ ":" :+ part
+    }
+    return(k)
 }
 // 1 when a run() or baseline() label holds a parenthesis, quote, backslash
 // or shell character: ; & | < > $ ( ) ` " \

@@ -15,17 +15,7 @@ local pkg_dir = regexr("`c(pwd)'", "/qa$", "")
 tempfile base
 local work "`base'_v190gf"
 capture mkdir "`work'"
-capture mkdir "`work'/plus"
-capture mkdir "`work'/personal"
-mata: assert(direxists(st_local("work") + "/plus") & direxists(st_local("work") + "/personal"))
-local oldplus : sysdir PLUS
-local oldpersonal : sysdir PERSONAL
-sysdir set PLUS "`work'/plus"
-sysdir set PERSONAL "`work'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 global TC 0
 global PASS 0
 global FAIL 0
@@ -785,8 +775,7 @@ capture noisily {
 local rc = _rc
 _u_tally `rc' "F7 gatesonly output identical with byfreq; no block without byfreq"
 
-sysdir set PLUS "`oldplus'"
-sysdir set PERSONAL "`oldpersonal'"
-display "RESULT: test_dataprobe_v190_groupfreq tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataprobe_v190_groupfreq tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL exit 1

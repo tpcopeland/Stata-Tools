@@ -45,17 +45,14 @@ local STUDY_MULT = 2
 
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 local test_count = 0
 local pass_count = 0
 local fail_count = 0
 local NG = 30
 
-local W "`c(tmpdir)'/dq_bstudy"
+local W "`qa_tmp'/dq_bstudy"
 capture mkdir "`W'"
 foreach f in ledger.dta keys.dta results.dta export.dta report.md {
     capture erase "`W'/`f'"
@@ -228,6 +225,8 @@ local study_fail  = $BM_fail + $BM_err
 
 timer on 3
 dataqa compare using "`W'/ledger.dta", run(c1) baseline(b0)
+local flags = r(n_flags)
+local compared = r(compared)
 dataqa report using "`W'/ledger.dta", run(c1) markdown("`W'/report.md") replace
 dataqa export using "`W'/ledger.dta", run(c1) saving("`W'/export.dta") replace
 dataqa assert, run(c1)
@@ -259,6 +258,7 @@ timer off 7
 timer on 8
 capture quietly dataprobe, gatesonly rule("order": start < stop) by(site)
 local rc_by1 = _rc
+local groups_by1 = r(n_groups)
 timer off 8
 timer on 9
 quietly dataprobe, gatesonly `f3'
@@ -266,6 +266,7 @@ timer off 9
 timer on 10
 capture quietly dataprobe, gatesonly `f3' by(site)
 local rc_by3 = _rc
+local groups_by3 = r(n_groups)
 timer off 10
 
 quietly timer list
@@ -293,6 +294,9 @@ display as text "  (b) 3 gates, no by / by(site):       " %8.2f `t_nb3' " /" %8.
 * ---- test 1: every declared gate call ran
 local ++test_count
 capture noisily {
+    assert `compared' == 1 & `flags' == 0
+    assert `rc_by1' == 0 & `groups_by1' == 300
+    assert `rc_by3' == 0 & `groups_by3' == 300
     assert `bare_calls' == `NG' & `study_calls' == `NG'
     assert `bare_fail' == 0 & `study_fail' == 0
     * the bare and study forms run the same gates
@@ -300,13 +304,7 @@ capture noisily {
     preserve
     quietly use "`W'/ledger.dta", clear
     quietly keep if run == "c1"
-    * one or more rows for each of the 30 declared names, and no other name
-    forvalues k = 1/`NG' {
-        quietly count if dataset == "g`k'"
-        assert r(N) >= 1
-    }
-    quietly count if !regexm(dataset, "^g([1-9]|[12][0-9]|30)$")
-    assert r(N) == 0
+    * The exact counts below, plus the total, also rule out extra names.
     * the ledger rows per call match the hand count of declared checks
     * (isid 1, inrange 1 per entry, coverage 3 or 4 with years, intervals 3 or 4
     * with contiguous, groupstat 1 per statistic, notmissing 1 per variable)
@@ -356,5 +354,6 @@ else {
     local ++fail_count
 }
 
-display "RESULT: benchmark_study tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: benchmark_study tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1

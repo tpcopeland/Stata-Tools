@@ -8,13 +8,10 @@ set linesize 255
 * example of dataqa.sthlp (D5).  Oracles are hand-built run contents, a
 * distinct-file check on disk, and planted defects that must halt.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 global TC 0
 global PASS 0
@@ -68,7 +65,7 @@ program define _dq_nrows, rclass
     restore
 end
 
-local T "`c(tmpdir)'"
+local T "`qa_tmp'"
 local L  "`T'/dq190d_all.dta"
 local LB "`T'/dq190d_base.dta"
 local LC "`T'/dq190d_cur.dta"
@@ -479,9 +476,11 @@ macro drop DATAMAP_DQ qa_synth qa_baseline
 display as result "Results: $PASS/$TC passed, $FAIL failed"
 if $FAIL > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_dataqa_v190_defaults tests=$TC pass=$PASS fail=$FAIL"
+    local qa_result "RESULT: test_dataqa_v190_defaults tests=$TC pass=$PASS fail=$FAIL"
+    include _qa_result.do
     exit 1
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_dataqa_v190_defaults tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataqa_v190_defaults tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 exit 0

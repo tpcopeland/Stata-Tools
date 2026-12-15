@@ -27,11 +27,10 @@ local fail_count = 0
 
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-local tmp_dir "`c(tmpdir)'/datamap_floatfmt"
+do _datamap_qa_install.do "`2'" scratch
+local tmp_dir "`qa_tmp'/datamap_floatfmt"
 capture mkdir "`tmp_dir'"
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
 
 **# Noise detector
 * A genuine value never carries a long run of zeros or nines in its fractional
@@ -241,10 +240,12 @@ else {
 di as result "Results: `pass_count'/`test_count' passed, `fail_count' failed"
 if `fail_count' > 0 {
     di as error "SOME TESTS FAILED"
-    di "RESULT: test_datamap_float_format tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    local qa_result "RESULT: test_datamap_float_format tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    include _qa_result.do
     log close _all
     exit 1
 }
 di as result "ALL TESTS PASSED"
-di "RESULT: test_datamap_float_format tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_float_format tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 log close _all

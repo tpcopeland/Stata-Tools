@@ -1,4 +1,4 @@
-*! dataprobe Version 2.1.1  2026/11/30
+*! dataprobe Version 2.1.2  2026/12/15
 *! Console QC and expectation-gate command for the datamap package
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -70,12 +70,12 @@ program define dataprobe, rclass
 
         syntax [anything(name=varlistspec)] [if] [in] , [ ///
             SINGle(string) ///
-            MAXCat(integer -999999999) EXClude(string) ///
+            MAXCat(string) EXClude(string) ///
             CONTinuous(string) CATegorical(string) date(string) ///
             ID(string) ///
-            Detail MAXFreq(integer -999999999) RARE(integer -999999999) ///
-            OUTliers(real -999999999) ///
-            GATESonly ONLYflagged SHOW(string) MINcell(integer -999999999) MASKrare ///
+            Detail MAXFreq(string) RARE(string) ///
+            OUTliers(string) ///
+            GATESonly ONLYflagged SHOW(string) MINcell(string) MASKrare ///
             NOMISSing PATTERNS ///
             BYFREQ ///
             EXPECTN(numlist integer max=2) ISID(string) NODUPS ///
@@ -94,9 +94,35 @@ program define dataprobe, rclass
             BY(string) OVER(string) ///
             CHECKs(string) MAKESpec(string) VIOLations(string asis) ///
             SAVing(string) CONFig(string) COMPare(string asis) ///
-            SNAPshot(string) DIFF(string asis) TOL(numlist min=1 max=2 >=0) ///
+            SNAPshot(string) DIFF(string asis) TOL(string) ///
             LEDGER(string asis) PHASE(name) SOFTcollect NAME(string) MINVERsion(string) SIGnature ///
             BRIEF SAFE ]
+
+        // Inspect the untouched options before a local reference could
+        // expand a literal macro into a different path. Allow compound
+        // quotes around a path, including a quoted ledger() with run().
+        foreach _o in single config checks compare diff saving snapshot makespec violations ledger {
+            mata: st_local("_badpath", strofreal(strpos(subinstr(st_local("`_o'"), char(96) + char(34), ""), char(96)) > 0 | strpos(st_local("`_o'"), char(36)) > 0))
+            if `_badpath' {
+                display as error "illegal characters in `_o'() path"
+                exit 198
+            }
+        }
+
+        // Distinguish an omitted threshold from a user-supplied negative
+        // value before applying session or configuration defaults.
+        foreach opt in maxcat maxfreq rare mincell outliers {
+            if `"``opt''"' == "" local `opt' = -999999999
+            else {
+                local kind = cond("`opt'" == "outliers", "", "integer")
+                capture confirm `kind' number ``opt''
+                if _rc exit 198
+                if ``opt'' < 0 {
+                    display as error "`opt'() must be non-negative"
+                    exit 198
+                }
+            }
+        }
 
         // ---- ledger(filename [, run(string)]) ----
         local _ledfile ""
@@ -163,6 +189,9 @@ program define dataprobe, rclass
             if "`bandwarn'" == "" & r(bandwarn) local bandwarn "bandwarn"
             if "`signature'" == "" & r(signature) local signature "signature"
             local _collect = r(collect)
+            local _worker "`r(worker)'"
+            local _sharddir `"`r(sharddir)'"'
+            local _basefile `"`r(baseledger)'"'
         }
 
         if `"`config'"' != "" {
@@ -292,6 +321,13 @@ program define dataprobe, rclass
             // tempfile path is used exactly as Stata issued it
             mata: st_local("_ledext", pathsuffix(st_local("_ledfile")))
             if `"`_ledext'"' == "" local _ledfile `"`_ledfile'.dta"'
+            local _tk_ledger "file"
+            local _tt_ledger `"`_ledfile'"'
+            if "`_worker'" != "" {
+                _dataqa_shardpath `"`_ledfile'"', worker(`_worker') sharddir(`"`_sharddir'"')
+                local _tk_shard "file"
+                local _tt_shard `"`r(file)'"'
+            }
         }
 
         // ---- frame-or-file targets (2.0.0, U3): one rule, checked here ----
@@ -313,6 +349,26 @@ program define dataprobe, rclass
         // absolute spelling are one file
         mata: _dataprobe_sametgt()
         if `_stbad' exit 198
+        // Protect the session's ledgers, shards and sibling flow files
+        // even when an explicit ledger() overrides the session ledger.
+        if `"`_ledfile'`_basefile'"' != "" {
+            foreach _t in saving makespec violations {
+                if !inlist("`_tk_`_t''", "file", "dofile") continue
+                local _target `"`_tt_`_t''"'
+                mata: st_local("_ext", pathsuffix(st_local("_target")))
+                if `"`_ext'"' == "" local _target `"`_target'.dta"'
+                foreach _s in _ledfile _tt_shard {
+                    if "`_s'" == "_tt_shard" & `"``_s''"' == "" continue
+                    capture _dataqa_outputok, file(`"``_s''"') output(`"`_target'"') who(dataprobe)
+                    local _outputrc = _rc
+                    if `_outputrc' == 602 {
+                        display as error "`_t'() would overwrite the input dataset, a ledger, a shard, or a flow file"
+                        exit 198
+                    }
+                    if `_outputrc' exit `_outputrc'
+                }
+            }
+        }
         local _tol = 1e-8
         local _ctol = 0
         if "`tol'" != "" {
@@ -320,6 +376,8 @@ program define dataprobe, rclass
                 display as error "tol() requires diff() or compare()"
                 exit 198
             }
+            _dataprobe_numlist, tol(`"`tol'"')
+            local tol "`r(values)'"
             local _tol : word 1 of `tol'
             if `: word count `tol'' == 2 local _ctol : word 2 of `tol'
         }
@@ -354,6 +412,10 @@ program define dataprobe, rclass
                 local single `"`single'.dta"'
             }
             quietly use `"`single'"', clear
+            // Check the file Stata actually opened, including an implicit
+            // .dta extension, in addition to the caller's original file.
+            mata: _dataprobe_sametgt()
+            if `_stbad' exit 198
         }
 
         // empty data (2.0.0): diff(), compare() and snapshot() report it
@@ -3642,7 +3704,7 @@ program define dataprobe, rclass
                     // safe: the written copy carries the printed masks
                     if `_safe' _dataprobe_safesave, frame(`dcsaveframe') mask(`_xmask')
                     frame `dcsaveframe' {
-                        quietly generate str32 varname = variable
+                        quietly clonevar varname = variable
                         quietly generate str20 dc_class = class
                         if `_tr_saving' quietly save `"`sfile'"', replace
                         else            quietly save `"`sfile'"'
@@ -3656,7 +3718,7 @@ program define dataprobe, rclass
                     frame copy `_wframe' `sfile'
                     if `_safe' _dataprobe_safesave, frame(`sfile') mask(`_xmask')
                     frame `sfile' {
-                        quietly generate str32 varname = variable
+                        quietly clonevar varname = variable
                         quietly generate str20 dc_class = class
                     }
                 }
@@ -4563,25 +4625,39 @@ string scalar _dataprobe_canon(string scalar p, real scalar dta)
 }
 // dataprobe's same-target check over the caller's locals _tk_<opt> (frame,
 // file, dofile or empty) and _tt_<opt> for saving(), snapshot(), makespec()
-// and violations(): two that name one frame, or one file however spelled,
+// and violations(), plus the ledger and its worker shard. Two destinations
+// that name one frame, or one file however spelled,
 // print the error and set local _stbad 1 (else 0).  Two frames compare by
 // name; a file and a do-file compare as files.
 void _dataprobe_sametgt()
 {
 	string rowvector nm, key
-	string scalar k
+	string scalar k, src
 	real matrix pr
 	real scalar i, a, b
-	nm = ("saving", "snapshot", "makespec", "violations")
-	key = J(1, 4, "")
-	for (i = 1; i <= 4; i++) {
+	nm = ("saving", "snapshot", "makespec", "violations", "ledger", "shard")
+	key = J(1, cols(nm), "")
+	for (i = 1; i <= cols(nm); i++) {
 		k = st_local("_tk_" + nm[i])
 		if (k == "frame") key[i] = "frame" + char(9) + st_local("_tt_" + nm[i])
 		else if (k != "") key[i] = "file" + char(9) +
 			_dataprobe_canon(st_local("_tt_" + nm[i]), k == "file")
 	}
+	// replace authorizes replacing a report, never the source dataset.
+	src = st_global("c(filename)")
+	if (src != "") {
+		src = "file" + char(9) + _dataprobe_canon(src, 0)
+		for (i = 1; i <= 4; i++) {
+			if (key[i] == src) {
+				errprintf("%s() would replace the input dataset %s\n", nm[i], st_local("_tt_" + nm[i]))
+				st_local("_stbad", "1")
+				return
+			}
+		}
+	}
 	// the pairs in the order the 2.0.0 check named them
-	pr = (1, 2 \ 1, 3 \ 2, 3 \ 4, 1 \ 4, 2 \ 4, 3)
+	pr = (1, 2 \ 1, 3 \ 2, 3 \ 4, 1 \ 4, 2 \ 4, 3 \
+	      1, 5 \ 3, 5 \ 4, 5 \ 1, 6 \ 3, 6 \ 4, 6)
 	st_local("_stbad", "0")
 	for (i = 1; i <= rows(pr); i++) {
 		a = pr[i, 1]

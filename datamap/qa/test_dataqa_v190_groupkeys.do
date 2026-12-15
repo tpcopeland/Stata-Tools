@@ -9,13 +9,10 @@ set linesize 255
 * decode of each escaped value against the data, and the number-keyed pairing
 * the old ledger form gives, rebuilt by rewriting grp to "by(v group k)".
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 * === Tally helper ===
 global TC 0
@@ -117,10 +114,10 @@ program define _dq_oldform
     restore
 end
 
-local L  "`c(tmpdir)'/dq190g_a.dta"
-local L2 "`c(tmpdir)'/dq190g_b.dta"
-local LO "`c(tmpdir)'/dq190g_old.dta"
-local LG "`c(tmpdir)'/dq190g_log.txt"
+local L  "`qa_tmp'/dq190g_a.dta"
+local L2 "`qa_tmp'/dq190g_b.dta"
+local LO "`qa_tmp'/dq190g_old.dta"
+local LG "`qa_tmp'/dq190g_log.txt"
 foreach f in "`L'" "`L2'" "`LO'" "`LG'" {
     capture erase `"`f'"'
 }
@@ -549,7 +546,7 @@ capture noisily {
 }
 _dq `=_rc' "groupstat() band level text still supersedes, alone and under a by() value"
 
-foreach f in "`L'" "`L2'" "`LO'" "`LG'" "`c(tmpdir)'/dq190g_ex.dta" {
+foreach f in "`L'" "`L2'" "`LO'" "`LG'" "`qa_tmp'/dq190g_ex.dta" {
     capture erase `"`f'"'
 }
 macro drop DATAMAP_DQ
@@ -560,9 +557,11 @@ macro drop DATAMAP_DQ
 display as result "Results: $PASS/$TC passed, $FAIL failed"
 if $FAIL > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_dataqa_v190_groupkeys tests=$TC pass=$PASS fail=$FAIL"
+    local qa_result "RESULT: test_dataqa_v190_groupkeys tests=$TC pass=$PASS fail=$FAIL"
+    include _qa_result.do
     exit 1
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_dataqa_v190_groupkeys tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataqa_v190_groupkeys tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 exit 0

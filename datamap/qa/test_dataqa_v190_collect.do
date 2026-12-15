@@ -10,13 +10,10 @@ set linesize 255
 * dataqa assert halts on; collect must change only the exit of a gate
 * failure, never the ledger rows and never a non-gate error.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 * === Tally helper ===
 global TC 0
@@ -75,11 +72,11 @@ program define _dq_nstat, rclass
     restore
 end
 
-local L  "`c(tmpdir)'/dq190c_ledger.dta"
-local L2 "`c(tmpdir)'/dq190c_ledger2.dta"
-local LG "`c(tmpdir)'/dq190c_log.txt"
-local MD "`c(tmpdir)'/dq190c_md.md"
-local EX "`c(tmpdir)'/dq190c_ex.dta"
+local L  "`qa_tmp'/dq190c_ledger.dta"
+local L2 "`qa_tmp'/dq190c_ledger2.dta"
+local LG "`qa_tmp'/dq190c_log.txt"
+local MD "`qa_tmp'/dq190c_md.md"
+local EX "`qa_tmp'/dq190c_ex.dta"
 foreach f in "`L'" "`L2'" "`LG'" "`MD'" "`EX'" {
     capture erase `"`f'"'
 }
@@ -424,9 +421,11 @@ macro drop DATAMAP_DQ
 display as result "Results: $PASS/$TC passed, $FAIL failed"
 if $FAIL > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_dataqa_v190_collect tests=$TC pass=$PASS fail=$FAIL"
+    local qa_result "RESULT: test_dataqa_v190_collect tests=$TC pass=$PASS fail=$FAIL"
+    include _qa_result.do
     exit 1
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_dataqa_v190_collect tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_dataqa_v190_collect tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 exit 0

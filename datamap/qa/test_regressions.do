@@ -21,9 +21,7 @@ local failed_tests ""
 
 local qa_dir "`c(pwd)'"
 local pkg_dir "`qa_dir'/.."
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'" scratch
 do "`qa_dir'/_qa_md.do"
 
 * is the FIRST line of a document exactly the text in global REG_WANT prefixed "# "?
@@ -203,7 +201,7 @@ else {
 local ++test_count
 capture noisily {
     sysuse auto, clear
-    local source "`c(tmpdir)'/patient's cohort.dta"
+    local source "`qa_tmp'/patient's cohort.dta"
     tempfile dict
     quietly save "`source'", replace
     quietly datamap, single("`source'") output("`dict'.md") title("T")
@@ -214,7 +212,7 @@ capture noisily {
     erase "`source'"
 }
 local rc = _rc
-capture erase "`c(tmpdir)'/patient's cohort.dta"
+capture erase "`qa_tmp'/patient's cohort.dta"
 _reg_record `rc' "datamap accepts dataset paths containing apostrophes"
 if `rc' == 0 local ++pass_count
 else {
@@ -298,7 +296,7 @@ local ++test_count
 capture noisily {
     sysuse auto, clear
     local original_dir "`c(pwd)'"
-    local scratch_dir "`c(tmpdir)'"
+    local scratch_dir "`qa_tmp'"
     cd "`scratch_dir'"
     quietly datamap, separate
     confirm file "memory_map.md"
@@ -320,9 +318,9 @@ capture noisily {
 }
 local rc = _rc
 capture cd "`qa_dir'"
-capture erase "`c(tmpdir)'/memory_map.md"
-capture erase "`c(tmpdir)'/datamap separate source.dta"
-capture erase "`c(tmpdir)'/datamap separate source_map.txt"
+capture erase "`qa_tmp'/memory_map.md"
+capture erase "`qa_tmp'/datamap separate source.dta"
+capture erase "`qa_tmp'/datamap separate source_map.md"
 _reg_record `rc' "datamap separate supports memory and single() inputs"
 if `rc' == 0 local ++pass_count
 else {
@@ -380,7 +378,7 @@ local ++test_count
 capture noisily {
     * 2026-11-10: the JSON half ("name": "memory") is removed with format(json)
     local original_dir "`c(pwd)'"
-    cd "`c(tmpdir)'"
+    cd "`qa_tmp'"
     quietly datamap, separate title("T")
     confirm file "memory_map.md"
     qa_md_contains using "memory_map.md", needle("- Source: data in memory") exact
@@ -394,7 +392,7 @@ capture noisily {
 }
 local rc = _rc
 capture cd "`qa_dir'"
-capture erase "`c(tmpdir)'/memory_map.md"
+capture erase "`qa_tmp'/memory_map.md"
 _reg_record `rc' "separate output preserves the memory identity (JSON half removed)"
 if `rc' == 0 local ++pass_count
 else {
@@ -446,19 +444,19 @@ else {
 local ++test_count
 capture noisily {
     sysuse auto, clear
-    local badsemi "`c(tmpdir)'/datamap;unsafe.md"
+    local badsemi "`qa_tmp'/datamap;unsafe.md"
     capture noisily datamap, output(`"`badsemi'"')
     local maprc = _rc
     capture erase `"`badsemi'"'
     assert `maprc' == 198
 
-    local badquote = "`c(tmpdir)'/datamap" + char(34) + "unsafe.md"
+    local badquote = "`qa_tmp'/datamap" + char(34) + "unsafe.md"
     capture noisily datamap, output(`"`macval(badquote)'"') title("T")
     local dictquoterc = _rc
     capture erase `"`macval(badquote)'"'
     assert `dictquoterc' == 198
 
-    local badtick = "`c(tmpdir)'/datamap" + char(96) + "unsafe.md"
+    local badtick = "`qa_tmp'/datamap" + char(96) + "unsafe.md"
     capture noisily datamap, output(`"`macval(badtick)'"') title("T")
     local dicttickrc = _rc
     capture erase `"`macval(badtick)'"'
@@ -475,7 +473,8 @@ else {
 **# Summary
 
 display as result "Test Results: `pass_count'/`test_count' passed, `fail_count' failed"
-display "RESULT: test_regressions tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_regressions tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 {
     display as error "FAILED TESTS:`failed_tests'"
     exit 1

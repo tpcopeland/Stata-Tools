@@ -11,8 +11,7 @@ version 16.0
 local qa_dir  "`c(pwd)'"
 local pkg_dir "`qa_dir'/.."  
 
-capture ado uninstall datamap
-net install datamap, from("`pkg_dir'/") replace force
+do _datamap_qa_install.do "`2'"
 
 local test_count = 0
 local pass_count = 0
@@ -2026,7 +2025,7 @@ capture noisily {
     quietly datamvp rep78 mpg, maskrare graph(bar) nodraw gname(_g1)
     _mvp_svals
     assert r(nvals) == 1 & r(nmiss) == 1
-    assert reldif(real(word("`r(vals)'", 1)), 700 / 74) < 1e-7
+    assert !missing(real(word("`r(vals)'", 1)), 700 / 74) & reldif(real(word("`r(vals)'", 1)), 700 / 74) < 1e-7
     graph drop _g1
 }
 if _rc == 0 {
@@ -2251,10 +2250,12 @@ display "{hline 60}"
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_datamvp tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    local qa_result "RESULT: test_datamvp tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    include _qa_result.do
     exit 1
 }
 else {
     display as result "ALL TESTS PASSED"
-    display "RESULT: test_datamvp tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    local qa_result "RESULT: test_datamvp tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    include _qa_result.do
 }

@@ -2,9 +2,7 @@
 clear all
 version 16.0
 local pkg_dir "`c(pwd)'/.."
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
+do _datamap_qa_install.do "`2'"
 set seed 26082421
 local pass_count = 0
 local fail_count = 0
@@ -37,7 +35,8 @@ forvalues rep = 1/200 {
 }
 
 local test_count = `pass_count' + `fail_count'
-display "RESULT: test_datamvp_oracle tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamvp_oracle tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 {
     display as error "FAILED reps:`failed_reps'"
     exit 1

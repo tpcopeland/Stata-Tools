@@ -11,9 +11,7 @@ local fail_count = 0
 
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
+do _datamap_qa_install.do "`2'"
 
 capture program drop _dme_record
 program define _dme_record
@@ -165,6 +163,7 @@ _dme_record `block_rc' "datamap errors on an empty directory and preserves memor
 if `block_rc' == 0 local ++pass_count
 else local ++fail_count
 
-display "RESULT: test_datamap_errors tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_errors tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 if `fail_count' > 0 exit 1
 exit 0

@@ -12,13 +12,15 @@ stata-mp -b do run_all.do benchmark
 stata-mp -b do test_regressions.do
 ```
 
-The runner reinstalls `datamap` from the package parent, redirects PLUS and PERSONAL to temporary directories, runs suites sequentially, restores the original system directories, and exits nonzero when a suite fails. Direct suite runs use their own package setup but do not inherit the runner's installation sandbox.
+A lane installs the local package once in private PLUS and PERSONAL directories. Direct runs get their own install. The clean-install, helper-resolution and upgrade tests still create separate installations. Run the default lane once to exercise all correctness checks, including quick and core. The benchmark lane runs separately.
+
+For parallel runs, use two independent scratch copies of the repository, each with a private temporary directory and a one-processor Stata profile. Run `stata-mp -b do run_all.do full 1:2` in the first copy and `stata-mp -b do run_all.do full 2:2` in the second. The runner keeps the linked-count audit and the 120,000-row ledger test on separate workers and divides the other suites between them. Both logs must report zero failures, and their `SHARD_FILE` lines together must cover the reported lane total exactly once.
 
 ## Conventions
 
 - `test_*` files contain functional and regression coverage; `validation_*` files contain hand-computable known-answer and invariant checks; `crossval_*` is reserved for an independent external implementation; `benchmark_*` is reserved for timing and is never a correctness gate.
 - Every runnable suite ends with exactly one `RESULT: <name> tests=N pass=N fail=N` sentinel and exits nonzero when a check fails. The full lane permits no skips.
-- `run_all.do` redirects PLUS and PERSONAL below `c(tmpdir)` before installing from the package parent, then restores both directories. After each suite it checks that `datamap.ado` still resolves inside the install sandbox; a suite that leaves it resolving elsewhere is counted as failed, and the runner restores the adopath and reinstalls `datamap` before the next suite.
+- The runner checks each suite's return code and reconciles its result against the suite name and counts. It checks all four commands against the sandbox after each suite and restores the working directory, install directories and search path on drift. Each `TIME` line gives elapsed seconds.
 - Paths derive from `c(pwd)`; no suite uses a machine-local path.
 - `test_dataprobe_v1105.do` calls Stata's Python integration with `scipy` (`scipy.optimize.milp`) for its disclosure oracle, `_dataprobe_oracle_v1105.py` in this directory; without them the suite fails rather than skipping.
 - Most test data are generated at runtime from built-in or seeded synthetic data; `qa/data/` holds tracked `.dta` and Markdown fixtures (`test_cohort`, `test_panel`, `test_small`, and others) that some suites read.
@@ -31,6 +33,11 @@ The runner reinstalls `datamap` from the package parent, redirects PLUS and PERS
 
 | File | Covers |
 |------|--------|
+| `test_profile_lifecycle.do` | Restored samples, overwritten reports and frames, agreement between public and private ledger commands, and config keys across successive loads. |
+| `test_review_map.do` | Safe text, rare counts, long Unicode variable names, date protection and input-file preservation. |
+| `test_review_probe.do` | Singleton groups, exact gate thresholds, stored identifiers and output paths. |
+| `test_review_dataqa.do` | Ledger integrity, comparisons and state preservation, protected writes, merges and flows. |
+| `test_review_mvp.do` | Safe exports, by-group writes, caller frames, matrix order and pattern labels. |
 | `test_datamap.do` | Core text and JSON maps, input modes, outputs, and options. In 2.0.0: the text/JSON maps and the `datadict` block are now the one Markdown document: options, input modes, document options, directory/recursive/separate/manifest/config, and content assertions for the table cells (Missing, statistics, levels, structure bullets); removed-guidance tests assert the prose is absent. |
 | `test_datamap_errors.do` | Exact error classes and state restoration across invalid inputs. |
 | `test_datamap_documentation_examples.do` | Executability of the shipped README and help-file workflows. The README is tested from its own text: every fenced `stata` block under Quick Start and Worked Examples is extracted at run time and run verbatim in a scratch folder with its log open; each output block printed after an example must appear in that log, the Quick Start table rows must be lines of the file the call writes, and the files the examples write are asserted (the Missing-cell breakdown, the Candidates section, the Linkage row, the document options, the `saving()` table and its CSV, the gates do-file). It also runs the Migrating from 1.x table (every removed form stops with its documented code, every replacement runs, `r(nobs)` is unset for two datasets, `r(outputs)` lists the `separate` files, a missing `outdir()` fails), runs the coding-agent snippet's commands in order under `dataqa set agent`, and compares the README version line, badge, `.pkg` date, and history heading with the `datamap.ado` header. The `datamap`, `datamvp`, `dataprobe`, and `dataqa` help examples run as printed. |
@@ -126,18 +133,24 @@ The runner reinstalls `datamap` from the package parent, redirects PLUS and PERS
 
 | File | Covers |
 |------|--------|
-| `benchmark_gatesonly.do` | `gatesonly` cost on a 1M-row, 44-column interval file (fast path at most twice the varlist form; `by(year)` without the profile scan) and identical verdicts with and without a varlist. Timing only; run it in its own lane. |
-| `benchmark_study.do` | Thirty study-form gate calls on a 1M-row file (`signature` on 22, `ledger()`, `collect`, `maskrare`, a 300-level `groupstat` key, `keyset()`, `smallcells()`, then `dataqa compare`, `report`, `export`, and `assert`), after verifying from the ledger that every call ran: the QA section stays within twice the bare `gatesonly` path (measured 1.11-1.14). Reports, without asserting, the cost of `signature` per call and of `by()` at 300 levels. Timing only; run it in its own lane. |
-| `benchmark_dataqa_ledger.do` | `dataqa report`, `assert`, `compare` and `export` on a 20,000-row ledger (2.0.0: 2.51 / 0.21 / 1.87 / 0.12 s; 2.1.0: 1.99 / 0.19 / 0.62 / 0.11 s, 1 processor). Timing only; run it in its own lane. |
+| `benchmark_gatesonly.do` | `gatesonly` cost on a 1M-row, 44-column interval file (fast path at most twice the varlist form; `by(year)` without the profile scan) and identical verdicts with and without a varlist. Checks the report count, expected refusal and exported baseline. Elapsed times have no pass threshold. |
+| `benchmark_study.do` | Thirty study-form gate calls on a 1M-row file (`signature` on 22, `ledger()`, `collect`, `maskrare`, a 300-level `groupstat` key, `keyset()`, `smallcells()`, then `dataqa compare`, `report`, `export`, and `assert`), after verifying from the ledger that every call ran: the QA section stays within twice the bare `gatesonly` path (measured 1.11-1.14). Reports, without asserting, the cost of `signature` per call and of `by()` at 300 levels. Checks the report count, expected refusal and exported baseline. Elapsed times have no pass threshold. |
+| `benchmark_dataqa_ledger.do` | `dataqa report`, `assert`, `compare` and `export` on a 20,000-row ledger (2.0.0: 2.51 / 0.21 / 1.87 / 0.12 s; 2.1.0: 1.99 / 0.19 / 0.62 / 0.11 s, 1 processor). Checks the report count, expected refusal and exported baseline. Elapsed times have no pass threshold. |
 
 ### Runner
 
 | File | Purpose |
 |------|---------|
+| `_datamap_qa_cleanup.do` | Checks the private install directories and uninstalls the local copy after the run. |
+| `_datamap_qa_install.do` | Shared installation for a lane and private setup for a direct suite. |
+| `_qa_result.do` | Report the suite totals to the log and runner, restoring direct-run directories. |
+| `_qa_lifecycle.do` | Vendored helper for checking results after an estimate is restored. |
+| `tools/test_runner.py` | Standalone runner fault injection and shard coverage check. Run with `python3 tools/test_runner.py`. |
 | `_qa_state.do` | Vendored session fingerprints used by the current-release regression suite. |
 | `_qa_md.do` | Mata readers for datamap's Markdown: `qa_md_contains` (substring or whole-line count), `qa_md_nlines`, `qa_md_rows` (Variables-table rows by variable, last cell and Missing cell), `qa_md_levels` (the level list of one variable, value:count pairs), `qa_md_regex`. A Stata macro holding a line that ends in a backtick (every 2.0.0 document has them) stops with r(132) or r(198); lines over 32,768 bytes arrive as consecutive chunks (see the file header), so size-sensitive checks use short rows. |
 | `_qa_parity.do` | Vendored report/metadata privacy parity assertions used by the current-release regression suite. |
 | `_qa_hostile.do` | Vendored hostile double fixtures used by the current-release regression suite. |
+| `tools/flow_workers.py` | Launches the concurrent writers in private working directories using Stata’s Python integration and waits for each process to exit. |
 | `_qa_flowshards_worker.do` | Worker do-file the 2.1.0 flow and shards suite launches four times in parallel to write ledger shards concurrently; not a suite. |
 | `_qa_fx_a7.do` | Canonical labelled-data and owned-file fixtures. |
 | `_qa_metamorphic.do` | Canonical option-domain and estimator-relation helpers. |
@@ -166,10 +179,10 @@ The runner reinstalls `datamap` from the package parent, redirects PLUS and PERS
 
 | Command | Functional | Validation | Also exercised in |
 |---------|------------|------------|-------------------|
-| `datamap` | `test_datamap*.do`, `test_regressions.do`, `test_datamap_v200_safe.do`; the removal of `datadict`, `format()`, and the text layout and the 1.x upgrade path: `test_datamap_v200_removed.do`, `test_datamap_v200_upgrade.do`; the Markdown dictionary features: `test_datamap_markdown_dictionary.do` | `validation_datamap.do`, `validation_datamap_markdown_contract.do` | Documentation and help-render suites; `test_datamap_v168.do` hostile-text regressions |
-| `dataprobe` | `test_dataprobe.do`, `test_dataprobe_gates.do`, `test_dataprobe_v200_diff.do`, `test_dataprobe_v200.do`, `test_datamap_v200_safe.do`, `test_datamap_v200_leftovers.do`, `test_datamap_privacy.do`, `test_datamap_float_format.do`, `test_datamap_v15.do`, `test_datamap_v182.do`, `test_regressions.do`, `test_dataprobe_v190_groupstat.do`, `test_dataprobe_v190_coverage.do`, `test_dataprobe_v190_byrule.do`, `test_dataprobe_v190_smallcells.do`, `test_dataprobe_v190_groupfreq.do`, `test_dataprobe_v190_hostile.do`, `test_dataprobe_v1103r2.do`, `test_datamap_v1104.do`, `test_dataprobe_v1105.do`, `test_dataprobe_v1106.do`, `test_datamap_v190_review.do`, `test_datamap_quoting_linebreaks.do`, `test_datamap_v193.do` | Invariants in `test_dataprobe.do`; hand-computed family oracles in `test_dataprobe_gates.do`; the text-only disclosure oracle (MILP) in `test_dataprobe_v1105.do` | Documentation examples, `benchmark_gatesonly.do` |
-| `dataqa` | `test_dataqa.do`, `test_dataqa_v190.do`, `test_dataqa_v190_collect.do`, `test_dataqa_v190_defaults.do`, `test_dataqa_v190_groupkeys.do`, `test_datamap_quoting_linebreaks.do`, `test_datamap_v193.do`, `test_datamap_v1104.do`, `test_datamap_v1106.do`, `test_datamap_v200_safe.do` (`dataqa set agent`) | Golden register draft `golden/dataqa_report.md` | `test_datamap_privacy.do` (ledger masking) |
-| `datamvp` | `test_datamvp.do`, `test_datamvp_labels.do`, `test_datamvp_graph_text.do`, `test_datamap_v182.do`, `test_datamap_v1106.do`, `test_regressions.do`, `test_datamap_v200_safe.do` | `validation_datamvp.do`, `test_datamvp_oracle.do` | `test_datamap_v168.do` hostile-label regressions |
+| `datamap` | `test_review_map.do`, `test_profile_lifecycle.do`, `test_datamap*.do`, `test_regressions.do`, `test_datamap_v200_safe.do`; the removal of `datadict`, `format()`, and the text layout and the 1.x upgrade path: `test_datamap_v200_removed.do`, `test_datamap_v200_upgrade.do`; the Markdown dictionary features: `test_datamap_markdown_dictionary.do` | `validation_datamap.do`, `validation_datamap_markdown_contract.do` | Documentation and help-render suites; `test_datamap_v168.do` hostile-text regressions |
+| `dataprobe` | `test_review_probe.do`, `test_profile_lifecycle.do`, `test_dataprobe.do`, `test_dataprobe_gates.do`, `test_dataprobe_v200_diff.do`, `test_dataprobe_v200.do`, `test_datamap_v200_safe.do`, `test_datamap_v200_leftovers.do`, `test_datamap_privacy.do`, `test_datamap_float_format.do`, `test_datamap_v15.do`, `test_datamap_v182.do`, `test_regressions.do`, `test_dataprobe_v190_groupstat.do`, `test_dataprobe_v190_coverage.do`, `test_dataprobe_v190_byrule.do`, `test_dataprobe_v190_smallcells.do`, `test_dataprobe_v190_groupfreq.do`, `test_dataprobe_v190_hostile.do`, `test_dataprobe_v1103r2.do`, `test_datamap_v1104.do`, `test_dataprobe_v1105.do`, `test_dataprobe_v1106.do`, `test_datamap_v190_review.do`, `test_datamap_quoting_linebreaks.do`, `test_datamap_v193.do` | Invariants in `test_dataprobe.do`; hand-computed family oracles in `test_dataprobe_gates.do`; the text-only disclosure oracle (MILP) in `test_dataprobe_v1105.do` | Documentation examples, `benchmark_gatesonly.do` |
+| `dataqa` | `test_review_dataqa.do`, `test_profile_lifecycle.do`, `test_dataqa.do`, `test_dataqa_v190.do`, `test_dataqa_v190_collect.do`, `test_dataqa_v190_defaults.do`, `test_dataqa_v190_groupkeys.do`, `test_datamap_quoting_linebreaks.do`, `test_datamap_v193.do`, `test_datamap_v1104.do`, `test_datamap_v1106.do`, `test_datamap_v200_safe.do` (`dataqa set agent`) | Golden register draft `golden/dataqa_report.md` | `test_datamap_privacy.do` (ledger masking) |
+| `datamvp` | `test_review_mvp.do`, `test_profile_lifecycle.do`, `test_datamvp.do`, `test_datamvp_labels.do`, `test_datamvp_graph_text.do`, `test_datamap_v182.do`, `test_datamap_v1106.do`, `test_regressions.do`, `test_datamap_v200_safe.do` | `validation_datamvp.do`, `test_datamvp_oracle.do` | `test_datamap_v168.do` hostile-label regressions |
 
 ## Lane membership
 
@@ -201,7 +214,7 @@ Exact Markdown/`saving()` means, empty all-missing summaries, sparse code freque
 
 ## Numerical precision suites
 
-These suites compare actual returned, dataset, text or workbook values to independently derived numerical truth. Lane membership below follows the existing runner; full-lane results after these additions remain unverified.
+These suites compare actual returned, dataset, text or workbook values to independently derived numerical truth. Lane membership below follows the runner.
 
 | File | Scope | Cases | Lanes |
 | --- | --- | --- | --- |

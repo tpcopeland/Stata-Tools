@@ -44,8 +44,7 @@ local fail_count = 0
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
+do _datamap_qa_install.do "`2'" scratch
 
 do "`qa_dir'/_qa_md.do"
 
@@ -587,7 +586,7 @@ else {
 local ++test_count
 capture noisily {
     _priv_mfix
-    local pl "`c(tmpdir)'/priv_ledger_v180.dta"
+    local pl "`qa_tmp'/priv_ledger_v180.dta"
     capture erase "`pl'"
     capture dataprobe, gatesonly rule("r3": !r3 \ "r7": !r7) by(grp) expectn(1 100) ///
         maskrare warn ledger("`pl'", run(p1))
@@ -779,8 +778,8 @@ capture noisily {
     set obs 103
     gen byte g = cond(_n <= 50, 1, cond(_n <= 100, 2, 3))
     gen long id = _n
-    local pl "`c(tmpdir)'/priv_ledger_r2.dta"
-    local px "`c(tmpdir)'/priv_export_r2.dta"
+    local pl "`qa_tmp'/priv_ledger_r2.dta"
+    local px "`qa_tmp'/priv_export_r2.dta"
     capture erase "`pl'"
     capture log close _pm
     log using "`mlog'", text replace name(_pm)
@@ -827,8 +826,10 @@ capture erase "`pdta'"
 display as result "Results: `pass_count'/`test_count' passed, `fail_count' failed"
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
-    display "RESULT: test_datamap_privacy tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    local qa_result "RESULT: test_datamap_privacy tests=`test_count' pass=`pass_count' fail=`fail_count'"
+    include _qa_result.do
     exit 1
 }
 display as result "ALL TESTS PASSED"
-display "RESULT: test_datamap_privacy tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_privacy tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do

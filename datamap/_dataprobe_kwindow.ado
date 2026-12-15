@@ -1,4 +1,4 @@
-*! _dataprobe_kwindow Version 2.1.1  2026/11/30
+*! _dataprobe_kwindow Version 2.1.2  2026/12/15
 *! dataprobe keyset() asof()/window(): linkage counts by key and date
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)
@@ -277,21 +277,22 @@ program define _dataprobe_kwindow, rclass
             local vlist "`vars' `dates'"
             local msg `"`pfx'keyset(`vars'): `head' `fbase' — `obs'"'
             frame post `rf' ("keyset") ("review") (2) ("`lab'") ("`vlist'") ///
-                (`"`macval(grp)'"') ("`obs'") (`=cond(`N' > 0, `none' / `N', .)') ("`link' `fbase'") ///
+                (`"`macval(grp)'"') ("`obs'") (cond(`N' > 0, `none' / `N', .)) ("`link' `fbase'") ///
                 (`nscope') ("") (`"`macval(msg)'"') (`mins') (`anymask')
             foreach g in none more ties stale {
-                local thr = cond("`g'" == "none", `maxnone', cond("`g'" == "more", `maxmulti', ///
-                    cond("`g'" == "ties", `maxties', `maxstale')))
-                if `thr' < 0 continue
                 local gname = cond("`g'" == "more", "multi", "`g'")
-                local sh = cond(`N' > 0, ``g'' / `N', .)
+                local thr "`max`gname''"
+                if `thr' < 0 continue
+                local sh "cond(`N' > 0, ``g'' / `N', .)"
                 local ok = (`N' > 0 & `sh' <= `thr')
                 if !`ok' local ++nfail
-                local ttxt = strtrim(string(100 * `thr', "%9.3g"))
+                _dataprobe_sharetxt `thr'
+                local ttxt "`r(text)'"
+                if "`g'" == "stale" local ttxt "`ttxt' at maxlag(`maxlag')"
                 local gob = cond(`N' > 0, "`g' `c_`g'' (`p_`g'') of `c_N' rows", "no rows in memory")
-                local gmsg `"`pfx'keyset(`vars'): `head' `fbase' — `gob', expected <= `ttxt'%"'
+                local gmsg `"`pfx'keyset(`vars'): `head' `fbase' — `gob', expected <= `ttxt'"'
                 frame post `rf' ("keyset") ("`kind'") (`ok') ("`lab' max`gname'") ("`vlist'") ///
-                    (`"`macval(grp)'"') ("`gob'") (`sh') ("<= `ttxt'%") ///
+                    (`"`macval(grp)'"') ("`gob'") (`sh') ("<= `ttxt'") ///
                     (`nscope') ("") (`"`macval(gmsg)'"') (`mins') (`anymask')
             }
         }

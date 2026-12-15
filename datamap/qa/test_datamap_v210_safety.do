@@ -56,21 +56,10 @@ capture log close _all
 log using "test_datamap_v210_safety.log", replace text name(main)
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-* restored before the RESULT line so a runner's install sandbox stays in force
-local _old_plus : sysdir PLUS
-local _old_personal : sysdir PERSONAL
 tempfile base
 local W "`base'_v210sf"
 capture mkdir "`W'"
-capture mkdir "`W'/plus"
-capture mkdir "`W'/personal"
-mata: assert(direxists(st_local("W") + "/plus"))
-sysdir set PLUS "`W'/plus"
-sysdir set PERSONAL "`W'/personal"
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'"
 * bait: a wrongly expanded global SFB shows up as EXPANDED
 global SFB "EXPANDED"
 global TC 0
@@ -422,8 +411,9 @@ capture noisily {
     quietly use "`L2'", clear
     assert _N == 1 & phase == "build"
 }
+local s5rc = _rc
 macro drop DATAMAP_DQ
-_ft `=_rc' "S5 an error row is tagged with the call's phase(), else the session phase (also for an invalid phase token)"
+_ft `s5rc' "S5 an error row is tagged with the call's phase(), else the session phase (also for an invalid phase token)"
 
 **# S6 worker sessions: the error row goes to the shard
 
@@ -448,8 +438,9 @@ capture noisily {
     assert _N == 2
     assert status == "error" & worker == "w1" & run == "wk"
 }
+local s6rc = _rc
 macro drop DATAMAP_DQ
-_ft `=_rc' "S6 under dataqa set worker() the error rows (strict and softcollect) go to the worker's shard, never the ledger"
+_ft `s6rc' "S6 under dataqa set worker() the error rows (strict and softcollect) go to the worker's shard, never the ledger"
 
 **# R1 name() is literal
 
@@ -992,12 +983,11 @@ _ft `=_rc' "D2b stat() p1 and p99 equal summarize, detail; groupstat() p95 band 
 
 macro drop DATAMAP_DQ
 macro drop SFB
-sysdir set PLUS `"`_old_plus'"'
-sysdir set PERSONAL `"`_old_personal'"'
 discard
 capture mata: mata drop _sf_txt() _sf_rnames() _sf_nmatch() _sf_lines() _sf_tail()
 capture mata: mata drop T L r1 r2 rp w na nb
 display as result "Results: $PASS/$TC passed, $FAIL failed"
-display "RESULT: test_datamap_v210_safety tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_datamap_v210_safety tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 log close main
 if $FAIL > 0 exit 1

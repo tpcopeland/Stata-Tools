@@ -1,4 +1,4 @@
-*! _datamap_collect_dataset Version 2.1.1  2026/11/30
+*! _datamap_collect_dataset Version 2.1.2  2026/12/15
 *! The datasets frame of the datamap collector: one row per input dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 

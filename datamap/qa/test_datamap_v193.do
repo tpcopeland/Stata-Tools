@@ -24,13 +24,10 @@ set linesize 255
 * masked/unmasked pair of each privacy case (the small count must not appear
 * masked and must appear unmasked).
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 do "`qa_dir'/_qa_md.do"
 local bt = char(96)
 
@@ -51,7 +48,7 @@ program define _cv
     }
 end
 
-local W "`c(tmpdir)'/v193"
+local W "`qa_tmp'/v193"
 capture mkdir "`W'"
 
 * count lines of a document holding a needle (Mata reader: a datamap line may
@@ -390,5 +387,6 @@ foreach f of local files {
 }
 capture rmdir "`W'"
 
-display as text _newline "RESULT: test_datamap_v193 tests=$TC pass=$PASS fail=$FAIL"
+local qa_result "RESULT: test_datamap_v193 tests=$TC pass=$PASS fail=$FAIL"
+include _qa_result.do
 if $FAIL > 0 exit 1

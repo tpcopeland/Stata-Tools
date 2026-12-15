@@ -26,19 +26,16 @@ set linesize 255
 * from char() codes), the plain-form result as the twin of each quoted form,
 * and the map of the same data with every line break written as a space.
 
-* === Bootstrap: targeted local reinstall ===
+* === Bootstrap ===
 local qa_dir  "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") force
-discard
-macro drop DATAMAP_DQ
+do _datamap_qa_install.do "`2'" scratch
 
 local tests 0
 local pass 0
 local fail 0
 
-local W "`c(tmpdir)'/qalb_`=c(pid)'"
+local W "`qa_tmp'/qalb_`=c(pid)'"
 capture mkdir "`W'"
 
 * compound-quote characters, so the oracles never contain a literal one
@@ -463,5 +460,6 @@ foreach f of local files {
 }
 capture rmdir "`W'"
 
-display "RESULT: test_datamap_quoting_linebreaks tests=`tests' pass=`pass' fail=`fail'"
+local qa_result "RESULT: test_datamap_quoting_linebreaks tests=`tests' pass=`pass' fail=`fail'"
+include _qa_result.do
 if `fail' exit 1

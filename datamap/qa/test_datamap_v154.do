@@ -17,9 +17,7 @@ local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
 local tmp_dir "`qa_dir'/data"
 
-capture ado uninstall datamap
-quietly net install datamap, from("`pkg_dir'") replace
-discard
+do _datamap_qa_install.do "`2'"
 do "`qa_dir'/_qa_md.do"
 
 capture program drop _v154_record
@@ -162,7 +160,8 @@ display _newline "datamap 1.5.4 regression tests"
 display "Tests run:    `test_count'"
 display "Passed:       `pass_count'"
 display "Failed:       `fail_count'"
-display "RESULT: test_datamap_v154 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+local qa_result "RESULT: test_datamap_v154 tests=`test_count' pass=`pass_count' fail=`fail_count'"
+include _qa_result.do
 
 if `fail_count' > 0 {
     display as error "SOME TESTS FAILED"
