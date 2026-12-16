@@ -24,6 +24,17 @@ local pkg_dir = substr("`qa_dir'", 1, strlen("`qa_dir'") - 3)
 local old_plus "`c(sysdir_plus)'"
 local old_personal "`c(sysdir_personal)'"
 tempfile he_base he_do
+* An earlier suite in the same session can leave directories under a reused
+* tempfile name, so these directories carry their own tag and, if needed, a count.
+local he_tag "`he_base'_he"
+local he_k = 0
+mata: st_local("he_taken", strofreal(direxists(st_local("he_tag") + "_plus") | direxists(st_local("he_tag") + "_personal") | direxists(st_local("he_tag") + "_run")))
+while `he_taken' {
+    local ++he_k
+    local he_tag "`he_base'_he`he_k'"
+    mata: st_local("he_taken", strofreal(direxists(st_local("he_tag") + "_plus") | direxists(st_local("he_tag") + "_personal") | direxists(st_local("he_tag") + "_run")))
+}
+local he_base "`he_tag'"
 local he_run "`he_base'_run"
 foreach d in plus personal run {
     mkdir "`he_base'_`d'"
