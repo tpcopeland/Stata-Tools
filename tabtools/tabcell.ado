@@ -1,4 +1,4 @@
-*! tabcell Version 1.2.4  2026/12/15
+*! tabcell Version 1.2.5  2026/12/16
 *! One formatter for publication cells: estimate (CI), p, n, n (%), e/n (%), median (IQR), rate (CI)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -86,13 +86,13 @@ program define tabcell, rclass
         * held across the loader and restored before the source is captured.
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -335,14 +335,16 @@ program define tabcell, rclass
                 else {
                     * rownumb() takes the first match, even across equations.
                     * Resolve the exact name or equation:name against the stripe.
+                    * The appended 0 keeps selectindex() a column: for a single
+                    * false value it returns 1 x 0, which invtokens() refuses.
                     if strpos(`"`_row'"', ":") {
                         mata: st_local("_i", invtokens(strofreal(selectindex( ///
-                            (st_matrixrowstripe("`_M'")[,1] :+ ":" :+ ///
-                            st_matrixrowstripe("`_M'")[,2]) :== st_local("_row"))')))
+                            ((st_matrixrowstripe("`_M'")[,1] :+ ":" :+ ///
+                            st_matrixrowstripe("`_M'")[,2]) :== st_local("_row")) \ 0)')))
                     }
                     else {
                         mata: st_local("_i", invtokens(strofreal(selectindex( ///
-                            st_matrixrowstripe("`_M'")[,2] :== st_local("_row"))')))
+                            (st_matrixrowstripe("`_M'")[,2] :== st_local("_row")) \ 0)')))
                     }
                     if `: word count `_i'' > 1 {
                         display as error `"matrix(): row "`_row'" is ambiguous; give equation:name or a row number"'
@@ -362,7 +364,7 @@ program define tabcell, rclass
                 else {
                     foreach _stat in b ll ul {
                         mata: st_local("_pos", invtokens(strofreal(selectindex( ///
-                            st_matrixcolstripe("`_M'")[,2] :== st_local("_stat"))')))
+                            (st_matrixcolstripe("`_M'")[,2] :== st_local("_stat")) \ 0)')))
                         if `: word count `_pos'' != 1 {
                             display as error "matrix(): column `_stat' is missing or ambiguous; give cols(# # #)"
                             exit 111

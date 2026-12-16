@@ -866,7 +866,9 @@ differ. {cmd:fitcount} always counts the active {cmd:e(sample)}.{p_end}
 
 {pstd}The command checks the latest {cmd:cmdset} against the active {cmd:e(cmdline)}, the
 available sample size, and the full set of coefficients. Each coefficient must
-map uniquely by equation and name. The estimates and available standard errors
+map uniquely by equation and name, except the variance components of {helpb mixed},
+{cmd:xtmixed}, and {helpb menl}, which the collection renames and which are not
+checked. The estimates and available standard errors
 must agree on the displayed scale to a relative difference below 1e-12. The
 active {cmd:e(sample)} must contain {cmd:e(N)} observations. A mismatch gives r(459), an
 empty collection gives r(119), and missing estimation results give

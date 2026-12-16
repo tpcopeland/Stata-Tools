@@ -1,4 +1,4 @@
-*! survtab Version 1.2.4  2026/12/15
+*! survtab Version 1.2.5  2026/12/16
 *! Survival summary table with Kaplan-Meier estimates, medians, and RMST
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -61,13 +61,13 @@ capture noisily {
     * Auto-load shared helper programs
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -346,7 +346,7 @@ capture noisily {
             local _by_is_string 1
             qui encode `by', gen(`groupvar')
         }
-        _tabtools_levels `groupvar' if _st, local(group_levels)
+        _tabtools_levels `groupvar' if _st, local(group_levels) text(_by_text)
         local n_groups : word count `group_levels'
         if `n_groups' < 2 {
             noisily display as error "by() variable must have at least 2 levels"
@@ -362,7 +362,8 @@ capture noisily {
         * matched nothing: survival was reported as 1 or the command
         * stopped. Select on an integer index (egen group, the same
         * ascending order as levelsof) and keep the source variable and
-        * its levelsof text for labels and r(group_#_value).
+        * its levelsof text for r(group_#_value); _by_text holds the matching
+        * printed labels (.1 for a float 0.1).
         local _by_levels `"`group_levels'"'
         tempvar _gsrc
         rename `groupvar' `_gsrc'
@@ -383,7 +384,7 @@ capture noisily {
             quietly summarize _t if `groupvar' == `_glv' & _st, meanonly
             local _support = r(max)
             if missing(`_support') | `rmst' > `_support' {
-                if `has_by' local _glv : word `g' of `_by_levels'
+                if `has_by' local _glv : word `g' of `_by_text'
                 noisily display as error "rmst(`rmst') exceeds observed follow-up support (`_support') in group `_glv'"
                 exit 198
             }
@@ -397,7 +398,8 @@ capture noisily {
             * C1 (codex audit 2026-09-26): the value label is data; every
             * later use is macval()-protected so it is never expanded.
             local _glv_src : word `g' of `_by_levels'
-            local _glabel : label (`_gsrc') `_glv_src'
+            local _glv_txt : word `g' of `_by_text'
+            local _glabel : label (`_gsrc') `_glv_txt'
             if `_by_is_string' local _gvalue : copy local _glabel
             else local _gvalue `"`_glv_src'"'
         }

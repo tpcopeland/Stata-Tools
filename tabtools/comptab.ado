@@ -1,4 +1,4 @@
-*! comptab Version 1.2.4  2026/12/15
+*! comptab Version 1.2.5  2026/12/16
 *! Compose vertical model tables or rate-interlocked Table 2 layouts
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -100,13 +100,13 @@ program define comptab, rclass
         * below before _comptab_rates or _comptab_vertical runs its own loader)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -383,7 +383,7 @@ program define _comptab_rates, rclass
         * Auto-load shared helper programs
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
         * (a session can hold an older _tabtools_common.ado's programs: run,
         * so discard keeps them; this release's Mata must be there too)
         if _rc {
@@ -391,7 +391,7 @@ program define _comptab_rates, rclass
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -2580,7 +2580,7 @@ program define _comptab_vertical, rclass
     * Auto-load shared helper programs if not already in memory
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
     * (a session can hold an older _tabtools_common.ado's programs: run,
     * so discard keeps them; this release's Mata must be there too)
     if _rc {
@@ -2588,7 +2588,7 @@ program define _comptab_vertical, rclass
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
             if _rc {
                 noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111

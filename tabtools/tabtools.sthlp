@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.2.4  15dec2026}{...}
+{* *! version 1.2.5  16dec2026}{...}
 {viewerjumpto "Description" "tabtools##description"}{...}
 {viewerjumpto "Commands" "tabtools##commands"}{...}
 {viewerjumpto "Choosing puttab, comptab, or stacktab" "tabtools##assembly"}{...}
@@ -463,7 +463,9 @@ with {opt events()} > 0), stored as {cmd:tt_people_ev} for {helpb regtab}
 {cmd:collect:} fit, before refitting or changing the data. Collections do not retain
 the original sample membership. A refit on different observations can have
 identical stored results. Differences in the command line, sample size,
-coefficients, or available standard errors give error 459. {opt name()} names the
+coefficients, or available standard errors give error 459. After {helpb mixed},
+{cmd:xtmixed}, and {helpb menl} the coefficients checked are the fixed effects; the
+collection renames the variance components. {opt name()} names the
 collection when the fit used {cmd:collect, name():}. Counts are unweighted; {cmd:fweight}s
 and {cmd:iweight}s and {cmd:svy, subpop()} fits are refused. See {help regtab:regtab} ("Fit-time
 counts").
@@ -770,7 +772,7 @@ is rewritten rather than rebuilt from numbers.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.2.4, 2026-12-15{p_end}
+{pstd}Version 1.2.5, 2026-12-16{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

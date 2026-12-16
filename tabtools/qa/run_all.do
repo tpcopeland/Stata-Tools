@@ -243,6 +243,7 @@ local test_files "`test_files' test_clarity_2026_10_12.do"
 local test_files "`test_files' test_ratetab_rateratio_refusal.do"
 local test_files "`test_files' test_clarity_final_2026_10_12.do"
 local test_files "`test_files' test_ssc_prerelease_2026_10_15.do"
+local test_files "`test_files' test_bugfix_2026_12_16.do"
 * 1.2.0 audit cycle (2026-11-19): one regression suite per reviewed unit
 local test_files "`test_files' test_cycle_20261119_comptab.do"
 local test_files "`test_files' test_cycle_20261119_crosstab.do"

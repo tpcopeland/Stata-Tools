@@ -1,4 +1,4 @@
-*! ratetab Version 1.2.4  2026/12/15
+*! ratetab Version 1.2.5  2026/12/16
 *! Events, person-time and incidence rates (CI) by grouping variables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -58,13 +58,13 @@ program define ratetab, rclass
         * _tabtools_st_timescale)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -253,7 +253,13 @@ program define ratetab, rclass
                 display as error "saving() requires one file name, quoted if it contains spaces"
                 exit 198
             }
-            _tabtools_validate_path `"`macval(_sv_fn)'"' "saving()"
+            * the name goes to save and confirm only, never to a shell: refuse
+            * just the two characters Stata would expand into another name
+            mata: st_local("_sv_bad", strofreal(strpos(st_local("_sv_fn"), char(36)) > 0 | strpos(st_local("_sv_fn"), char(96)) > 0))
+            if `_sv_bad' {
+                display as error "saving() contains invalid characters: a dollar sign or left quote would be expanded as a macro"
+                exit 198
+            }
             * (a second syntax call here would reset varlist, if and in)
             local _sv_rest = strtrim(subinstr(`"`macval(_sv_rest)'"', ",", "", 1))
             if !inlist(lower(`"`macval(_sv_rest)'"'), "", "replace") {
@@ -546,9 +552,10 @@ program define ratetab, rclass
                         * egen, label rounds close numeric codes to the same
                         * text. Resolve their labels before collapse drops them.
                         quietly egen long `_grp' = group(`_gv')
-                        _tabtools_levels `_gv', local(_codes)
+                        * text() prints a fractional float as stored (.1).
+                        _tabtools_levels `_gv', local(_codes) text(_codes_txt)
                         local _l 0
-                        foreach _code of local _codes {
+                        foreach _code of local _codes_txt {
                             local ++_l
                             local _category`_l' : label (`_gv') `_code'
                         }

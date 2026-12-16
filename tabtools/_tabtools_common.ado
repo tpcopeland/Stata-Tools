@@ -1,4 +1,4 @@
-*! _tabtools_common Version 1.2.4  2026/12/15
+*! _tabtools_common Version 1.2.5  2026/12/16
 *! Shared utility programs for tabtools package
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -950,16 +950,23 @@ end
 
 * Keep the short spelling of a numeric level when it represents the stored
 * code. levelsof alone rounds adjacent doubles to the same decimal text.
+* local() returns the codes, for selecting and for r(). text() returns the
+* matching printed labels of levels without a value label: the code itself,
+* except that a fractional float prints as the shortest decimal that names
+* that float (.1, not its double expansion .1000000014901161). A decimal names
+* one float only, so distinct levels keep distinct labels.
 capture program drop _tabtools_levels
 program define _tabtools_levels, nclass
     version 17.0
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
     capture noisily {
-        syntax varname(numeric) [if] [in], LOCAL(name) [MISSING]
+        syntax varname(numeric) [if] [in], LOCAL(name) [TEXT(name) MISSING]
+        local text_out "`text'"
         quietly levelsof `varlist' `if' `in', hex local(exact) `missing'
         local isfloat = ("`: type `varlist''" == "float")
         local levels ""
+        local labels ""
         foreach code of local exact {
             local text = `code'
             * Integer group codes can also form part of a column name.
@@ -972,8 +979,20 @@ program define _tabtools_levels, nclass
                 if real("`text'") != `code' local text "`code'"
             }
             local levels "`levels' `text'"
+            if `isfloat' & !missing(`code') & int(`code') != `code' {
+                * the decimal sign is a period here under set dp comma too
+                forvalues width = 9/16 {
+                    local short = subinstr(strtrim(string(`code', "%`width'.0g")), ",", ".", 1)
+                    if float(real("`short'")) == `code' {
+                        local text "`short'"
+                        continue, break
+                    }
+                }
+            }
+            local labels "`labels' `text'"
         }
         c_local `local' : list retokenize levels
+        if "`text_out'" != "" c_local `text_out' : list retokenize labels
     }
     local rc = _rc
     set varabbrev `_orig_varabbrev'
@@ -2167,6 +2186,7 @@ void _tt_compare_b(string scalar path, string scalar cmdset)
     string colvector lines, keys, eq, names, active, collected, sekeys
     string matrix stripe
     real colvector hits, values, b, pos, used, scales, v, sehits, sevalues, sepos
+    real colvector bvar, cvar
     real scalar j, matched, differ, unmapped, unqualified, scale
     string scalar state
 
@@ -2194,11 +2214,31 @@ void _tt_compare_b(string scalar path, string scalar cmdset)
     unqualified = all((stripe[., 1] :== "") :| (stripe[., 1] :== "_"))
     if (!unqualified) active = stripe[., 1] :+ ":" :+ active
     collected = unqualified ? names : (eq :+ ":" :+ names)
+    // mixed, xtmixed and menl hold the variance components in e(b) on the
+    // estimation metric (lns1_1_1:_cons, /id:lnsd(U)) and collect shows them
+    // transformed under other names (id:var(_cons), /id:var(U)). Neither
+    // spelling is a coefficient to pair, so neither counts as unmapped. The
+    // mean equation keeps the full check.
+    bvar = J(rows(b), 1, 0)
+    cvar = J(rows(keys), 1, 0)
+    if (anyof(("mixed", "xtmixed"), st_global("e(cmd)"))) {
+        bvar = (stripe[., 2] :== "_cons") :& (stripe[., 1] :!= st_global("e(depvar)")) :&
+            ustrregexm(stripe[., 1], "^(lns[0-9]+_[0-9]+_[0-9]+|atr[0-9]+_[0-9]+_[0-9]+_[0-9]+|lnsig_e|r_.+)$")
+        cvar = (eq :!= st_global("e(depvar)")) :&
+            ((eq :== "Residual") :| ustrregexm(names, "^(var|sd|cov|corr)\("))
+    }
+    else if (st_global("e(cmd)") == "menl") {
+        bvar = ustrregexm(stripe[., 1], "^/.")
+        cvar = ustrregexm(eq, "^/.")
+    }
     matched = differ = unmapped = 0
     used = J(rows(keys), 1, 0)
     scales = J(rows(b), 1, 0)
     for (j = 1; j <= rows(active); j++) {
-        pos = selectindex(collected :== active[j])
+        // the appended 0 keeps an empty result a column: selectindex() of a
+        // single false value is 1 x 0
+        pos = selectindex((collected :== active[j]) \ 0)
+        if (rows(pos) == 0 & bvar[j]) continue
         if (rows(pos) != 1) {
             unmapped++
             continue
@@ -2218,7 +2258,7 @@ void _tt_compare_b(string scalar path, string scalar cmdset)
         // A refit can reproduce the point estimate but change its variance.
         // On the ratio scale collect reports the delta-method standard error.
         if (v[j] > 0 & v[j] < .) {
-            sepos = selectindex(sekeys :== subinstr(keys[pos], "result[_r_b]", "result[_r_se]"))
+            sepos = selectindex((sekeys :== subinstr(keys[pos], "result[_r_b]", "result[_r_se]")) \ 0)
             if (rows(sepos) == 1) {
                 if (!missing(sevalues[sepos]) &
                     reldif(sevalues[sepos], sqrt(v[j]) * (scale == 2 ? values[pos] : 1)) >= 1e-12) differ++
@@ -2230,7 +2270,7 @@ void _tt_compare_b(string scalar path, string scalar cmdset)
         if (any((stripe[.,1] :== stripe[j,1]) :& (scales :== 3-scale))) differ++
         scales[j] = scale
     }
-    unmapped = unmapped + sum(!used :& !ustrregexm(eq, "^_diparm[0-9]+$"))
+    unmapped = unmapped + sum(!used :& !cvar :& !ustrregexm(eq, "^_diparm[0-9]+$"))
     state = ""
     if (!unmapped & !differ & matched) {
         // Verify all terms above, but infer the header from the count
@@ -2381,7 +2421,7 @@ string scalar _tt_sep_optarg(string scalar name, string scalar s)
 // and Mata pass the other checks) loads this one again.
 string scalar _tt_bundle_build()
 {
-    return("1.2.4")
+    return("1.2.5")
 }
 
 end

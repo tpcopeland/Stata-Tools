@@ -1,4 +1,4 @@
-*! crosstab Version 1.2.4  2026/12/15
+*! crosstab Version 1.2.5  2026/12/16
 *! Cross-tabulation with association measures
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -34,13 +34,13 @@ capture noisily {
     * Auto-load shared helper programs
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -289,8 +289,8 @@ capture noisily {
     if "`missing'" != "" local _missing_opt "missing"
 
     * Get levels
-    _tabtools_levels `rowvar', local(row_levels) `missing'
-    _tabtools_levels `colvar', local(col_levels) `missing'
+    _tabtools_levels `rowvar', local(row_levels) text(row_text) `missing'
+    _tabtools_levels `colvar', local(col_levels) text(col_text) `missing'
     local n_rows : word count `row_levels'
     local n_cols : word count `col_levels'
     if ("`trend'" != "" | "`cochran'" != "") & (`n_rows' < 2 | `n_cols' < 2) {
@@ -312,7 +312,7 @@ capture noisily {
 
     * Row and column labels
     forvalues r = 1/`n_rows' {
-        local _rlv : word `r' of `row_levels'
+        local _rlv : word `r' of `row_text'
         local _rlv_is_missing = missing(real(`"`_rlv'"'))
         if "`label'" != "" {
             if `_rlv_is_missing' & "`_rlv'" == "." local _rlbl "Missing"
@@ -328,7 +328,7 @@ capture noisily {
         local rlabel_`r' : copy local _rlbl
     }
     forvalues c = 1/`n_cols' {
-        local _clv : word `c' of `col_levels'
+        local _clv : word `c' of `col_text'
         local _clv_is_missing = missing(real(`"`_clv'"'))
         if "`label'" != "" {
             if `_clv_is_missing' & "`_clv'" == "." local _clbl "Missing"

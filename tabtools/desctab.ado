@@ -1,4 +1,4 @@
-*! desctab Version 1.2.4  2026/12/15 - Consolidated descriptive Table 1 engine
+*! desctab Version 1.2.5  2026/12/16 - Consolidated descriptive Table 1 engine
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Fork of -table1_mc- version 3.5 (2024-12-19) by Mark Chatfield
 *! This program generates descriptive statistics tables with formatting options
@@ -20,13 +20,13 @@ program define desctab, rclass
     * Auto-load shared helper programs if not already in memory
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -2782,13 +2782,13 @@ program define _desctab_collect, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.4")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -3057,7 +3057,7 @@ program define _desctab_collect, rclass
 
                 if inlist("`vartype'", "cat", "cate") {
                     local any_cat 1
-                    _tabtools_levels `workvar' if `touse' & `by' < . & `workvar' < ., local(_clevels)
+                    _tabtools_levels `workvar' if `touse' & `by' < . & `workvar' < ., local(_clevels) text(_cltext)
                     if `include_missing' {
                         quietly count if `touse' & `by' < . & `workvar' >= .
                         if r(N) > 0 local _clevels "`_clevels' ."
@@ -3074,8 +3074,9 @@ program define _desctab_collect, rclass
                             local _llab "Missing"
                         }
                         else {
-                            local _llab : label (`workvar') `_cl'
-                            if `"`macval(_llab)'"' == "" local _llab "`_cl'"
+                            local _clt : word `_lo' of `_cltext'
+                            local _llab : label (`workvar') `_clt'
+                            if `"`macval(_llab)'"' == "" local _llab "`_clt'"
                         }
                         local level_label_`nvars'_`_lo' : copy local _llab
                     }

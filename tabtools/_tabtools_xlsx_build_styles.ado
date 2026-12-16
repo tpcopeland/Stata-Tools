@@ -1,4 +1,4 @@
-*! _tabtools_xlsx_build_styles Version 1.2.4  2026/12/15
+*! _tabtools_xlsx_build_styles Version 1.2.5  2026/12/16
 *! Build compact Excel style rule matrices from row specifications
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

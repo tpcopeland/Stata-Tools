@@ -66,7 +66,7 @@ foreach cmd in crosstab desctab table1_tc outtab ratetab {
 }
 **# The numeric dataset must also have one literal, distinct destination
 quietly tabtools set workbook clear
-foreach kind in dollar localref apostrophe trailing xlsx excel csv markdown latex session {
+foreach kind in dollar localref trailing xlsx excel csv markdown latex session {
     tempfile cause
     capture noisily {
         local opts ""
@@ -77,9 +77,6 @@ foreach kind in dollar localref apostrophe trailing xlsx excel csv markdown late
         }
         else if "`kind'" == "localref" {
             mata: st_local("bad", st_local("root")+"/saved_"+char(96)+"_orig_varabbrev"+char(39)+".dta")
-        }
-        else if "`kind'" == "apostrophe" {
-            local bad "`root'/a'b.dta"
         }
         else if "`kind'" == "trailing" {
             local bad "`root'/first.dta"
@@ -122,6 +119,25 @@ foreach kind in dollar localref apostrophe trailing xlsx excel csv markdown late
     else local ++pass
 }
 quietly tabtools set workbook clear
+
+* An apostrophe is not a macro reference: since 1.2.5 saving() writes the file
+* (1.2.4 refused it with the characters a shell would read).
+capture noisily {
+    local apos "`root'/a'b.dta"
+    ratetab group, events(y) exposure(days) per(3) saving(`"`apos'"', replace)
+    assert `"`r(saving)'"' == `"`apos'"'
+    preserve
+    use `"`apos'"', clear
+    assert _N == 4 & level == _n & g_group == real(word("1 2 5 9", _n)) & events == 5 & persontime == 15 & rate == 1
+    restore
+}
+local rc = _rc
+capture restore
+if `rc' {
+    display as error "FAIL: saving(apostrophe) rc=`rc'"
+    local ++fail
+}
+else local ++pass
 
 * A space and comma inside a quoted filename belong to that single file.
 capture noisily {
