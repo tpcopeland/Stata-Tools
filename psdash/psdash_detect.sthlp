@@ -132,6 +132,7 @@ version. Saved dataset metadata cannot substitute for a missing fit version.
 {synopt:{cmd:r(iivwcomponent)}}selected iivw component{p_end}
 {synopt:{cmd:r(id)}}longitudinal identifier{p_end}
 {synopt:{cmd:r(riskvar)}}msm risk-set indicator{p_end}
+{synopt:{cmd:r(psexact)}}tte constant-action marker{p_end}
 {synopt:{cmd:r(period)}}period variable{p_end}
 {synopt:{cmd:r(regime)}}regime metadata{p_end}
 {synopt:{cmd:r(method)}}producer method metadata{p_end}
@@ -146,7 +147,8 @@ after {cmd:teffects}/{cmd:logit}/{cmd:probit}/{cmd:mlogit} auto-detection.
 {cmd:r(weight_role)} is {cmd:analysis}, {cmd:treatment}, or {cmd:user-supplied}. {cmd:r(riskvar)} is set
 when the producer supplies a risk-set indicator (msm). {cmd:r(id)}, {cmd:r(period)},
 {cmd:r(regime)}, {cmd:r(method)}, {cmd:r(contract_version)}, and {cmd:r(riskvar)} are
-posted only for longitudinal contracts ({cmd:r(longitudinal)}=1).
+posted only for longitudinal contracts ({cmd:r(longitudinal)}=1). So is
+{cmd:r(psexact)}, when the producer marks constant-action scores (tte).
 
 {marker author}{...}
 {title:Author}

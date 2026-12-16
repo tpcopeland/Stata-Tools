@@ -1,4 +1,4 @@
-*! _psdash_contract_info Version 1.9.5  2026/12/14
+*! _psdash_contract_info Version 1.9.6  2026/12/16
 *! Machine-readable producer compatibility matrix for psdash
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -38,7 +38,7 @@ program define _psdash_contract_info, rclass
         local version_field "_tte_contract_version"
         local min_version "1.0"
         local max_version "1.0"
-        local fields "_tte_weighted _tte_treatment _tte_pscore_var _tte_period _tte_id _tte_weight_var _tte_covariates _tte_estimand _tte_contract_version"
+        local fields "_tte_weighted _tte_treatment _tte_pscore_var _tte_psexact_var _tte_period _tte_id _tte_weight_var _tte_covariates _tte_estimand _tte_contract_version"
     }
     else if "`source'" == "tmle" {
         local guard "_tmle_get_context"

@@ -1,4 +1,4 @@
-*! psdash_support Version 1.9.5  2026/12/14
+*! psdash_support Version 1.9.6  2026/12/16
 *! Common support assessment for propensity score analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

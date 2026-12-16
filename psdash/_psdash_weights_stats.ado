@@ -1,4 +1,4 @@
-*! _psdash_weights_stats Version 1.9.5  2026/12/14
+*! _psdash_weights_stats Version 1.9.6  2026/12/16
 *! IPTW weight summary and ESS statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper

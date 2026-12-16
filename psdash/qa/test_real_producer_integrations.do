@@ -138,6 +138,129 @@ else {
     display as text "SKIP: tte development producer unavailable"
 }
 
+* Absorbing treatment: once treated, always treated. tte scores those later
+* rows exactly 1 without a model (constant-action rule), and under a PP grace
+* period it leaves the rows before the deadline without a score. Neither is a
+* failure of positivity or an incomplete row. psdash 1.9.5 counted both and
+* returned FAIL. The expected counts come from the source panel's treatment
+* history, not from tte's marker.
+foreach design in PP0 PP1 AT0 {
+    local ++tests
+    if fileexists("`repo_dir'/tte/tte.pkg") {
+        capture noisily {
+            quietly net install tte, from("`repo_dir'/tte") replace
+            local grace = real(substr("`design'", 3, 1))
+            clear
+            set seed 4242
+            set obs 3000
+            generate long patid = ceil(_n / 4)
+            bysort patid: generate byte period = _n - 1
+            generate double age = 35 + 20 * runiform() if period == 0
+            bysort patid (period): replace age = age[1]
+            generate byte treatment = runiform() < .30
+            bysort patid (period): replace treatment = ///
+                max(treatment, treatment[_n-1]) if _n > 1
+            bysort patid (period): generate byte eligible = ///
+                period == 0 | treatment[_n-1] == 0
+            generate byte outcome = period == 3 & runiform() < .15
+            preserve
+            bysort patid (period): generate byte src_prev = treatment[_n-1]
+            keep patid period src_prev
+            tempfile history
+            quietly save "`history'"
+            restore
+            quietly tte_prepare, id(patid) period(period) treatment(treatment) ///
+                outcome(outcome) eligible(eligible) covariates(age) ///
+                estimand(`=substr("`design'", 1, 2)')
+            local graceopt = cond(`grace', "grace(`grace')", "")
+            quietly tte_expand, maxfollowup(2) `graceopt'
+            quietly tte_weight, switch_d_cov(age) save_ps nolog
+            * count before and after merging in a scratch copy: the contract
+            * signature covers the data in memory
+            preserve
+            quietly merge m:1 patid period using "`history'", keep(match) nogenerate
+            quietly count
+            local n_all = r(N)
+            quietly count if _tte_followup < `grace'
+            local n_outside = r(N)
+            quietly count if _tte_followup >= `grace' & _tte_followup > 0 & src_prev == 1
+            local n_constant = r(N)
+            quietly count if _tte_followup >= `grace' & period == 2 & ///
+                !(_tte_followup > 0 & src_prev == 1)
+            local n_scored2 = r(N)
+            quietly summarize _tte_weight if _tte_followup >= `grace'
+            local wmean = r(mean)
+            restore
+            assert `n_constant' > 0 & (`n_outside' > 0) == (`grace' > 0)
+            quietly psdash combined
+            assert "`r(verdict)'" == "PASS" & r(n_warnings) == 0
+            assert r(n_constant_action) == `n_constant'
+            assert r(n_outside_risk) == `n_outside'
+            assert r(N) == `n_all' - `n_outside'
+            assert r(n_excluded) == 0 & r(n_missing_ps) == 0
+            assert r(n_ps_boundary) == 0 & r(n_single_arm_periods) == 0
+            assert !missing(r(mean_wt), `wmean')
+            assert reldif(r(mean_wt), `wmean') < 1e-12
+            assert "`r(psexact)'" == "_tte_psexact"
+            matrix O = r(overlap_by_period)
+            assert O[rownumb(O, "p2"), 1] == `n_scored2'
+            assert O[rownumb(O, "p2"), 11] < 1
+            quietly psdash detect
+            assert "`r(psexact)'" == "_tte_psexact"
+            * a marker the weight signature does not cover is refused
+            generate byte mymark = _tte_psexact
+            char _dta[_tte_psexact_var] "mymark"
+            capture noisily psdash combined
+            assert _rc == 459
+        }
+        _rpi_record real_tte_absorbing_`design' `=_rc'
+    }
+    else {
+        local ++skip
+        display as text "SKIP: tte development producer unavailable"
+    }
+}
+
+* Factor terms in the tmle treatment model are assessed level by level.
+* Treatment favours the middle category, so the mean of the codes balances
+* while the indicators do not (psdash 1.9.5 reported the codes: Adequate).
+local ++tests
+if fileexists("`repo_dir'/targetlearn/targetlearn.pkg") {
+    capture noisily {
+        quietly net install targetlearn, from("`repo_dir'/targetlearn") replace
+        clear
+        set seed 7
+        set obs 3000
+        generate byte cat = 1 + mod(_n, 3)
+        generate double z = rnormal()
+        generate byte treat = runiform() < cond(cat == 2, .75, .35)
+        generate double y = 1 + treat + (cat == 2) + rnormal()
+        quietly tmle i.cat c.z##c.z, outcome(y) treatment(treat) nolog
+        generate byte is2 = cat == 2
+        quietly summarize is2 if treat
+        local p1 = r(mean)
+        quietly summarize is2 if !treat
+        local p0 = r(mean)
+        local hand = (`p1' - `p0') / sqrt((`p1'*(1-`p1') + `p0'*(1-`p0')) / 2)
+        drop is2
+        foreach state in active persisted {
+            if "`state'" == "persisted" _rpi_foreign_estimates
+            quietly psdash balance, nowvar nograph
+            assert "`r(source)'" == "tmle"
+            assert "`r(varlist)'" == "2.cat 3.cat z c.z#c.z"
+            assert r(n_imbalanced) == 2
+            matrix S = r(smd)
+            assert !missing(`hand', S[1,1])
+            assert reldif(S[1,1], `hand') < 1e-8
+        }
+    }
+    _rpi_record real_tmle_factor_terms `=_rc'
+}
+else {
+    local ++skip
+    display as text "SKIP: tmle development producer unavailable"
+}
+
 local ++tests
 if fileexists("`repo_dir'/targetlearn/targetlearn.pkg") {
     capture noisily {

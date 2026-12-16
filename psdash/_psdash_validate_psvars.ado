@@ -1,4 +1,4 @@
-*! _psdash_validate_psvars Version 1.9.5  2026/12/14
+*! _psdash_validate_psvars Version 1.9.6  2026/12/16
 *! Validate multi-group propensity-score variable lists
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

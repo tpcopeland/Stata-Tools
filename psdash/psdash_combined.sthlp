@@ -70,6 +70,14 @@ are restricted to msm's treatment-decision risk set: the variable named by the
 and counted in {cmd:r(n_outside_risk)}, not reported as incomplete.
 
 {pstd}
+After {cmd:tte_weight} with {cmd:save_ps}, the treatment is the observed treatment, not the
+assigned arm. Rows for which tte saved no score, such as a per-protocol grace
+period, are excluded the same way. Constant-action rows, whose exact 0 or 1
+score tte set without a model, are counted in {cmd:r(n_constant_action)}: they are
+not positivity violations and are left out of the overlap table, but stay in the
+weight summaries.
+
+{pstd}
 For a binary treatment the dashboard graph is a 2x2 grid: PS overlap density,
 covariate balance (Love plot), weight distribution, and a {bf:Diagnostic Summary}
 scorecard. The scorecard states the overall verdict ({cmd:PASS} in green or {cmd:FAIL} in
@@ -245,6 +253,8 @@ The longitudinal route (an {cmd:ltmle}, {cmd:ltmle_surv}, {cmd:msm}, or
 {synopt:{cmd:r(n_missing_ps)}}rows missing the propensity score{p_end}
 {synopt:{cmd:r(n_missing_weight)}}rows missing the contract weight{p_end}
 {synopt:{cmd:r(n_outside_risk)}}rows outside the producer risk set{p_end}
+{synopt:{cmd:r(n_constant_action)}}tte rows scored 0 or 1 without a model{p_end}
+{synopt:{cmd:r(n_constant_periods)}}periods with such rows only{p_end}
 {synopt:{cmd:r(mean_wt)}}mean of the contract weights{p_end}
 {synopt:{cmd:r(sd_wt)}}SD of the contract weights{p_end}
 {synopt:{cmd:r(min_wt)}}minimum contract weight{p_end}
@@ -263,6 +273,7 @@ The longitudinal route (an {cmd:ltmle}, {cmd:ltmle_surv}, {cmd:msm}, or
 {p2col 5 32 34 2: Macros}{p_end}
 {synopt:{cmd:r(periods)}}included period values{p_end}
 {synopt:{cmd:r(riskvar)}}msm risk-set indicator, when supplied{p_end}
+{synopt:{cmd:r(psexact)}}tte constant-action marker, if any{p_end}
 {synopt:{cmd:r(weight_role)}}{cmd:analysis}, {cmd:treatment}, or {cmd:user-supplied}{p_end}
 
 {p2col 5 32 34 2: Matrices}{p_end}

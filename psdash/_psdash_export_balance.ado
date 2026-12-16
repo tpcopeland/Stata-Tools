@@ -1,4 +1,4 @@
-*! _psdash_export_balance Version 1.9.5  2026/12/14
+*! _psdash_export_balance Version 1.9.6  2026/12/16
 *! Write typed, complete balance tables to Excel
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

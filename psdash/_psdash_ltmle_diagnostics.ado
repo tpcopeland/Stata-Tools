@@ -1,4 +1,4 @@
-*! _psdash_ltmle_diagnostics Version 1.9.5  2026/12/14
+*! _psdash_ltmle_diagnostics Version 1.9.6  2026/12/16
 *! Longitudinal propensity score diagnostics engine (ltmle, msm, tte sources)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -13,7 +13,7 @@ program define _psdash_ltmle_diagnostics, rclass
             PSVAR(string) Wvar(string) SAMPLEvar(varname) ///
             [ID(string) ESTImand(string) REGime(string) METHOD(string) ///
              CONTRACT(string) TItle(string) SOURCE(string) ///
-             RISKvar(string) WEIGHTROLE(string)]
+             RISKvar(string) PSEXACT(string) WEIGHTROLE(string)]
 
         local psvar = strtrim("`psvar'")
         local wvar = strtrim("`wvar'")
@@ -21,6 +21,7 @@ program define _psdash_ltmle_diagnostics, rclass
         local source = strtrim("`source'")
         if "`source'" == "" local source "ltmle"
         local riskvar = strtrim("`riskvar'")
+        local psexact = strtrim("`psexact'")
         local weightrole = strtrim("`weightrole'")
 
         if "`psvar'" == "" {
@@ -60,6 +61,22 @@ program define _psdash_ltmle_diagnostics, rclass
             quietly count if `samplevar' & `riskvar' == 0
             local n_outside_risk = r(N)
             quietly replace `samplevar' = 0 if `riskvar' == 0
+        }
+
+        * Producer score marker (tte: _tte_psexact). Missing: the row has no
+        * score because it is not a treatment decision, so it is outside the
+        * risk set. 1: the score is an exact 0/1 set without a model, which is
+        * not a failure of positivity.
+        if "`psexact'" != "" {
+            confirm numeric variable `psexact'
+            quietly count if `samplevar' & !missing(`psexact') & !inlist(`psexact', 0, 1)
+            if r(N) > 0 {
+                display as error "constant-action marker `psexact' must be 0, 1, or missing"
+                exit 459
+            }
+            quietly count if `samplevar' & missing(`psexact')
+            local n_outside_risk = `n_outside_risk' + r(N)
+            quietly replace `samplevar' = 0 if missing(`psexact')
         }
 
         quietly count if `samplevar' & missing(`treatment')
@@ -111,7 +128,18 @@ program define _psdash_ltmle_diagnostics, rclass
 
         * RB-10: exact-boundary PS (0 or 1) makes the inverse-probability weight
         * undefined; count them so the verdict can surface them.
-        quietly count if `samplevar' & (`psvar' == 0 | `psvar' == 1)
+        * Constant-action rows stay in the weight summaries, where the outcome
+        * model uses them, but carry no estimated score: they leave the overlap
+        * table and this count, as in tte's own propensity-score diagnostics.
+        tempvar ps_sample
+        quietly gen byte `ps_sample' = `samplevar'
+        local n_constant_action = 0
+        if "`psexact'" != "" {
+            quietly count if `samplevar' & `psexact' == 1
+            local n_constant_action = r(N)
+            quietly replace `ps_sample' = 0 if `psexact' == 1
+        }
+        quietly count if `ps_sample' & (`psvar' == 0 | `psvar' == 1)
         local n_ps_boundary = r(N)
 
         quietly levelsof `period' if `samplevar', local(period_values)
@@ -169,6 +197,9 @@ program define _psdash_ltmle_diagnostics, rclass
         * -- its overlap/outside-support is undefined, and folding a missing
         * pct_outside into max as if it were zero turns "cannot be assessed" into
         * "perfect support". Track estimable vs single-arm periods explicitly.
+        * A period with constant-action rows only has no estimated score to
+        * compare: it is counted apart, not as a missing arm.
+        local n_constant_periods = 0
         local n_single_arm = 0
         local n_estimable = 0
         local min_period_ess = .
@@ -191,12 +222,16 @@ program define _psdash_ltmle_diagnostics, rclass
 
             quietly count if `period_idx' == `i'
             local p_N = r(N)
-            quietly count if `period_idx' == `i' & `treatment' == 1
+            quietly count if `period_idx' == `i' & `treatment' == 1 & `ps_sample'
             local p_Nt = r(N)
-            quietly count if `period_idx' == `i' & `treatment' == 0
+            quietly count if `period_idx' == `i' & `treatment' == 0 & `ps_sample'
             local p_Nc = r(N)
+            local p_Nps = `p_Nt' + `p_Nc'
 
-            if `p_Nt' == 0 | `p_Nc' == 0 {
+            if `p_Nps' == 0 {
+                local ++n_constant_periods
+            }
+            else if `p_Nt' == 0 | `p_Nc' == 0 {
                 local ++n_single_arm
             }
             else {
@@ -208,7 +243,7 @@ program define _psdash_ltmle_diagnostics, rclass
             local max_t = .
             if `p_Nt' > 0 {
                 quietly summarize `psvar' ///
-                    if `period_idx' == `i' & `treatment' == 1, meanonly
+                    if `period_idx' == `i' & `treatment' == 1 & `ps_sample', meanonly
                 local mean_t : display %21x r(mean)
                 local min_t : display %21x r(min)
                 local max_t : display %21x r(max)
@@ -221,7 +256,7 @@ program define _psdash_ltmle_diagnostics, rclass
             local max_c = .
             if `p_Nc' > 0 {
                 quietly summarize `psvar' ///
-                    if `period_idx' == `i' & `treatment' == 0, meanonly
+                    if `period_idx' == `i' & `treatment' == 0 & `ps_sample', meanonly
                 local mean_c : display %21x r(mean)
                 local min_c : display %21x r(min)
                 local max_c : display %21x r(max)
@@ -239,16 +274,16 @@ program define _psdash_ltmle_diagnostics, rclass
                 * observation outside its own support).
                 scalar `ov_lo' = max(`ov_min_t', `ov_min_c')
                 scalar `ov_hi' = min(`ov_max_t', `ov_max_c')
-                quietly count if `period_idx' == `i' ///
+                quietly count if `period_idx' == `i' & `ps_sample' ///
                     & (`psvar' < `ov_lo' | `psvar' > `ov_hi')
                 local n_outside = r(N)
-                local pct_outside : display %21x (100 * `n_outside') / `p_N'
+                local pct_outside : display %21x (100 * `n_outside') / `p_Nps'
                 if missing(`max_pct_outside') | `pct_outside' > `max_pct_outside' {
                     local max_pct_outside `pct_outside'
                 }
             }
 
-            matrix `overlap'[`i', 1] = `p_N'
+            matrix `overlap'[`i', 1] = `p_Nps'
             matrix `overlap'[`i', 2] = `p_Nt'
             matrix `overlap'[`i', 3] = `p_Nc'
             matrix `overlap'[`i', 4] = `mean_t'
@@ -351,6 +386,10 @@ program define _psdash_ltmle_diagnostics, rclass
             display as text "Risk set:      " as result "`riskvar'" ///
                 as text " (" as result `n_outside_risk' as text " row(s) outside excluded)"
         }
+        if "`psexact'" != "" {
+            display as text "Score marker:  " as result "`psexact'" ///
+                as text " (" as result `n_outside_risk' as text " row(s) without a saved score excluded)"
+        }
         display as text "Obs:           " as result %10.0fc `N'
         if `n_excluded' > 0 {
             display as text "Input rows:    " as result %10.0fc `N_input' ///
@@ -381,6 +420,15 @@ program define _psdash_ltmle_diagnostics, rclass
                 %10.2f `pct_outside'
         }
         display as text "{hline 91}"
+        if `n_constant_action' > 0 {
+            display as text "Constant-action rows: " as result `n_constant_action' ///
+                as text " (exact 0/1 score set without a model)"
+            display as text "  Not positivity violations. Left out of this table, kept in the weights."
+            if `n_constant_periods' > 0 {
+                display as text "  Periods with constant-action rows only: " ///
+                    as result `n_constant_periods'
+            }
+        }
 
         display as text _n "{hline 104}"
         display as text "Contract Weight Distribution by Period"
@@ -443,6 +491,11 @@ program define _psdash_ltmle_diagnostics, rclass
             local _pf `"`_pf' | `n_single_arm' single-arm period(s) (overlap not estimable)"'
             local ++_pfn
         }
+        if `n_constant_periods' == `n_periods' {
+            display as text "{err}Warning: no row has a model-estimated propensity score (overlap not assessed).{txt}"
+            local _pf `"`_pf' | no model-estimated propensity score (overlap not assessed)"'
+            local ++_pfn
+        }
         if `max_pct_outside' > 10 & !missing(`max_pct_outside') {
             display as text "{err}Warning: at least one period has >10% outside common support.{txt}"
             local _pf `"`_pf' | max period `=string(`max_pct_outside',"%4.1f")'% outside common support"'
@@ -491,6 +544,8 @@ program define _psdash_ltmle_diagnostics, rclass
         return scalar N_complete = `N'
         return scalar n_excluded = `n_excluded'
         return scalar n_outside_risk = `n_outside_risk'
+        return scalar n_constant_action = `n_constant_action'
+        return scalar n_constant_periods = `n_constant_periods'
         return scalar n_missing_treatment = `n_missing_treatment'
         return scalar n_missing_period = `n_missing_period'
         return scalar n_missing_ps = `n_missing_ps'
@@ -529,6 +584,7 @@ program define _psdash_ltmle_diagnostics, rclass
         return local wvar "`wvar'"
         return local weight_role "`weightrole'"
         return local riskvar "`riskvar'"
+        return local psexact "`psexact'"
         return local period "`period'"
         return local id "`id'"
         return local estimand "`estimand'"

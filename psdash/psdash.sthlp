@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.5  14dec2026}{...}
+{* *! version 1.9.6  16dec2026}{...}
 {vieweralsosee "[TE] teffects" "help teffects"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[TE] tebalance" "help tebalance"}{...}
@@ -73,7 +73,7 @@ variables. After {cmd:msm_weight}, {cmd:psdash combined} reads the treatment pro
 and the id/period structure from the msm contract for the same longitudinal
 diagnostic. After {cmd:tte_weight} with {cmd:save_ps},
 {cmd:psdash combined} reads the saved switch/treatment propensity, IP weight, and
-trial/period structure from the tte contract. After {cmd:iivw_weight} with {cmd:treat()}
+id/period structure from the tte contract. After {cmd:iivw_weight} with {cmd:treat()}
 and {cmd:treat_cov()}, treatment, propensity-score, treatment-covariate, and
 treatment-weight variables are read from the iivw dataset contract. After
 {cmd:logit}/{cmd:probit}, {it:treatment} is auto-detected but {it:psvar} must be supplied
@@ -219,9 +219,11 @@ asks which observations should be excluded before outcome estimation.
 
 {pstd}
 To protect caller data, psdash checks for conflicts with Stata's temporary variable names
-before creating its own variables. If a column starts with a reserved prefix
-such as {cmd:__000001}, rename it before retrying
-({cmd:r(110)}). {opt generate()} also rejects such prefixes and {cmd:_all} ({cmd:r(198)}).
+before creating its own variables. If a column starts with a prefix that Stata
+could assign during the call, such as {cmd:__000001}, rename it before retrying
+({cmd:r(110)}). Existing columns far above that range, such as {cmd:__MYFLAG1}, are
+accepted. {opt generate()} rejects every name of this form and {cmd:_all}
+({cmd:r(198)}).
 
 {pstd}
 Use a distinct variable for each treatment level in {opt psvars()}. After
@@ -241,9 +243,10 @@ honours the requested base level. Balance is then assessed on those design
 columns (labelled {cmd:2.}{it:var}, {cmd:c.}{it:x}{cmd:#c.}{it:z}, ...) rather
 than on the underlying integer category codes, so categorical and joint
 distribution imbalance is not hidden. The same expansion is applied to terms
-auto-detected from a fitted {cmd:logit}/{cmd:probit}/{cmd:mlogit}/{cmd:teffects}
-model. Base levels and omitted terms (for example {cmd:3o.}{it:var}, or
-{cmd:o.}{it:x} for a continuous term a fitted model dropped) are not assessed. A
+auto-detected from a fitted {cmd:logit}/{cmd:probit}/{cmd:mlogit}/{cmd:teffects}/{cmd:tmle}
+model. Base levels and terms written as omitted ({cmd:3o.}{it:var}, {cmd:o.}{it:x})
+are not assessed. A covariate you named in the model that the fit omitted for
+collinearity stays in the automatic list and is assessed. A
 specification that cannot be mapped to design columns is rejected with an
 explicit error rather than silently reduced.
 
@@ -936,10 +939,17 @@ truncate, and it reproduces psdash 1.7.5's numbers. Run
 {cmd:msm_diagnose} by adding the per-period overlap panel.
 
 {phang2}
-5. {bf:After tte_weight ..., save_ps}: the trial arm, the saved switch/treatment
-propensity, the IP weight, and the trial/period structure are auto-detected from
-tte dataset metadata. Run {cmd:psdash combined}. The {cmd:save_ps} option is
-required so the propensity score survives in the dataset.
+5. {bf:After tte_weight ..., save_ps}: the observed treatment (not the assigned
+trial arm), the saved switch/treatment propensity, its marker, the IP weight, and
+the id/period structure are auto-detected from tte dataset metadata. Run
+{cmd:psdash combined}. The {cmd:save_ps} option is required so the propensity score
+survives in the dataset. Rows without a marker have no score because they are not
+treatment decisions (for example a per-protocol grace period); they are outside
+the risk set. Constant-action rows, whose exact 0 or 1 score tte set without a
+model, as for continued treatment when treatment is absorbing, are counted in
+{cmd:r(n_constant_action)}. They are not positivity violations and are left out
+of the overlap table, but stay in the weight summaries. A score of exactly 0 or 1
+that the model itself predicts still counts as a violation.
 
 {phang2}
 6. {bf:After iivw_weight}: treatment, {cmd:_iivw_ps}, treatment-model covariates, and
@@ -1393,6 +1403,7 @@ panel's diagnostics reliably, run that subcommand on its own. In addition:
 {synopt:{cmd:r(periods)}}included longitudinal period values{p_end}
 {synopt:{cmd:r(id)}}longitudinal ID variable, when available{p_end}
 {synopt:{cmd:r(riskvar)}}msm risk-set indicator, when supplied{p_end}
+{synopt:{cmd:r(psexact)}}tte constant-action marker, if any{p_end}
 {synopt:{cmd:r(weight_role)}}role of the diagnosed msm weight{p_end}
 {synopt:{cmd:r(regime)}}LTMLE regime metadata, when available{p_end}
 {synopt:{cmd:r(method)}}LTMLE method metadata, when available{p_end}
@@ -1416,6 +1427,8 @@ panel's diagnostics reliably, run that subcommand on its own. In addition:
 {synopt:{cmd:r(N)}}longitudinal diagnostic-sample N{p_end}
 {synopt:{cmd:r(N_input)}, {cmd:r(N_complete)}, {cmd:r(n_excluded)}}longitudinal sample ledger{p_end}
 {synopt:{cmd:r(n_outside_risk)}}rows outside the producer risk set{p_end}
+{synopt:{cmd:r(n_constant_action)}}tte rows scored 0 or 1 without a model{p_end}
+{synopt:{cmd:r(n_constant_periods)}}periods with such rows only{p_end}
 {synopt:{cmd:r(n_missing_treatment)}, {cmd:r(n_missing_period)}, {cmd:r(n_missing_ps)}, {cmd:r(n_missing_weight)}}longitudinal input missingness ledger{p_end}
 {synopt:{cmd:r(longitudinal)}}1 longitudinal, 0 cross-sectional{p_end}
 {synopt:{cmd:r(N_periods)}}number of longitudinal periods{p_end}
@@ -1445,8 +1458,12 @@ position.
 
 {pstd}
 {cmd:r(weight_role)} is {cmd:analysis}, {cmd:treatment}, or {cmd:user-supplied}. {cmd:r(riskvar)} is set
-only when the producer supplies a risk-set indicator (msm). Rows outside that
-risk set are excluded by design and counted in {cmd:r(n_outside_risk)}. A
+only when the producer supplies a risk-set indicator (msm), and {cmd:r(psexact)} only
+when it marks constant-action scores (tte). Rows outside the risk set (msm), or
+without a saved score (tte), are excluded by design and counted in
+{cmd:r(n_outside_risk)}. Constant-action rows count in {cmd:r(N)} and the weight
+results but not in {cmd:r(overlap_by_period)}, {cmd:r(max_pct_outside)}, or
+{cmd:r(n_ps_boundary)}. A
 nonpositive contract weight is an error, so {cmd:r(n_neg_wt)} and
 {cmd:r(n_nonpositive_wt)} are 0 whenever results are posted. {cmd:r(max_pct_outside)} is
 missing when no period has both arms. {cmd:r(wvar)} reports {cmd:auto-generated} when the
@@ -1465,6 +1482,7 @@ cross-sectional weight is a temporary variable.
 {synopt:{cmd:r(levels)}, {cmd:r(reference)}}multi-group treatment levels/reference{p_end}
 {synopt:{cmd:r(id)}, {cmd:r(period)}, {cmd:r(regime)}, {cmd:r(method)}, {cmd:r(contract_version)}}longitudinal metadata, when applicable{p_end}
 {synopt:{cmd:r(riskvar)}, {cmd:r(weight_role)}}msm risk set and weight role{p_end}
+{synopt:{cmd:r(psexact)}}tte constant-action marker{p_end}
 {synopt:{cmd:r(iivwcomponent)}}selected iivw component{p_end}
 
 {p2col 5 30 34 2: Scalars}{p_end}
@@ -1490,7 +1508,7 @@ and {cmd:r(n_excluded)} give the estimation-sample ledger after
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.9.5, 2026-12-14{p_end}
+{pstd}Version 1.9.6, 2026-12-16{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

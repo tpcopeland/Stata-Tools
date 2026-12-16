@@ -1,4 +1,4 @@
-*! _psdash_manual_detect Version 1.9.5  2026/12/14
+*! _psdash_manual_detect Version 1.9.6  2026/12/16
 *! Shared treatment-only detection for balance and weights
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper - rclass
@@ -12,6 +12,7 @@ program define _psdash_manual_detect, rclass
         syntax varname(numeric) [if] [in], [REFerence(string) ESTImand(string)]
         marksample touse
 
+        _psdash_validate_levels, variable(`varlist') samplevar(`touse')
         quietly levelsof `varlist' if `touse', local(_man_levels)
         local K : word count `_man_levels'
 

@@ -2,9 +2,9 @@
 
 # psdash — Propensity-score diagnostics in one dashboard
 
-**Version 1.9.5** | 2026-12-14
+**Version 1.9.6** | 2026-12-16
 
-[![version](https://img.shields.io/badge/version-1.9.5-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.9.6-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -112,7 +112,7 @@ The command family accepts the general form psdash <subcommand> [treatment] [psv
 | After cross-sectional tmle | Treatment, _tmle_ps, covariates, and estimand from the producer contract | psdash combined |
 | After ltmle | Period-specific propensity scores, weights, identifiers, and periods | Longitudinal psdash combined diagnostics |
 | After msm_weight | Period-specific treatment propensity, the analysis weight msm_fit uses (wvar(_msm_tw_weight) for the treatment-only weight), the risk-set indicator, identifiers, and periods | Longitudinal psdash combined diagnostics |
-| After tte_weight, save_ps | Saved switch/treatment propensity, IP weight, identifiers, and periods | Longitudinal psdash combined diagnostics |
+| After tte_weight, save_ps | Observed treatment, saved switch/treatment propensity and its constant-action marker, IP weight, identifiers, and periods | Longitudinal psdash combined diagnostics |
 | After iivw_weight | Treatment propensity, treatment covariates, treatment weight, and iivw component state | Treatment diagnostics and weights, iivwcomponent() |
 | After `logit`/`probit` | Treatment, covariates, and `e(sample)` are read from the estimation context; the predicted PS is supplied by the user | `predict ..., pr`, then a panel command |
 | After `mlogit` (multi-group) | Treatment, covariates, and `e(sample)` are read from the estimation context; generalized PS variables are supplied through `psvars()` | Multi-group diagnostics |
@@ -414,7 +414,7 @@ matrix list r(balance)
 
 ## Assumptions and Limits
 
-- A column that conflicts with Stata’s temporary variable names (for example, `__000001_x`) stops diagnostics with error 110. Rename the column before retrying. Both `support` and `weights` reject `generate(_all)` and output names with reserved temporary prefixes.
+- A column that conflicts with Stata’s temporary variable names (for example, `__000001_x`) stops diagnostics with error 110. Rename the column before retrying. Names Stata could not reach in one call, such as `__MYFLAG1`, are accepted. Both `support` and `weights` reject `generate(_all)` and output names with reserved temporary prefixes.
 - Supply distinct variables for the score components in `psvars()`. The observed treatment levels must match the fitted model. Detection and `combined, dryrun` check score ranges and supplied weights in the diagnostic sample.
 - A failed combined run restores an existing report or removes a new partial workbook. Only a successful run returns `r(report)`.
 
@@ -443,6 +443,8 @@ matrix list r(balance)
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+- **v1.9.6** (16 Dec 2026): **Verdicts after `tte_weight, save_ps` can change from FAIL to PASS.** Rows whose score `tte` set to exactly 0 or 1 without a model (for example continued treatment when treatment is absorbing) are reported as constant-action rows in `r(n_constant_action)`, not as positivity violations, and leave the overlap table; rows without a saved score, such as a per-protocol grace period, are outside the risk set and no longer counted as incomplete. **Balance after `tmle` assesses factor terms level by level**, as after the other models; it used the mean of the category codes, which could hide a large imbalance. A covariate the model omitted for collinearity is again part of the automatic covariate list after `logit`, `probit`, `mlogit` and `teffects` (1.9.5 dropped it without a note), and a factor in a model fitted with a wildcard, range or abbreviation keeps its first non-base level. `teffects psmatch` is refused with its own message even after a wildcard covariate list, columns such as `__MYFLAG1` no longer stop psdash, and a propensity score given where the treatment belongs is named in the error instead of failing with r(920) in large samples.
 
 - **v1.9.5** (14 Dec 2026) protects caller data and report workbooks on errors, checks fitted treatment levels and producer metadata, and keeps dashboard findings consistent with the panel that used each weight. Balance calculations are more stable under large shifts and unequal weights. Support, trimming and weight diagnostics preserve cutoff precision and handle extreme propensity scores without silently dropping rows.
 

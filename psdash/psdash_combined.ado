@@ -1,4 +1,4 @@
-*! psdash_combined Version 1.9.5  2026/12/14
+*! psdash_combined Version 1.9.6  2026/12/16
 *! Combined propensity score diagnostics dashboard
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -204,6 +204,7 @@ program define psdash_combined, rclass
     local period "`_psd_period'"
     local regime "`_psd_regime'"
     local riskvar "`_psd_riskvar'"
+    local psexact "`_psd_psexact'"
     local weight_role "`_psd_weight_role'"
     if "`estimand'" == "" local estimand = strlower("`_psd_estimand'")
     local psvar_label "`psvar'"
@@ -333,6 +334,7 @@ program define psdash_combined, rclass
         if "`source'" != "" local source_opt `"source("`source'")"'
         local risk_opt ""
         if "`riskvar'" != "" local risk_opt `"riskvar("`riskvar'")"'
+        if "`psexact'" != "" local risk_opt `"`risk_opt' psexact("`psexact'")"'
         local wrole_opt ""
         if "`weight_role'" != "" local wrole_opt `"weightrole("`weight_role'")"'
         _psdash_ltmle_diagnostics, treatment(`treatment') ///

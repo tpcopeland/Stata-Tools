@@ -1,4 +1,4 @@
-*! _psdash_validate_levels Version 1.9.5  2026/12/14
+*! _psdash_validate_levels Version 1.9.6  2026/12/16
 *! Validate multi-group treatment levels for psdash result-name contracts
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -9,7 +9,26 @@ program define _psdash_validate_levels, nclass
     set varabbrev off
     capture noisily {
 
-        syntax , LEVELS(string asis)
+        syntax , [LEVELS(string asis) VARiable(varname numeric) SAMPLEvar(varname)]
+
+        * variable(): check the values before the caller lists them. A
+        * continuous variable given as the treatment (usually the propensity
+        * score) has one level per row, and in a large sample that list is
+        * longer than any line Stata accepts (r(920)).
+        if "`variable'" != "" {
+            local _sv ""
+            if "`samplevar'" != "" local _sv "& `samplevar'"
+            quietly summarize `variable' if !missing(`variable') & ///
+                (`variable' < 0 | `variable' != floor(`variable')) `_sv', meanonly
+            if r(N) > 0 {
+                local _bad = strtrim(string(r(min), "%18.0g"))
+                display as error "multi-group treatment levels must be nonnegative integers"
+                display as error "  unsupported level of `variable': `_bad'"
+                display as error "  if `variable' is the propensity score, name the treatment before it;"
+                display as error "  otherwise recode treatment levels before using psdash multi-group diagnostics"
+                exit 198
+            }
+        }
 
         foreach _lv of local levels {
             capture confirm integer number `_lv'

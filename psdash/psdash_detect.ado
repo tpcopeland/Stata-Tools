@@ -1,4 +1,4 @@
-*! psdash_detect Version 1.9.5  2026/12/14
+*! psdash_detect Version 1.9.6  2026/12/16
 *! Report propensity-score auto-detection without running diagnostics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -80,6 +80,7 @@ program define psdash_detect, rclass
     local period "`_psd_period'"
     local regime "`_psd_regime'"
     local riskvar "`_psd_riskvar'"
+    local psexact "`_psd_psexact'"
     local weight_role "`_psd_weight_role'"
     local multigroup "`_psd_multigroup'"
     local K = `_psd_K'
@@ -154,7 +155,11 @@ program define psdash_detect, rclass
     if "`psvar_auto'" == "1" local psvar_label "auto-generated"
     local wvar_label "`wvar'"
     if "`wvar_auto'" == "1" local wvar_label "auto-generated"
-    local ncovs : word count `covariates'
+    * A base level listed with its factor (1b.cat) is not a covariate term.
+    local ncovs = 0
+    foreach _cov of local covariates {
+        if !regexm("`_cov'", "^[0-9]+b[.][^#]+$") local ++ncovs
+    }
 
     * DISPLAY REPORT
     display as text _n as result "psdash detection report" ///
@@ -196,6 +201,7 @@ program define psdash_detect, rclass
         if "`idvar'" != "" display as text "  ID:          " as result "`idvar'"
         if "`period'" != "" display as text "  Period:      " as result "`period'"
         if "`riskvar'" != "" display as text "  Risk set:    " as result "`riskvar'"
+        if "`psexact'" != "" display as text "  Score marker: " as result "`psexact'"
         if "`regime'" != "" display as text "  Regime:      " as result "`regime'"
         if "`method'" != "" display as text "  Method:      " as result "`method'"
         if "`contract_version'" != "" {
@@ -239,6 +245,7 @@ program define psdash_detect, rclass
         if "`method'" != "" return local method "`method'"
         if "`contract_version'" != "" return local contract_version "`contract_version'"
         if "`riskvar'" != "" return local riskvar "`riskvar'"
+        if "`psexact'" != "" return local psexact "`psexact'"
     }
 
     }

@@ -1,4 +1,4 @@
-*! _psdash_detect Version 1.9.5  2026/12/14
+*! _psdash_detect Version 1.9.6  2026/12/16
 *! Auto-detect propensity score components from estimation context
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -48,7 +48,7 @@ program define _psdash_detect, nclass
             _psd_longitudinal _psd_id _psd_period _psd_regime ///
             _psd_multigroup _psd_K _psd_levels _psd_reference ///
             _psd_n_estimation _psd_n_excluded _psd_ps_0 _psd_ps_1 ///
-            _psd_riskvar _psd_weight_role _psd_owned_ps {
+            _psd_riskvar _psd_psexact _psd_weight_role _psd_owned_ps {
         c_local `_psdash_out' ""
     }
 
@@ -141,7 +141,12 @@ program define _psdash_detect, nclass
         * --- Multi-group detection for manual mode ---
         * Discover treatment levels
         local _sv_levelsof ""
-        if "`samplevar'" != "" local _sv_levelsof "if `samplevar'"
+        local _sv_opt ""
+        if "`samplevar'" != "" {
+            local _sv_levelsof "if `samplevar'"
+            local _sv_opt "samplevar(`samplevar')"
+        }
+        _psdash_validate_levels, variable(`arg_treatment') `_sv_opt'
         quietly levelsof `arg_treatment' `_sv_levelsof', local(_trt_levels)
         local _K : word count `_trt_levels'
 
@@ -709,6 +714,21 @@ program define _psdash_detect, nclass
             confirm numeric variable `tte_period'
             if "`tte_id'" != "" confirm variable `tte_id'
 
+            * tte marks every saved score: 1 = exact 0/1 set without a model
+            * (constant-action rule), 0 = model estimate, missing = no score,
+            * because the row is not a treatment decision (a PP grace period).
+            * Trust only a marker the weight signature covers.
+            local tte_psexact : char _dta[_tte_psexact_var]
+            if "`tte_psexact'" != "" {
+                local tte_sigvars : char _dta[_tte_weight_sigvars]
+                capture confirm numeric variable `tte_psexact', exact
+                if _rc | !`: list tte_psexact in tte_sigvars' {
+                    display as error "tte contract names constant-action marker `tte_psexact', which is not a numeric variable signed by tte_weight"
+                    display as error "  rerun {cmd:tte_weight} with {cmd:save_ps}"
+                    exit 459
+                }
+            }
+
             local tte_wvar "`wvar'"
             if "`tte_wvar'" == "" local tte_wvar "`tte_wfinal'"
             if "`tte_wvar'" == "" {
@@ -744,6 +764,7 @@ program define _psdash_detect, nclass
             c_local _psd_wvar "`tte_wvar'"
             c_local _psd_wvar_auto "0"
             c_local _psd_source "tte"
+            c_local _psd_psexact "`tte_psexact'"
             c_local _psd_contract_version "`tte_contract'"
             c_local _psd_longitudinal "1"
             c_local _psd_id "`tte_id'"
@@ -825,9 +846,10 @@ program define _psdash_detect, nclass
                     local tmle_covariates : char _dta[_tmle_tmodel]
                 }
             }
+            * RB-03: raw factor-variable terms, as after teffects; balance
+            * expands them. Stripping assessed the mean of category codes.
             if "`tmle_covariates'" != "" {
-                _psdash_strip_fv `"`tmle_covariates'"'
-                c_local _psd_covariates "`_psd_stripped_covars'"
+                c_local _psd_covariates "`tmle_covariates'"
             }
         }
 
@@ -1178,16 +1200,9 @@ program define _psdash_detect, nclass
             }
             local te_covars = strtrim("`te_covars'")
 
-            if "`covariates'" != "" {
-                c_local _psd_covariates "`covariates'"
-            }
-            else if "`te_covars'" != "" {
-                * RB-03: raw factor-variable treatment-model terms; balance expands.
-                _psdash_detect_rhs `"`te_covars'"' teffects
-                c_local _psd_covariates "`_psd_rhs'"
-            }
-
-            * Guard: only predict PS for teffects subcommands that produce one
+            * Guard: only predict PS for teffects subcommands that produce one.
+            * It comes before the covariates: advice to give covariates() cannot
+            * help after a subcommand that is refused anyway.
             local te_subcmd = e(subcmd)
             * RB-04: teffects psmatch is a matching estimator, not an IPW estimator.
             * It exposes no `predict, ps` (predict,ps -> r(322); with an if qualifier
@@ -1211,6 +1226,15 @@ program define _psdash_detect, nclass
                 display as error "teffects `te_subcmd' does not produce a propensity score"
                 display as error "  provide psvar explicitly, e.g.: psdash overlap `te_treatment' ps_var"
                 exit 198
+            }
+
+            if "`covariates'" != "" {
+                c_local _psd_covariates "`covariates'"
+            }
+            else if "`te_covars'" != "" {
+                * RB-03: raw factor-variable treatment-model terms; balance expands.
+                _psdash_detect_rhs `"`te_covars'"' teffects
+                c_local _psd_covariates "`_psd_rhs'"
             }
 
             * --- Multi-group detection for teffects ---
@@ -2068,6 +2092,7 @@ program define _psdash_detect_rhs, nclass
             local cols : colnames e(b)
             if "`mode'" == "teffects" local eqs : coleq e(b)
             local terms ""
+            local columns ""
             local j = 0
             foreach term of local cols {
                 local ++j
@@ -2075,7 +2100,9 @@ program define _psdash_detect_rhs, nclass
                     local eq : word `j' of `eqs'
                     if !regexm("`eq'", "^TME[0-9]+$") continue
                 }
-                if "`term'" == "_cons" | regexm("`term'", "(^|#|[0-9]|[bc])o[.]") continue
+                if inlist("`term'", "_cons", "o._cons") continue
+                local columns "`columns' `term'"
+                if regexm("`term'", "(^|#|[0-9]|[bc])o[.]") continue
                 * In mlogit's reference equation, stand-alone base
                 * indicators survive even when other terms are omitted.
                 * They must not move a factor ahead of earlier covariates.
@@ -2083,27 +2110,77 @@ program define _psdash_detect_rhs, nclass
                 local terms "`terms' `term'"
             }
             local terms : list uniq terms
+            local columns : list uniq columns
             local recover = regexm("`out'", "[*?-]") | strpos(" `out' ", " _all ")
-            if !`recover' & "`terms'" != "" {
-                * Keep the original factor specification when it resolves
-                * to the fitted variables. Test both name sets because an
-                * abbreviated name may now resolve to an unrelated column.
-                quietly fvrevar `terms', list
-                local fitted "`r(varlist)'"
+            if !`recover' & "`columns'" != "" {
+                * Keep the original factor specification when it resolves to
+                * the variables in e(b). A covariate the model omitted for
+                * collinearity is there as an o. term: the user asked for it,
+                * so it stays. Test both name sets because an abbreviated name
+                * may now resolve to an unrelated column.
+                quietly fvrevar `columns', list
+                local inmodel "`r(varlist)'"
                 capture quietly fvrevar `out', list
                 if _rc local recover = 1
                 else {
                     local typed "`r(varlist)'"
-                    local recover = !(`: list fitted === typed')
+                    local recover = !(`: list inmodel === typed')
                 }
             }
             if `recover' {
-                if "`terms'" == "" {
+                local fitted ""
+                if "`terms'" != "" {
+                    quietly fvrevar `terms', list
+                    local fitted "`r(varlist)'"
+                }
+                local out ""
+                foreach term of local columns {
+                    if regexm("`term'", "^[0-9]+b[.]") & !strpos("`term'", "#") continue
+                    if regexm("`term'", "(^|#|[0-9]|[bc])o[.]") {
+                        * Drop the omitted marker. Keep the term if another
+                        * equation fitted it, or if the model omitted one of
+                        * its variables altogether (as above).
+                        quietly fvrevar `term', list
+                        local unfitted "`r(varlist)'"
+                        local unfitted : list unfitted - fitted
+                        local parts : subinstr local term "#" " ", all
+                        local plain ""
+                        foreach part of local parts {
+                            * One group holds level and base marker together:
+                            * regexs() of an optional group that matched
+                            * nothing prints an error line, even quietly.
+                            if regexm("`part'", "^([0-9]*(bn|b|c)?)o[.](.+)$") {
+                                local level = regexs(1)
+                                local part = regexs(3)
+                                if "`level'" == "" & strpos("`term'", "#") local level "c"
+                                if "`level'" != "" local part "`level'.`part'"
+                            }
+                            local plain "`plain'#`part'"
+                        }
+                        local plain = substr("`plain'", 2, .)
+                        local refit : list plain in terms
+                        if !`refit' & ("`unfitted'" == "" | ///
+                                regexm("`plain'", "[0-9]b[.]")) continue
+                        local term "`plain'"
+                    }
+                    * Without its base, a factor's lowest listed level is read
+                    * as the base and silently left unassessed.
+                    if regexm("`term'", "^[0-9]+[.](.+)$") & !strpos("`term'", "#") {
+                        local factor = regexs(1)
+                        foreach column of local columns {
+                            if regexm("`column'", "^[0-9]+b[.]`factor'$") {
+                                local out "`out' `column'"
+                            }
+                        }
+                    }
+                    local out "`out' `term'"
+                }
+                local out : list uniq out
+                if "`out'" == "" {
                     display as error "cannot identify the fitted treatment-model terms"
                     display as error "  specify covariates() explicitly"
                     exit 198
                 }
-                local out "`terms'"
             }
         }
         c_local _psd_rhs = strtrim(`"`out'"')

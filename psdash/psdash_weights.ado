@@ -1,4 +1,4 @@
-*! psdash_weights Version 1.9.5  2026/12/14
+*! psdash_weights Version 1.9.6  2026/12/16
 *! IPTW weight diagnostics - distribution, ESS, extreme weights, trimming
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
