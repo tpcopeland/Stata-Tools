@@ -51,6 +51,22 @@ capture noisily {
     mata: mata clear
     mata: mata set matastrict on
     run `"`mlib_fn'"'
+    * strict mode was on for the compile, and the compiled check answers: one
+    * event with x = 1 against one at-risk x = 0 is separated (1); adding the
+    * mirrored pair (event x = 0, at-risk x = 1) leaves no direction (0)
+    assert "`c(matastrict)'" == "on"
+    clear
+    input double(t0 t d x g)
+    0 1 1 1 1
+    0 2 0 0 1
+    3 4 1 0 2
+    3 5 0 1 2
+    end
+    gen byte tu = g == 1
+    mata: st_local("u00_sep", strofreal(_iivw_cox_recession("t0", "t", "d", "x", "tu")[1]))
+    replace tu = 1
+    mata: st_local("u00_fin", strofreal(_iivw_cox_recession("t0", "t", "d", "x", "tu")[1]))
+    assert "`u00_sep'" == "1" & "`u00_fin'" == "0"
 }
 local rc_strict = _rc
 mata: mata set matastrict `strict0'

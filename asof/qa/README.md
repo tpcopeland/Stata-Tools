@@ -15,7 +15,7 @@ The benchmark is deliberately separate: `stata-mp -b do run_all.do benchmark`.
 
 ## Isolation
 
-`run_all.do` and every suite write logs in `qa/`, so concurrent runs of the same lane can corrupt evidence. Run the lane through `python3 -m _devkit.stata_dev_cli run qa asof --isolated` or from a scratch copy that preserves the repository layout and starts without copied logs.
+`run_all.do` and every suite write logs in `qa/`, so concurrent runs of the same lane can corrupt evidence. For a trusted result, run the lane from a scratch copy of the `asof/` directory that starts without copied `qa/*.log` files.
 
 ## Conventions
 

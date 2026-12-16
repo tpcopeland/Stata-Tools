@@ -23,8 +23,8 @@ Notes:
           see help set_maxvar.
 
 
-Running /tmp/claude-1000/-home-tpcopeland-Stata-Dev/94c42f6b-b973-4f8d-af0d-4e2
-> fbd74b85a/scratchpad/pilot_1200/iivw/qa/profile.do ...
+Running <scratch>/
+> pilot_1200/iivw/qa/profile.do ...
 
 . do probe_cr_ladder.do combine 1200 1000 20260715 
 

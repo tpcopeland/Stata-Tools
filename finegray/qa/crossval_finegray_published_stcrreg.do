@@ -3,7 +3,7 @@
 * manual's [ST] stcrreg and [ST] stcrreg postestimation entries (Stata 19
 * manuals, st.pdf), on the same StataCorp example datasets.
 *
-* SOURCES (read 2026-10-27 through _devkit/automation/stata_docs.sh):
+* SOURCES (read 2026-10-27):
 *   M1  [ST] stcrreg, Example 1, pp.192-193 (hypoxia; Pintilie 2006 cervical cancer data):
 *       `stcrreg ifp tumsize pelnode, compete(failtype == 2)', the SHR table
 *       and the `noshr' replay table, log pseudolikelihood, Wald chi2, counts.

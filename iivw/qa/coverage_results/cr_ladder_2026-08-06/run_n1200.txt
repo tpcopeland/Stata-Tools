@@ -23,8 +23,8 @@ Notes:
           see help set_maxvar.
 
 
-Running /tmp/claude-1000/-home-tpcopeland-Stata-Dev/94c42f6b-b973-4f8d-af0d-4e2
-> fbd74b85a/scratchpad/pilot_1200/iivw/qa/profile.do ...
+Running <scratch>/
+> pilot_1200/iivw/qa/profile.do ...
 
 . do probe_cr_ladder.do run 1200 1000 20260715 1 1000 
 
@@ -2565,8 +2565,8 @@ end of do-file
 >         int nsing long nclust long nobs int failed ///
 >         using "`outfile'", replace
 (file
-    /tmp/claude-1000/-home-tpcopeland-Stata-Dev/94c42f6b-b973-4f8d-af0d-4e2fb
-    > d74b85a/scratchpad/pilot_1200/iivw/qa/_cr_blocks/cr_1200_00001_01000.dt
+    <scratch>/
+    > pilot_1200/iivw/qa/_cr_blocks/cr_1200_00001_01000.dt
     > a not found)
 . 
 .     local nfail = 0

@@ -154,6 +154,21 @@ repo_top() {
     git -C "$1" rev-parse --show-toplevel 2>/dev/null
 }
 
+# How a tree is named in a committed receipt: the repository directory, or
+# repository/package for a package tree.  The receipts are tracked in a public
+# repository, so they carry no absolute (machine-local) path; pkg_tree,
+# head_commit and the manifest digest are what identify the tree.
+public_path() {
+    local base parent
+    base="$(basename "$1")"
+    if [[ "$base" == "$pkg_name" && "$(dirname "$1")" != "${HOME:-}" ]]; then
+        parent="$(basename "$(dirname "$1")")"
+        printf '%s/%s\n' "$parent" "$base"
+    else
+        printf '%s\n' "$base"
+    fi
+}
+
 # The wrapper's OWN regression test.  It exercises this script against a fake
 # stata binary -- which gates run, in what order, and what lands in the receipt
 # -- and until now it was in no lane, so nothing checked the thing that decides
@@ -286,7 +301,7 @@ elif [[ "$lane" == "full" ]]; then
         if [[ -z "$transfer_repo" ]]; then
             transfer_status="NOT-RUN (no git tree for $gated_commit; pass --source-repo PATH)"
         else
-            transfer_status="NOT-RUN (pinned gated_commit $gated_commit is not in $transfer_repo; re-gate and accept a fresh bundle)"
+            transfer_status="NOT-RUN (pinned gated_commit $gated_commit is not in $(public_path "$transfer_repo"); re-gate and accept a fresh bundle)"
         fi
         verdict="FAIL"
         echo "transfer_gate: $transfer_status" >&2
@@ -322,7 +337,8 @@ elif [[ "$lane" == "full" ]]; then
             cp -f "$gt_dir/a/gt4_GATED.log"   "$gt_keep/" 2>/dev/null || true
             cp -f "$gt_dir/b/gt4_CURRENT.log" "$gt_keep/" 2>/dev/null || true
             printf 'gated_commit: %s\nsource_repo: %s\ncurrent_tree: %s\n' \
-                "$gated_commit" "$transfer_repo" "$pkg_dir" > "$gt_keep/PROVENANCE.txt"
+                "$gated_commit" "$(public_path "$transfer_repo")" \
+                "$(public_path "$pkg_dir")" > "$gt_keep/PROVENANCE.txt"
 
             gated_rows="$(grep -E '^R\|' "$gt_dir/a/gt4_GATED.log" 2>/dev/null | cut -d'|' -f3- || true)"
             cur_rows="$(grep -E '^R\|' "$gt_dir/b/gt4_CURRENT.log" 2>/dev/null | cut -d'|' -f3- || true)"
@@ -475,9 +491,9 @@ r_version="$(Rscript -e 'cat(as.character(getRversion()))' 2>/dev/null || echo "
     echo "verdict:     $verdict"
     echo "pkg_tree:    $tree_hash ($tree_state)"
     echo "head_commit: $head_commit"
-    echo "provenance:  $prov_source -> $prov_repo"
-    echo "run_tree:    $pkg_dir [$copy_state]"
-    echo "stata_bin:   $stata_bin"
+    echo "provenance:  $prov_source -> $(public_path "$prov_repo")"
+    echo "run_tree:    $(public_path "$pkg_dir") [$copy_state]"
+    echo "stata_bin:   $(basename "$stata_bin")"
     echo "R_version:   $r_version"
     echo "fg02_gate:   $fg02_status"
     echo "wrapper_test: $wrapper_status"

@@ -13,11 +13,10 @@ stata-mp -b do run_all.do crossval   # public-data parity with official ICD tool
 stata-mp -b do crossval_codescan_icd10.do  # one suite standalone
 ```
 
-Or via the CLI:
+The runner and the suites write logs in `qa/`, so concurrent runs of the same lane can corrupt each other. For a trusted result, run the lane from a scratch copy of the repository layout that starts without copied `qa/*.log` files, then read the sentinel:
 
 ```bash
-python3 -m _devkit.stata_dev_cli run qa codescan --repo tools --mode full --isolated
-python3 -m _devkit.stata_dev_cli inspect log /path/from-the-run-output.log --view parse
+grep '^RESULT:' run_all.log
 ```
 
 `run_all.do` sources `_codescan_qa_common.do` and calls `_codescan_qa_bootstrap`, which sandboxes `PLUS`/`PERSONAL` under `c(tmpdir)` and installs the local package copy. Every suite sources the same scaffold and calls the same bootstrap, so running one file standalone sandboxes the install too rather than mutating the developer's real adopath. The bootstrap is idempotent, so the lane re-entering it per suite is harmless.

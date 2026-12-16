@@ -19,8 +19,9 @@ else {
 capture program drop _rm_assert_no_internal_frames
 program define _rm_assert_no_internal_frames
     foreach f in __rm_master __rm_using __rm_uwork __rm_out __rm_grp __rm_grp_u {
+        * r(111): the frame does not exist (any other rc is a different fault)
         capture frame `f': describe
-        assert _rc != 0
+        assert _rc == 111
     }
 end
 

@@ -5,8 +5,8 @@ date:        2026-10-28T02:49:19Z
 verdict:     PASS
 pkg_tree:    3d60693735577b71142fcf1bcffe1c228963cf5c (clean)
 head_commit: 3552300f3a6a547dc433666eb3a1b87f11702700
-provenance:  --source-repo -> /home/tpcopeland/Stata-Tools
-run_tree:    /home/tpcopeland/finegray_runs/rel1027/lane_full2/Stata-Tools/finegray [matches-source-repo (tracked files incl. qa/; 381 files) manifest-sha256 da3a2ddafa1c66890720d6b95a1ae04babcc32349b371ecdb9b590e540ba0030]
+provenance:  --source-repo -> Stata-Tools
+run_tree:    Stata-Tools/finegray [matches-source-repo (tracked files incl. qa/; 381 files) manifest-sha256 da3a2ddafa1c66890720d6b95a1ae04babcc32349b371ecdb9b590e540ba0030]
 stata_bin:   stata-mp
 R_version:   4.6.1
 fg02_gate:   PASS

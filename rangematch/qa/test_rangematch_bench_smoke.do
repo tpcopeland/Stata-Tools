@@ -27,6 +27,11 @@ foreach d in broken wrong ok parity {
 
 local here "`c(pwd)'"
 
+* The benchmark leaves its result rows in memory. Each cell counts them by
+* command and status, so it can tell WHY the benchmark failed: a missing file or
+* a syntax error also gives a nonzero rc. The benchmark starts with -clear all-,
+* which drops programs, so the counting is written out in each cell.
+
 **# T1 — command errors make the benchmark fail
 local ++TESTS
 tempname fh
@@ -40,9 +45,17 @@ file close `fh'
 quietly cd "`work'/broken"
 capture quietly do "bench_rangematch.do"
 local broken_rc = _rc
+local broken_counts ""
+capture confirm variable command status
+if !_rc {
+    foreach st in ok error wrong_count {
+        quietly count if command == "rangematch" & status == "`st'"
+        local broken_counts "`broken_counts' `st'=`r(N)'"
+    }
+}
 quietly cd "`here'"
-if `broken_rc' == 0 {
-    display as error "T1 FAIL: benchmark exited 0 when rangematch errored"
+if `broken_rc' != 9 | "`broken_counts'" != " ok=0 error=6 wrong_count=0" {
+    display as error "T1 FAIL: want rc 9 with six errored scenarios; got rc `broken_rc' [`broken_counts']"
     local ++FAIL
 }
 else display as result "PASS T1: benchmark rejects rangematch errors"
@@ -60,9 +73,19 @@ file close `fh'
 quietly cd "`work'/wrong"
 capture quietly do "bench_rangematch.do"
 local wrong_rc = _rc
+local wrong_counts ""
+capture confirm variable command status
+if !_rc {
+    foreach st in ok error wrong_count {
+        quietly count if command == "rangematch" & status == "`st'"
+        local wrong_counts "`wrong_counts' `st'=`r(N)'"
+    }
+}
 quietly cd "`here'"
-if `wrong_rc' == 0 {
-    display as error "T2 FAIL: benchmark accepted rc=0 with analytically wrong pair counts"
+* The stub leaves one row per master, which is the right count in the three
+* sparse scenarios (halfwidth 0) and wrong in the three dense ones.
+if `wrong_rc' != 9 | "`wrong_counts'" != " ok=3 error=0 wrong_count=3" {
+    display as error "T2 FAIL: want rc 9 with three wrong pair counts; got rc `wrong_rc' [`wrong_counts']"
     local ++FAIL
 }
 else display as result "PASS T2: benchmark rejects wrong pair counts even at rc=0"
@@ -75,9 +98,19 @@ foreach f in rangematch.ado _rangematch_mata.ado {
 quietly cd "`work'/ok"
 capture quietly do "bench_rangematch.do"
 local ok_rc = _rc
+local ok_counts ""
+capture confirm variable command status
+if !_rc {
+    foreach st in ok error wrong_count {
+        quietly count if command == "rangematch" & status == "`st'"
+        local ok_counts "`ok_counts' `st'=`r(N)'"
+    }
+    quietly count if command == "rangejoin" & status == "wrong_count"
+    local ok_counts "`ok_counts' comparator_wrong=`r(N)'"
+}
 quietly cd "`here'"
-if `ok_rc' {
-    display as error "T3 FAIL: real benchmark failed an analytic pair-count oracle (rc=`ok_rc')"
+if `ok_rc' | "`ok_counts'" != " ok=6 error=0 wrong_count=0 comparator_wrong=0" {
+    display as error "T3 FAIL: real benchmark failed an analytic pair-count oracle (rc=`ok_rc' [`ok_counts'])"
     local ++FAIL
 }
 else display as result "PASS T3: real benchmark matches all six analytic pair counts"
@@ -98,9 +131,19 @@ file close `fh'
 quietly cd "`work'/parity"
 capture quietly do "bench_rangematch.do"
 local parity_rc = _rc
+local parity_counts ""
+capture confirm variable command status
+if !_rc {
+    foreach st in ok error wrong_count {
+        quietly count if command == "rangematch" & status == "`st'"
+        local parity_counts "`parity_counts' `st'=`r(N)'"
+    }
+    quietly count if command == "rangejoin" & status == "wrong_count"
+    local parity_counts "`parity_counts' comparator_wrong=`r(N)'"
+}
 quietly cd "`here'"
-if `parity_rc' == 0 {
-    display as error "T4 FAIL: benchmark accepted an installed comparator with wrong pair counts"
+if `parity_rc' != 9 | "`parity_counts'" != " ok=6 error=0 wrong_count=0 comparator_wrong=3" {
+    display as error "T4 FAIL: want rc 9 from the comparator alone; got rc `parity_rc' [`parity_counts']"
     local ++FAIL
 }
 else display as result "PASS T4: installed-comparator disagreement fails the benchmark"

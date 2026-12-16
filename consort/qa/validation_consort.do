@@ -43,44 +43,6 @@ local run_only = $RUN_TEST_NUMBER
 * =============================================================================
 * PATH CONFIGURATION
 * =============================================================================
-* Cross-platform path detection
-else if "`c(os)'" == "Unix" {
-    * Try to detect path from current working directory
-    capture confirm file "../../_devkit/_testing"
-    if _rc == 0 {
-        * Running from <pkg>/qa/ directory
-    }
-    else {
-    capture confirm file "_validation"
-    if _rc == 0 {
-    }
-    else {
-        capture confirm file "_devkit/_testing"
-        if _rc == 0 {
-        }
-        else {
-        }
-    }
-    }
-}
-else {
-    * Windows or other - try to detect from current directory
-    capture confirm file "_validation"
-    if _rc == 0 {
-        * Running from repo root
-    }
-    else {
-        capture confirm file "_devkit/_testing/data"
-        if _rc == 0 {
-            * Running from _validation directory
-        }
-        else {
-            * Assume running from _validation/data directory
-        }
-    }
-}
-
-
 * Create data directory if needed
 capture mkdir "${DATA_DIR}"
 

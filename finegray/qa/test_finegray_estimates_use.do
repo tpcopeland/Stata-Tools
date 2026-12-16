@@ -626,6 +626,12 @@ capture noisily {
     capture confirm matrix e(basehaz)
     assert _rc != 0
     quietly finegray_predict double nb_ref, cif
+    * the reference the repair is compared with below is a real CIF: one value
+    * per subject, in [0, 1], rising with time inside a covariate pattern
+    assert e(N) == 500
+    assert !missing(nb_ref) & inrange(nb_ref, 0, 1)
+    quietly summarize nb_ref
+    assert r(min) < r(max) & !missing(r(max))
     quietly save "`nb_data'", replace
     quietly estimates save "`nb_est'", replace
 

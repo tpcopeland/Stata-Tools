@@ -13,11 +13,9 @@ stata-mp -b do run_all.do quick    # functional lane
 stata-mp -b do test_simtab.do      # one suite standalone
 ```
 
-The devkit can run the same gate in an isolated scratch copy with `python3 -m _devkit.stata_dev_cli run qa simtab --repo tools --isolated`.
-
 ## Isolation
 
-The runner writes suite logs in `qa/`; concurrent runs of the same lane can collide. Use the devkit's isolated mode, or a scratch copy preserving the repository layout, for a trusted lane result.
+The runner writes suite logs in `qa/`; concurrent runs of the same lane can collide. For a trusted lane result, run it from a scratch copy of the `simtab/` directory that starts without copied `qa/*.log` files.
 
 ## Conventions
 

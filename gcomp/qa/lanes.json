@@ -333,7 +333,7 @@
       "budget_seconds": 1500,
       "dependencies": [
         "Stata",
-        "Stata-Dev renderer",
+        "LibreOffice render driver (run_visual.py)",
         "LibreOffice",
         "pdftoppm",
         "Pillow",

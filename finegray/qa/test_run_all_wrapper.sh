@@ -390,6 +390,22 @@ else
     ((fail += 1))
 fi
 
+# 11a. The receipts are tracked in a public repository, so they name trees
+# relative to the repository, never by absolute path.  Watched fail: the
+# pre-fix run_all.sh wrote $scratch/repo and $scratch/copy/finegray here.
+((tests += 1))
+if grep -Eq '^provenance:  --source-repo -> repo$' "$copy_qa/run_all_status.txt" &&
+        grep -Eq '^run_tree:    copy/finegray \[' "$copy_qa/run_all_status.txt" &&
+        grep -Eq '^source_repo: repo$' "$copy_qa/gates_transfer/PROVENANCE.txt" &&
+        grep -Eq '^current_tree: copy/finegray$' "$copy_qa/gates_transfer/PROVENANCE.txt" &&
+        ! grep -Fq "$scratch" "$copy_qa/run_all_status.txt" "$copy_qa/run_status_full.txt" \
+            "$copy_qa/gates_transfer/PROVENANCE.txt"; then
+    ((pass += 1))
+else
+    echo "FAIL: a committed receipt names a tree by absolute path" >&2
+    ((fail += 1))
+fi
+
 # 11b. The copy-vs-source comparison must cover the QA inputs that RAN, and
 # must leave a re-checkable manifest.  Until 2026-09-02 the diff excluded qa/
 # wholesale, so the receipt read "matches-source-repo (qa/ excluded)" -- a

@@ -97,14 +97,11 @@ end
 * boundary -- the renderer breaking the line between the two spaces -- is
 * invisible here.  One such case existed in finegray.sthlp when this check was
 * written (`...across sessions;' + `refitting...', line 487) and RENDER-3 passed
-* over it; the SOURCE-side counterpart caught it, so the two are complementary
-* and neither replaces the other:
+* over it.  Its source-side complement tests source lines ending in . : ; ? !,
+* which is wrap-independent but cannot see the hyphen class, so neither check
+* replaces the other.  When editing the help, look for such line ends too:
 *
-*   python3 -m _devkit.stata_dev_cli check package finegray --view findings
-*
-* That checker (`punct_line_break') tests source lines ending in . : ; ? ! and
-* is wrap-independent but cannot see the hyphen class, which is why this one
-* exists.  Run both.
+*   grep -nE '[.:;?!]$' ../finegray.sthlp
 capture program drop _fg_render_ws
 program define _fg_render_ws, rclass
     version 16.0
@@ -485,7 +482,7 @@ else {
 * strings, for the reason recorded at test 3: the pinned form is what let the
 * identical defect recur in a second file.  A source-side rule is the right
 * shape here because the wrap is a deterministic function of the source
-* lengths, and the package's QA may not depend on _devkit tooling.
+* lengths, and the package's QA depends on no tooling outside the package.
 capture program drop _fg_synopt_width
 program define _fg_synopt_width, rclass
     version 16.0

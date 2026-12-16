@@ -779,6 +779,9 @@ capture noisily {
         display as error "net get delivered the demo; README says it does not"
         exit 459
     }
+    * what arrives is the shipped benchmark itself, not a stale or empty copy
+    assert fileread("bench_rangematch.do") == fileread("`pkg_dir'/bench_rangematch.do")
+    assert strpos(fileread("bench_rangematch.do"), "RESULT: bench_rangematch") > 0
 }
 local t7_rc = _rc
 local cleanup_rc = 0

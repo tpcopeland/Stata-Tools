@@ -9,10 +9,11 @@ from "the estimator produced nothing".
 The 2026-09-02 audit (FG-08A) linted this suite with `--no-waivers` and found
 **42** such sites — 12 `missing-passes-assert` and 30 `missing-passes-reldif`.
 This file is the per-site map of how each one is now closed. It is generated
-against, and must be re-checked with:
+against the suites in `qa/`, and the comparison sites it lists can be found with:
 
-```
-python3 -m _devkit.stata_dev_cli check lint --file <qa file> --no-waivers
+```bash
+cd finegray/qa
+grep -nE 'assert .*(>|reldif\()' <qa file>
 ```
 
 `qa/test_finegray_failclosed.do` is the executable half: it builds fixtures in

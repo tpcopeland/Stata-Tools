@@ -45,50 +45,6 @@ local run_only = $RUN_TEST_NUMBER
 * =============================================================================
 * PATH CONFIGURATION
 * =============================================================================
-* Cross-platform path detection
-else if "`c(os)'" == "Unix" {
-    * Try to detect path from current working directory
-    capture confirm file "../../_devkit/_testing"
-    if _rc == 0 {
-        * Running from <pkg>/qa/ directory
-    }
-    else {
-    capture confirm file "_devkit/_testing"
-    if _rc == 0 {
-    }
-    else {
-        capture confirm file "_devkit/_testing/data"
-        if _rc == 0 {
-        }
-        else {
-        }
-    }
-    }
-}
-else {
-    * Windows or other - try to detect from current directory
-    capture confirm file "../../_devkit/_testing"
-    if _rc == 0 {
-        * Running from <pkg>/qa/ directory
-    }
-    else {
-    capture confirm file "_devkit/_testing"
-    if _rc == 0 {
-        * Running from repo root
-    }
-    else {
-        capture confirm file "_devkit/_testing/data"
-        if _rc == 0 {
-            * Running from _testing directory
-        }
-        else {
-            * Assume running from _testing/data directory
-        }
-    }
-    }
-}
-
-
 * Create data directory if needed
 capture mkdir "${DATA_DIR}"
 
@@ -113,7 +69,7 @@ quietly net install consort, from("`pkg_dir'")
 * checking for it, and on a host without it they failed instead of skipping.
 * Everything after && runs only on exit 0, so the sentinel file IS the exit
 * status. Probing the import alone is enough: it fails if the interpreter is
-* missing too. See _devkit/automation/scan_shell_rc.py.
+* missing too.
 local python_available = 0
 tempfile mpl_ok
 foreach _py in python python3 {

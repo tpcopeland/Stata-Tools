@@ -194,7 +194,7 @@ To deliberately regenerate references after changing a fixture or generator, run
 | `crossval_tvc_r.R`, `crossval_pweight_r.R`, `crossval_bstrata_r.R`, `crossval_public_studies_r.R`, `crossval_cif_r.R`, `crossval_finegray_r.R`, `crossval_finegray_zzf_beta_r.R`, `crossval_finegray_zzf_r.R`, `crossval_nuisance_r.R`, `crossval_predict_phtest_r.R`, `crossval_finegray_dta_r.R`, `crossval_finegray_zzf_ties_r.R`, `crossval_tvc_bstrata_r.R` | Independent R generators and comparison implementations used by `crossval_*`. |
 | `validation_variance_default_mc_r.R` | R reference fits called by `validation_variance_default_mc.do` (`cmprsk::crr(cengroup=)` and left-truncated `survival::finegray` + `coxph`); not run on its own. |
 | `validation_finegray_zzf_prereg_r.R` | Independent preregistration of the recovery gate's signed controls; deliberately not a lane member, and re-derived with `cd finegray/qa && Rscript validation_finegray_zzf_prereg_r.R`. |
-| `gates_transfer_pin.txt`, `run_all_status.txt`, `run_status_full.txt`, `run_status_gates.txt` | Transfer pin (engine SHA-256 plus calibration bundle and index digest) and machine-readable lane receipts. |
+| `gates_transfer_pin.txt`, `run_all_status.txt`, `run_status_full.txt`, `run_status_gates.txt` | Transfer pin (engine SHA-256 plus calibration bundle and index digest) and machine-readable lane receipts. Receipts name trees relative to the repository; the tree hash, head commit and manifest digest identify them. |
 | `_r_environment.txt`, `.gitignore` | Recorded external environment and generated-artifact policy. |
 
 ## Coverage map
