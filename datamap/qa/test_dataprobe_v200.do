@@ -447,7 +447,6 @@ capture noisily {
     capture noisily dataprobe, checks(p3spec.dta) gatesonly
     assert _rc == 0 & r(n_failed) == 0
     * the perturbations: (name; commands; the gate that must be the failure)
-    local i 0
     foreach p in "expectn|drop in 1|expectn" "isid|replace id = 1 in 2|isid" ///
         "require|drop txt|require" "range_id|replace id = 5000 in 1|inrange" ///
         "range_age|replace age = 200 in 5|inrange" "range_date|replace adm = adm + 1000 in 5|inrange" ///
@@ -457,15 +456,13 @@ capture noisily {
         gettoken bar rest : rest, parse("|")
         gettoken cmd rest : rest, parse("|")
         gettoken bar want : rest, parse("|")
-        local ++i
         use p3src, clear
         quietly `cmd'
-        capture log close p3
-        log using p3_`i'.log, replace text name(p3)
-        capture noisily do p3spec.do
+        * Expected refusal. Report the exact return code and gate below
+        * so the batch log distinguishes this from a failed do-file.
+        capture do p3spec.do
         local rc_do = _rc
         local fc_do "`r(failed_checks)'"
-        log close p3
         capture noisily dataprobe, checks(p3spec.dta) gatesonly
         local rc_dta = _rc
         local fc_dta "`r(failed_checks)'"
@@ -483,7 +480,7 @@ capture noisily {
     foreach dv in reg age adm id arm bmi {
         use p3src, clear
         drop `dv'
-        capture noisily do p3spec.do
+        capture do p3spec.do
         local rc_do = _rc
         local fc_do "`r(failed_checks)'"
         capture noisily dataprobe, checks(p3spec.dta) gatesonly
@@ -510,7 +507,6 @@ capture noisily {
     assert _rc == 0
 }
 local rc = _rc
-capture log close p3
 quietly cd "`cwd0'"
 local ++tests
 if `rc' {

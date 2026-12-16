@@ -1,4 +1,4 @@
-*! _dataprobe_bandsparse Version 2.1.2  2026/12/15
+*! _dataprobe_bandsparse Version 2.1.3  2026/12/16
 *! Parse the contents of dataprobe bands()
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

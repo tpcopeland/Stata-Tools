@@ -181,12 +181,11 @@ local ++test_count
 capture noisily {
     sysuse auto, clear
     tempfile dict
-    local dictfile "`dict'.md"
-    quietly datamap, output("`dictfile'") title("Patient's dictionary") ///
+    quietly datamap, output("`dict'") title("Patient's dictionary") ///
         notes("Clinician's note")
-    qa_md_contains using "`dictfile'", needle("# Patient's dictionary") exact
+    qa_md_contains using "`dict'", needle("# Patient's dictionary") exact
     assert r(n) == 1
-    qa_md_contains using "`dictfile'", needle("Clinician's note") exact
+    qa_md_contains using "`dict'", needle("Clinician's note") exact
     assert r(n) == 1
 }
 local rc = _rc
@@ -204,10 +203,10 @@ capture noisily {
     local source "`qa_tmp'/patient's cohort.dta"
     tempfile dict
     quietly save "`source'", replace
-    quietly datamap, single("`source'") output("`dict'.md") title("T")
-    confirm file "`dict'.md"
+    quietly datamap, single("`source'") output("`dict'") title("T")
+    confirm file "`dict'"
     * the apostrophe is in the Source line, not deleted
-    qa_md_contains using "`dict'.md", needle("patient's cohort.dta")
+    qa_md_contains using "`dict'", needle("patient's cohort.dta")
     assert r(n) == 1
     erase "`source'"
 }
@@ -227,12 +226,12 @@ local ++test_count
 capture noisily {
     sysuse auto, clear
     tempfile map
-    quietly datamap, output("`map'.md")
-    qa_md_contains using "`map'.md", needle("## 1. Data in memory") exact
+    quietly datamap, output("`map'")
+    qa_md_contains using "`map'", needle("## 1. Data in memory") exact
     assert r(n) == 1
-    qa_md_contains using "`map'.md", needle("- Source: data in memory") exact
+    qa_md_contains using "`map'", needle("- Source: data in memory") exact
     assert r(n) == 1
-    qa_md_regex using "`map'.md", re("/St[0-9]")
+    qa_md_regex using "`map'", re("/St[0-9]")
     assert r(n) == 0
 }
 local rc = _rc
@@ -248,12 +247,12 @@ local ++test_count
 capture noisily {
     sysuse auto, clear
     tempfile dict
-    quietly datamap, output("`dict'.md") title("T")
-    qa_md_contains using "`dict'.md", needle("## 1. Data in memory") exact
+    quietly datamap, output("`dict'") title("T")
+    qa_md_contains using "`dict'", needle("## 1. Data in memory") exact
     assert r(n) == 1
-    qa_md_contains using "`dict'.md", needle("- Source: data in memory") exact
+    qa_md_contains using "`dict'", needle("- Source: data in memory") exact
     assert r(n) == 1
-    qa_md_regex using "`dict'.md", re("/St[0-9]")
+    qa_md_regex using "`dict'", re("/St[0-9]")
     assert r(n) == 0
 }
 local rc = _rc
@@ -269,14 +268,14 @@ local ++test_count
 capture noisily {
     sysuse auto, clear
     tempfile mapout mapmeta dictout dictmeta
-    quietly datamap, output("`mapout'.md") saving("`mapmeta'", replace)
+    quietly datamap, output("`mapout'") saving("`mapmeta'", replace)
     preserve
     use "`mapmeta'", clear
     assert source == "memory"
     assert dataset == "memory"
     restore
 
-    quietly datamap, output("`dictout'.md") saving("`dictmeta'", replace) title("T")
+    quietly datamap, output("`dictout'") saving("`dictmeta'", replace) title("T")
     preserve
     use "`dictmeta'", clear
     assert source == "memory"
@@ -360,9 +359,9 @@ capture noisily {
     sysuse auto, clear
     tempfile dict
     local want `"Cohort "A" patient's dictionary"'
-    quietly datamap, output("`dict'.md") title(`"`want'"')
+    quietly datamap, output("`dict'") title(`"`want'"')
     global REG_WANT `"`want'"'
-    _reg_firstline "`dict'.md"
+    _reg_firstline "`dict'"
     assert r(ok) == 1
 }
 local rc = _rc
@@ -406,9 +405,9 @@ capture noisily {
     sysuse auto, clear
     tempfile dict
     local want `""Quoted patient's dictionary""'
-    quietly datamap, output("`dict'.md") title(`"`want'"')
+    quietly datamap, output("`dict'") title(`"`want'"')
     global REG_WANT `"`want'"'
-    _reg_firstline "`dict'.md"
+    _reg_firstline "`dict'"
     assert r(ok) == 1
 }
 local rc = _rc
@@ -426,7 +425,7 @@ capture noisily {
     local want `"Patient's "quoted" cohort"'
     label data `"`want'"'
     tempfile dict meta
-    quietly datamap, output("`dict'.md") saving("`meta'", replace) title("T")
+    quietly datamap, output("`dict'") saving("`meta'", replace) title("T")
     preserve
     use "`meta'", clear
     assert dataset_label == `"`want'"'

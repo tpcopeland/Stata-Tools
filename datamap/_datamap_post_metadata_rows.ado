@@ -1,4 +1,4 @@
-*! _datamap_post_metadata_rows Version 2.1.2  2026/12/15
+*! _datamap_post_metadata_rows Version 2.1.3  2026/12/16
 *! Post common variable-metadata rows from a loaded dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -193,8 +193,7 @@ end
 //           and an extended missing value such as .s is written as .s,
 //           which -import delimited- reads back) in place of the .dta.
 //           safe (2.0.0, U2): missing and missing_pct are .s where the
-//           document withholds the Missing count (missing_state or n_state
-//           not 0).
+//           document withholds the Missing count (missing_state not 0).
 //
 // The saving() schema is written once, below; create and save read it.
 program define _datamap_post_metadata_rows, nclass
@@ -307,8 +306,7 @@ program define _datamap_post_metadata_rows, nclass
                 if "`safe'" != "" {
                     capture confirm variable missing_state, exact
                     if _rc == 0 {
-                        quietly replace missing = .s if (missing_state != 0 & missing_state < .) | ///
-                            (n_state != 0 & n_state < .)
+                        quietly replace missing = .s if missing_state != 0 & missing_state < .
                         quietly replace missing_pct = .s if missing == .s
                     }
                 }
@@ -476,7 +474,7 @@ program define _datamap_post_metadata_rows, nclass
             }
             if missing(`pctmiss') {
                 local pctmiss = 0
-                if `obs' > 0 local pctmiss = round(100 * `nmiss' / `obs', 0.1)
+                if `obs' > 0 local pctmiss = floor((2000 * `nmiss' + `obs') / (2 * `obs')) / 10
             }
             local mean = .
             local sd = .
@@ -497,8 +495,16 @@ program define _datamap_post_metadata_rows, nclass
             // datesafe nothing for a date or a date-formatted variable in
             // any class; under mincell() no mean or sd for a two- or three-valued
             // continuous variable.
+            // A capped count of two or three is only a lower bound. Check
+            // just far enough to decide the mask, keeping the requested
+            // cap on the reported distinct count.
+            local policy_n = cond(missing(`nuniq'), -1, `nuniq')
+            if "`varclass'" == "continuous" & `mincell' > 0 & `ncapped' & inlist(`policy_n', 2, 3) {
+                _datamap_nuniq `vname', cap(3)
+                local policy_n = r(n)
+            }
             _datamap_sumpolicy, class(`varclass') vfmt("`vfmt'") `datesafe' ///
-                mincell(`mincell') nuniq(`=cond(missing(`nuniq'), -1, `nuniq')')
+                mincell(`mincell') nuniq(`policy_n')
             local _dhide = r(datehide)
             local _mhide = r(momhide)
             local _nosum = ("`nostats'" != "" & inlist("`varclass'", "continuous", "categorical")) | ///

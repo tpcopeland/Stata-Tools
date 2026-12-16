@@ -1,4 +1,4 @@
-*! _dataprobe_events Version 2.1.2  2026/12/15
+*! _dataprobe_events Version 2.1.3  2026/12/16
 *! dataprobe events(): every level of a covariate carries enough events
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -23,7 +23,7 @@ program define _dataprobe_events, rclass
     local anymask = 0
     local _evf_made = 0
     capture noisily {
-        syntax , RF(name) EV(varname) EVCOND(string) VARS(varlist) MIN(real) ///
+        syntax , RF(name) EV(varname) EVCOND(string) VARS(varlist) MIN(string) ///
             COND(string) KIND(string) [GRP(string) SCOPE(string) PFX(string) ///
             MASK(integer 0) NSCOPE(real 0) EXCLuded(string) SCOPEIN(string)]
         local _evfr = c(frame)
@@ -34,7 +34,8 @@ program define _dataprobe_events, rclass
             local _evfr "`_evf'"
         }
         frame `_evfr' {
-        local mtxt = strtrim(string(`min', "%12.0g"))
+        _dataprobe_sharetxt `min' number
+        local mtxt "`r(text)'"
         // a by() group whose size is withheld (missing nscope): an event
         // count of the mask or more bounds that size and is withheld too
         local _hz = (`mask' > 0 & missing(`nscope'))

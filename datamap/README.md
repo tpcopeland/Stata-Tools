@@ -2,9 +2,9 @@
 
 # datamap — Describe and check data you can't share
 
-**Version 2.1.2** | 2026-12-15
+**Version 2.1.3** | 2026-12-16
 
-[![version](https://img.shields.io/badge/version-2.1.2-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-2.1.3-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Migrating from 1.x](#migrating-from-1x)** · **[Using datamap with a coding agent](#using-datamap-with-a-coding-agent)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -547,6 +547,14 @@ The help files document the complete stored-result contracts. The following tabl
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+### 2.1.3 (2026-12-16)
+
+- All four commands check for output paths that reach an input or a working file through a linked directory or filename.
+- `datamap` applies small-cell suppression even when every observation has the same missing code or all values are present. The dataset total stays visible. Missing percentages use the same rounding in Markdown and metadata, and a low distinct-value cap no longer hides the mean and standard deviation of a variable with four or more distinct values.
+- `dataprobe` distinguishes gate inputs, grouping, thresholds and reference files in the ledger. It rejects empty version requirements and invalid limits, flags matched sets with missing index dates, and refuses embedded double quotes that could redirect a file read or write.
+- `dataqa` preserves the latest full-data result after a subset rerun, checks call order in worker shards, keeps flow labels intact after `compress` and limits release copies to ledger fields. Exported signatures respect the original masking threshold even when the release threshold is lower.
+- `datamvp` counts overlapping variable selections once, breaks frequency ties consistently in tables and graphs, and reports masking in notes and graphs through `r(masked)`.
 
 ### 2.1.2 (2026-12-15)
 

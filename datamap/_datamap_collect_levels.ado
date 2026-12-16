@@ -1,4 +1,4 @@
-*! _datamap_collect_levels Version 2.1.2  2026/12/15
+*! _datamap_collect_levels Version 2.1.3  2026/12/16
 *! The levels frame of the datamap collector: one row per dataset x variable x value
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -354,8 +354,10 @@ void _datamap_prof_missing(string scalar vframe, real scalar vf, real scalar vl,
 	mtxt = J(n, 1, "")
 	D = J(0, 10, .)
 	S = J(0, 3, "")
-	// only a variable with missing values has a margin or a code to show
-	// (both margins 0 otherwise): wide data skip the loop body
+	// A count can be below the floor even when it equals the dataset N.
+	// Set the nonmissing margin for complete variables in one pass so
+	// only variables with a missing value need the per-code loop.
+	if (m > 0) ms[., 2] = (DV[., 2] :== 0) :& (DV[., 1] :> 0) :& (DV[., 1] :< m)
 	wi = selectindex((DV[., 2] :> 0) :& (DV[., 2] :< .) :& (DV[., 1] :> 0) :& (DV[., 1] :< .))
 	for (ii = 1; ii <= length(wi); ii++) {
 		i = wi[ii]
@@ -368,9 +370,9 @@ void _datamap_prof_missing(string scalar vframe, real scalar vf, real scalar vl,
 		// Phase 2; one place since 2026-11-10)
 		hm = 0
 		hn = 0
-		if (m > 0 & nm > 0 & nv > 0) {
-			hm = (nm < m ? 1 : (nv < m ? 2 : 0))
-			hn = (nv < m ? 1 : (nm < m ? 2 : 0))
+		if (m > 0) {
+			hm = (nm < m ? 1 : (nv > 0 & nv < m ? 2 : 0))
+			if (nv > 0) hn = (nv < m ? 1 : (nm < m ? 2 : 0))
 		}
 		a1 = 0
 		a2 = 0

@@ -523,6 +523,61 @@ else {
     display as result "PASS: QC exact labelled boundary_values"
 }
 
+**# Leap-day bounds for a population mean, group means and matched pairs
+local ++tests
+capture noisily {
+    * expect: EXACT
+    qa_fx_a7_labelled, clear seed(37) perturb(boundary_values)
+    quietly keep in 1/3
+    quietly expand 2, generate(exposed)
+    generate double offset = date - td(29feb2020)
+    assert offset == id - 2
+    * Each date has one exposed and one unexposed row. The group means
+    * are -1, 0, 1 and the overall mean is exactly zero.
+    qa_state_snapshot, tag(dm_leap)
+    dataprobe, gatesonly stat(mean offset 0 1) groupstat(mean offset, by(id) band(-1 1)) ///
+        sets(id exposed, k(1) index(date))
+    assert r(N) == 6 & r(n_violations) == 0 & r(n_failed) == 0
+    qa_state_compare, tag(dm_leap)
+
+    * Tighten both bounds and move just the second control to March 1.
+    * Only the index check, the overall mean and the first group fail.
+    quietly replace date = date + 1 if id == 2 & !exposed
+    tempfile ledger
+    qa_state_snapshot, tag(dm_leap)
+    dataprobe, gatesonly stat(mean offset -1 -0.5) groupstat(mean offset, by(id) band(0 1)) ///
+        sets(id exposed, k(1) index(date)) warn ledger("`ledger'")
+    assert r(n_violations) == 3
+    qa_state_compare, tag(dm_leap)
+    preserve
+    quietly use "`ledger'", clear
+    * Four matched-set rows, one mean, one pooled review and the
+    * single group outside the band. The pooled mean remains zero.
+    assert _N == 7
+    quietly count if family == "groupstat" & status == "review" & ///
+        word(observed, 1) == "pooled" & real(word(observed, 2)) == 0
+    assert r(N) == 1
+    quietly count if family == "stat" & observed_num == 0 & status == "warn"
+    assert r(N) == 1
+    quietly count if family == "sets" & label == "index" & observed_num == 1 & status == "warn"
+    assert r(N) == 1
+    quietly count if family == "groupstat" & grp == "by(id) = 1" & observed_num == -1 & status == "warn"
+    assert r(N) == 1
+    quietly count if family == "sets" & label != "index" & observed_num == 0 & status == "pass"
+    assert r(N) == 3
+    restore
+}
+local outcome = _rc
+capture restore
+if `outcome' {
+    local ++fail
+    display as error "FAIL: leap-day gate boundaries rc=" `outcome'
+}
+else {
+    local ++pass
+    display as result "PASS: leap-day gate boundaries"
+}
+
 **# Markdown metadata exact labelled unsorted
 local ++tests
 capture noisily {

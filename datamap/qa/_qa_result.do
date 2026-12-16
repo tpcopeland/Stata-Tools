@@ -7,6 +7,8 @@ if "`qa_result_seen'" != "" {
     exit 9
 }
 local qa_result_seen 1
+* Only remove an empty directory allocated for this suite.
+if "`qa_tmp'" != "" capture rmdir "`qa_tmp'"
 if "`qa_old_plus'" != "" {
     do _datamap_qa_cleanup.do "`qa_owned'"
     sysdir set PLUS "`qa_old_plus'"

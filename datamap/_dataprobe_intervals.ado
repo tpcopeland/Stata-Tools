@@ -1,4 +1,4 @@
-*! _dataprobe_intervals Version 2.1.2  2026/12/15
+*! _dataprobe_intervals Version 2.1.3  2026/12/16
 *! dataprobe intervals(): interval-file structure checked on its own sort
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -58,7 +58,15 @@ program define _dataprobe_intervals, rclass
             }
         }
         local 0 `", `opts'"'
-        syntax [, CONTiguous EVent(varname numeric) TOL(real 0)]
+        syntax [, CONTiguous EVent(varname numeric) TOL(string)]
+        if "`tol'" == "" {
+            // Omitted tol() defaults to zero. An explicit empty tol() is invalid.
+            syntax [, CONTiguous EVent(varname numeric) TOL(real 0)]
+        }
+        else {
+            capture confirm number `tol'
+            if _rc exit 198
+        }
         if `tol' < 0 | missing(`tol') {
             display as error "intervals(): tol() must be non-negative"
             exit 198
@@ -66,7 +74,9 @@ program define _dataprobe_intervals, rclass
         local vars "`ids' `start' `stop' `event'"
         if "`parseonly'" == "" {
 
-        local ttxt = strtrim(string(`tol', "%12.0g"))
+        // The expectation also identifies a rerun in dataqa.
+        _dataprobe_sharetxt `tol' number
+        local ttxt "`r(text)'"
         local ivars "`ids' `start' `stop'"
         tempvar nm prev last tg fail
         quietly generate byte `nm' = !missing(`start') & !missing(`stop')

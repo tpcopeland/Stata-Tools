@@ -1321,6 +1321,50 @@ else {
     display as result "PASS: T7 variable types and hostile values"
 }
 
+**# A negative argument is never the default for an omitted entry option
+foreach opt in max mincell {
+    local ++tests
+    capture noisily {
+        sysuse auto, clear
+        qa_state_snapshot, tag(tvbad)
+        capture noisily dataprobe, topvalues(rep78, `opt'(-1))
+        local rc = _rc
+        qa_state_compare, tag(tvbad)
+        display "topvalues `opt'(-1) rc=`rc'"
+        assert `rc' == 198
+    }
+    local rc = _rc
+    if `rc' {
+        local ++fail
+        display as error "FAIL: topvalues `opt'(-1) (rc=`rc')"
+    }
+    else {
+        local ++pass
+        display as result "PASS: topvalues `opt'(-1)"
+    }
+}
+
+**# Preserve native integer syntax and refuse explicitly empty limits
+local ++tests
+capture noisily {
+    sysuse auto, clear
+    dataprobe, topvalues(rep78, mincell(2e0) max(2.0))
+    assert el(r(topvalues), 1, 4) == 2
+    foreach opt in mincell max {
+        capture noisily dataprobe, topvalues(rep78, `opt'())
+        assert _rc == 198
+    }
+}
+local rc = _rc
+if `rc' {
+    local ++fail
+    display as error "FAIL: topvalues integer syntax (rc=`rc')"
+}
+else {
+    local ++pass
+    display as result "PASS: topvalues integer syntax"
+}
+
 **# T8 errors
 local ++tests
 capture noisily {

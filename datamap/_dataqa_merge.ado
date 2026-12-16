@@ -1,4 +1,4 @@
-*! _dataqa_merge Version 2.1.2  2026/12/15
+*! _dataqa_merge Version 2.1.3  2026/12/16
 *! dataqa merge: fold per-worker ledger shards into one QA ledger
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -95,13 +95,6 @@ program define _dataqa_merge, rclass
             display as error `"dataqa merge: no shard files of `macval(_ishow)' found"'
             exit 601
         }
-        // the ledger columns a shard holds, with their kind (s string, n numeric)
-        local cols "run:s stamp:s seq:n dataset:s scope:s family:s label:s variable:s grp:s kind:s status:s observed:s observed_num:n expected:s n_scope:n version:s signature:s masked:n mincell:n minshown:n obs_masked:n message:s phase:s worker:s"
-        local nmcols ""
-        foreach c of local cols {
-            gettoken nm : c, parse(":")
-            local nmcols "`nmcols' `nm'"
-        }
         frame create `S'
         local _s_made = 1
         local wlist ""
@@ -122,30 +115,7 @@ program define _dataqa_merge, rclass
             local b`nk' `"`b`i''"'
             frame `S' {
                 quietly use `"`f`nk''"', clear
-                foreach c of local cols {
-                    gettoken nm kd : c, parse(":")
-                    local kd = substr("`kd'", 2, 1)
-                    capture confirm variable `nm', exact
-                    if _rc {
-                        display as error `"dataqa merge: `macval(_fshow)' is not a ledger shard (no variable `nm')"'
-                        exit 610
-                    }
-                    if "`kd'" == "s" capture confirm string variable `nm', exact
-                    else capture confirm numeric variable `nm', exact
-                    if _rc {
-                        display as error `"dataqa merge: `macval(_fshow)' is not a ledger shard (`nm' is not `=cond("`kd'" == "s", "a string", "a numeric")' variable)"'
-                        exit 610
-                    }
-                }
-                _dataqa_schema, file(`"`f`nk''"') who(merge)
-                quietly ds
-                local have `r(varlist)'
-                local extra : list have - nmcols
-                if "`extra'" != "" {
-                    gettoken x1 : extra
-                    display as error `"dataqa merge: `macval(_fshow)' is not a ledger shard (variable `x1' is not a ledger column)"'
-                    exit 610
-                }
+                _dataqa_schema, file(`"`f`nk''"') who(merge) shard
                 mata: st_local("w`nk'", _dataqa_mworker())
                 if "`w`nk''" == "" {
                     display as error `"dataqa merge: `macval(_fshow)' is not a ledger shard (worker is not one valid id on every row)"'
@@ -207,18 +177,6 @@ program define _dataqa_merge, rclass
             frame `M' {
                 quietly use `"`into'"', clear
                 _dataqa_schema, file(`"`into'"') who(merge)
-                foreach c of local cols {
-                    gettoken nm kd : c, parse(":")
-                    local kd = substr("`kd'", 2, 1)
-                    capture confirm variable `nm', exact
-                    if _rc continue
-                    if "`kd'" == "s" capture confirm string variable `nm', exact
-                    else capture confirm numeric variable `nm', exact
-                    if _rc {
-                        display as error `"dataqa merge: `macval(_ishow)' and the shards differ in the type of `nm'; the schemas do not match"'
-                        exit 610
-                    }
-                }
             }
         }
         // rows of a shard's worker and run already in the ledger: merged before

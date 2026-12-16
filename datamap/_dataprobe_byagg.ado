@@ -1,4 +1,4 @@
-*! _dataprobe_byagg Version 2.1.2  2026/12/15
+*! _dataprobe_byagg Version 2.1.3  2026/12/16
 *! Group aggregates inside a dataprobe byrule() expression
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper; scan and rewrite answer by c_local)
@@ -227,7 +227,7 @@ program define _dataprobe_byagg, rclass
         else if "`sub'" == "post" {
             gettoken rule 0 : 0
             syntax varlist(min=2 max=2 numeric), COND(string) RF(name) MASK(integer) ///
-                NSCOPE(real) [HZ(string) SCOPEIN(string) PFX(string) GRP(string) LAB(string)]
+                NSCOPE(real) [HZ(string) SCOPEIN(string) PFX(string) GRP(string) LAB(string) SCOPE(string)]
             gettoken gid ind : varlist
             local ind = strtrim("`ind'")
             local ra = 1
@@ -262,7 +262,7 @@ program define _dataprobe_byagg, rclass
             // rule text and message are stored from Mata
             frame post `rf' ("byrule") ("invariant") (`ok') (`"`lab'"') ///
                 (`"`lab'"') (`"`macval(grp)'"') ("`nbs' `gnoun'") (`onum') ///
-                ("") (`nscope') ("") ("") (`mins') (`om')
+                ("") (`nscope') ("`scope'") ("") (`mins') (`om')
             frame `rf': mata: st_sstore(st_nobs(), ("expected", "msg"), (st_local("rule"), st_local("msg")))
             return scalar nbad = `nbad'
             return scalar ntot = `ntot'

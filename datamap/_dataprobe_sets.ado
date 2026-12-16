@@ -1,4 +1,4 @@
-*! _dataprobe_sets Version 2.1.2  2026/12/15
+*! _dataprobe_sets Version 2.1.3  2026/12/16
 *! dataprobe sets(): matched-set structure
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -42,8 +42,17 @@ program define _dataprobe_sets, rclass
             exit 109
         }
         local 0 `", `opts'"'
-        syntax [, K(integer -1) INDEX(varname)]
-        if `k' == 0 | `k' < -1 {
+        // A second default distinguishes explicit zero from omission
+        // while keeping Stata's integer parser (including 2.0 and 2e0).
+        syntax [, K(integer 0) INDEX(varname)]
+        if `k' == 0 {
+            syntax [, K(integer -1) INDEX(varname)]
+            if `k' == 0 {
+                display as error "sets(): k() must be a positive integer"
+                exit 198
+            }
+        }
+        else if `k' < 1 | missing(`k') {
             display as error "sets(): k() must be a positive integer"
             exit 198
         }
@@ -82,9 +91,9 @@ program define _dataprobe_sets, rclass
                     local exp "`ktxt' unexposed per set"
                 }
                 else {
-                    quietly generate byte `bad' = `tg' & `ni' > 1
+                    quietly generate byte `bad' = `tg' & (`ni' > 1 | missing(`index'))
                     local unit "sets"
-                    local what "have more than one `index'"
+                    local what "do not have one nonmissing `index'"
                     local exp "one `index' per set"
                 }
                 quietly count if `bad'

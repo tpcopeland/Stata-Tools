@@ -1,4 +1,4 @@
-*! _dataprobe_ledger Version 2.1.2  2026/12/15
+*! _dataprobe_ledger Version 2.1.3  2026/12/16
 *! Append one dataprobe call's gate records to a QA ledger dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -65,15 +65,16 @@ program define _dataprobe_ledger, rclass
             local _ef_made = 1
             frame `ef' {
                 quietly use `"`file'"', clear
-                foreach v in run seq dataset family label status observed observed_num kind {
-                    capture confirm variable `v'
-                    if _rc {
-                        display as error `"ledger(): `file' is not a dataprobe ledger (no variable `v')"'
+                // Refuse the same invalid rows that dataqa assert rejects.
+                _dataqa_schema, file(`"`file'"') who(ledger)
+                quietly summarize seq if run == `"`run'"', meanonly
+                if r(N) > 0 {
+                    if r(max) >= 2^53 {
+                        display as error "ledger(): the next call number cannot be represented exactly"
                         exit 610
                     }
+                    local seq = strtrim(string(r(max) + 1, "%21.0f"))
                 }
-                quietly summarize seq if run == `"`run'"', meanonly
-                if r(N) > 0 local seq = r(max) + 1
             }
         }
         local stamp = string(clock(c(current_date) + " " + c(current_time), "DMYhms"), ///
@@ -87,7 +88,7 @@ program define _dataprobe_ledger, rclass
                 generate strL run = ""
                 mata: st_sstore(., "run", J(st_nobs(), 1, st_local("run")))
                 generate str19 stamp = "`stamp'"
-                generate long seq = `seq'
+                generate double seq = `seq'
                 generate strL dataset = ""
                 mata: st_sstore(., "dataset", J(st_nobs(), 1, st_local("dataset")))
                 recast strL scope

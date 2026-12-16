@@ -1323,6 +1323,27 @@ capture {
 }
 _dg `=_rc' "minversion(): answers without data, refuses a newer request, and r(version) matches the header"
 
+* An empty macro must not silently disable the minimum-version check.
+foreach route in alone combined {
+    capture noisily {
+        clear
+        local other ""
+        if "`route'" == "combined" {
+            sysuse auto, clear
+            local other "gatesonly expectn(74)"
+            dataprobe, `other' name("minver()") minver(1)
+            assert r(N) == 74 & r(n_passed) == 1
+        }
+        foreach bad in "minversion()" "minver( )" {
+            capture noisily dataprobe, `other' `bad'
+            local rejected = _rc
+            display "`route' `bad' rc=`rejected'"
+            assert `rejected' == 198
+        }
+    }
+    _dg `=_rc' "reject empty minversion() `route'"
+}
+
 * ============================================================
 * 23. gatesonly fast path: same verdicts as the profile (F1)
 * ============================================================

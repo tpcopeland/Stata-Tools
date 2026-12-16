@@ -1,4 +1,4 @@
-*! _datamap_missby Version 2.1.2  2026/12/15
+*! _datamap_missby Version 2.1.3  2026/12/16
 *! Missing counts and shares of a varlist by group
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

@@ -1,4 +1,4 @@
-*! _dataprobe_topvalues Version 2.1.2  2026/12/15
+*! _dataprobe_topvalues Version 2.1.3  2026/12/16
 *! dataprobe topvalues(): a disclosure-safe frequency view of a variable
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)
@@ -273,6 +273,7 @@ program define _dataprobe_topvalues, rclass
     if "`parseonly'" == "" & `n' > 0 return matrix topvalues = `TV'
 end
 
+capture program drop _dataprobe_topvalues_one
 program define _dataprobe_topvalues_one, rclass
     version 16.0
     local _orig_varabbrev = c(varabbrev)
@@ -283,16 +284,21 @@ program define _dataprobe_topvalues_one, rclass
         syntax , SPEC(string) MCELL(integer) MAXFREQ(integer) [SAFE(integer 0) ///
             FLOOR(integer 0) EXCLuded(string) PARSEonly HEADer]
         local 0 `"`spec'"'
-        capture noisily syntax varlist [, MINcell(integer -1) MAX(integer -1) ID(varname)]
+        // Use the effective defaults directly. No supplied integer can
+        // then be mistaken for an omitted option.
+        local default_m = cond(`mcell' > 0, `mcell', 5)
+        capture noisily syntax varlist [, MINcell(integer `default_m') MAX(integer `maxfreq') ID(varname)]
         if _rc {
             local _erc = _rc
             display as error "topvalues(): each entry is varlist [, mincell(#) max(#) id(varname)]"
             exit `_erc'
         }
         local varlist : list uniq varlist
-        local m = `mcell'
-        if `mincell' != -1 local m = `mincell'
-        else if `m' <= 0 local m = 5
+        local m = `mincell'
+        if `m' < 0 {
+            display as error "topvalues(): mincell() cannot be negative"
+            exit 198
+        }
         // the call's mask is a floor: an entry's mincell() below it would
         // list levels that safe, maskrare mincell() or the agent preset
         // withhold (noted once, in the parse pass)
@@ -304,8 +310,7 @@ program define _dataprobe_topvalues_one, rclass
             display as error "topvalues() needs a threshold of 2 or more (m is `m'): a level of 1 row would be listed"
             exit 198
         }
-        local mx = `maxfreq'
-        if `max' != -1 local mx = `max'
+        local mx = `max'
         if `mx' < 1 | missing(`mx') {
             display as error "topvalues(): max() must be 1 or more"
             exit 198

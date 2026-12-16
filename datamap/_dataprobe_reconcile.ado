@@ -1,4 +1,4 @@
-*! _dataprobe_reconcile Version 2.1.2  2026/12/15
+*! _dataprobe_reconcile Version 2.1.3  2026/12/16
 *! dataprobe reconcile(): row, id and total conservation against a saved file
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)
@@ -75,10 +75,17 @@ program define _dataprobe_reconcile, rclass
             exit 198
         }
         local 0 `", `opts'"'
-        capture syntax [, N IDs(string) SUM(string) BY(string) EXPect(string) TOL(real 1e-9)]
+        capture syntax [, N IDs(string) SUM(string) BY(string) EXPect(string) TOL(string)]
         if _rc {
             display as error `"`usage': `spec'"'
             exit 198
+        }
+        if "`tol'" == "" {
+            syntax [, N IDs(string) SUM(string) BY(string) EXPect(string) TOL(real 1e-9)]
+        }
+        else {
+            capture confirm number `tol'
+            if _rc exit 198
         }
         local expect = lower(strtrim("`expect'"))
         if "`expect'" == "" local expect "eq"
@@ -138,6 +145,8 @@ program define _dataprobe_reconcile, rclass
             exit 111
         }
         if "`parseonly'" == "" {
+            _dataprobe_sharetxt `tol' number
+            local ttxt "`r(text)'"
             mata: st_local("fbase", pathrmsuffix(pathbasename(st_local("file"))))
             local m = `mask'
             local nsum : word count `sum'
@@ -313,7 +322,7 @@ program define _dataprobe_reconcile, rclass
                 local ptxt = cond(`ok', "", "  [fails]")
                 display as text "  `qn': " as result "`obs'" as error "`ptxt'"
                 if !`ok' local ++nfail
-                local exp = "memory `_rel' `fbase'" + cond(`issum', ", tol `tol'", "")
+                local exp = "memory `_rel' `fbase'" + cond(`issum', ", tol `ttxt'", "")
                 local msg `"reconcile(`fbase'): `qn' — `obs', expected `exp'"'
                 // under the mask a total is never stored: its difference
                 // over the printed relative rate would give the file's total
@@ -449,7 +458,7 @@ program define _dataprobe_reconcile, rclass
                         }
                         local obs "`gfs' of `G' groups fail"
                         local exp "memory `_rel' `fbase' in every group"
-                        if substr("`q'", 1, 1) == "s" local exp "`exp', tol `tol'"
+                        if substr("`q'", 1, 1) == "s" local exp "`exp', tol `ttxt'"
                         local msg `"reconcile(`fbase'): `qn' by(`by') — `obs', expected `exp'"'
                         frame post `rf' ("reconcile") ("`kind'") (`ok') ("`fbase' `qn' by(`by')") ///
                             ("`qv'") ("") ("`obs'") (`gfn') ("`exp'") (`nscope') ("") ///

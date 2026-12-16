@@ -168,6 +168,11 @@ capture noisily {
     local original_rc=_rc
     assert `original_rc'==198
     qa_state_compare, tag(dm_files)
+    qa_state_snapshot, tag(dm_files)
+    capture noisily dataprobe, gatesonly expectn(40) saving(`"`macval(output)'"')
+    local saving_rc = _rc
+    assert `saving_rc' == 198
+    qa_state_compare, tag(dm_files)
     python: from pathlib import Path; from sfi import Macro; _dm_tree_after={str(p.relative_to(Path(Macro.getLocal("root")))):p.read_bytes() for p in Path(Macro.getLocal("root")).rglob("*") if p.is_file()}; assert _dm_tree_before==_dm_tree_after
 }
 local outcome=_rc
@@ -198,6 +203,11 @@ capture noisily {
     local original_rc=_rc
     assert `original_rc'==610
     qa_state_compare, tag(dm_files)
+    qa_state_snapshot, tag(dm_files)
+    capture noisily dataprobe, gatesonly expectn(40) saving(`"`macval(output)'"')
+    local saving_rc = _rc
+    assert `saving_rc' == 602
+    qa_state_compare, tag(dm_files)
     python: from pathlib import Path; from sfi import Macro; _dm_tree_after={str(p.relative_to(Path(Macro.getLocal("root")))):p.read_bytes() for p in Path(Macro.getLocal("root")).rglob("*") if p.is_file()}; assert _dm_tree_before==_dm_tree_after
 }
 local outcome=_rc
@@ -210,6 +220,47 @@ if `outcome' {
 else {
     local ++pass
     display as result "PASS: dataprobe path_noext"
+}
+
+**# Literal quotes must never redirect a read or a replacement to another file
+local ++tests
+local root ""
+capture noisily {
+    * expect: REFUSED
+    qa_fx_a7_files, clear seed(37) perturb(path_hostile)
+    local root `"`r(root)'"'
+    local plain "`root'/my baseline.dta"
+    local other `"`root'/my "base"line.dta"'
+    qa_fx_a7_labelled, clear seed(37)
+    quietly dataprobe, gatesonly saving(`"`plain'"')
+    quietly dataprobe, gatesonly compare(`"`plain'"')
+    assert r(compare_changed) == 0
+    quietly checksum "`plain'"
+    local before = r(checksum)
+    quietly generate byte extra = 1
+    local bad = 0
+    foreach option in compare diff saving makespec {
+        local rep = cond(inlist("`option'", "saving", "makespec"), ", replace", "")
+        qa_state_snapshot, tag(dm_target)
+        capture noisily dataprobe, gatesonly expectn(40) `option'(`"`macval(other)'"'`rep') warn
+        local rc = _rc
+        qa_state_compare, tag(dm_target)
+        quietly checksum "`plain'"
+        local same = r(checksum) == `before'
+        display as text "`option' embedded quote rc=`rc' plain file unchanged=`same'"
+        if `rc' != 198 | !`same' local ++bad
+    }
+    assert `bad' == 0
+}
+local outcome = _rc
+if `"`root'"' != "" capture noisily qa_fx_a7_cleanup, root(`"`macval(root)'"')
+if `outcome' {
+    local ++fail
+    display as error "FAIL: distinct quoted targets rc=" `outcome'
+}
+else {
+    local ++pass
+    display as result "PASS: distinct quoted targets"
 }
 
 **# datamvp path_hostile

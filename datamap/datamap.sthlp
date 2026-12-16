@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.2  15dec2026}{...}
+{* *! version 2.1.3  16dec2026}{...}
 {vieweralsosee "[D] describe" "help describe"}{...}
 {vieweralsosee "[D] codebook" "help codebook"}{...}
 {vieweralsosee "[R] summarize" "help summarize"}{...}
@@ -378,7 +378,9 @@ sort per variable.
 {opt minc:ell(#)} suppresses any printed count from 1 to {it:#}{bf:-1}: a level
 count, a missing count, the nonmissing {bf:N=}, a missing code, a candidate
 count, a pattern count. The default is {bf:5}; {cmd:mincell(0)} shows every
-count. A suppressed cell reads {bf:suppressed (<}{it:#}{bf:)}.
+count. The dataset total remains visible. The threshold still applies when
+every observation has the same missing code or every value is
+present. A suppressed cell reads {bf:suppressed (<}{it:#}{bf:)}.
 
 {pmore}
 Suppression is complementary. Because the observation count is printed, one
@@ -984,7 +986,7 @@ without the {bf:_recursive} form: {bf:memory}, {bf:single}, {bf:filelist},
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 2.1.2, 2026-12-15{p_end}
+{pstd}Version 2.1.3, 2026-12-16{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

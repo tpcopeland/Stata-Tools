@@ -1,4 +1,4 @@
-*! _dataqa_schema Version 2.1.2  2026/12/15
+*! _dataqa_schema Version 2.1.3  2026/12/16
 *! Check the ledger fields required for run selection and supersession
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -10,20 +10,38 @@ program define _dataqa_schema, nclass
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
     capture noisily {
-        syntax , FILE(string) WHO(string)
+        syntax , FILE(string) WHO(string) [SHARD PROJECT]
         mata: st_local("_show", subinstr(st_local("file"), "{", "{c -(}"))
-        foreach v in run seq dataset family label status kind observed observed_num worker {
-            if "`v'" == "worker" {
-                capture confirm variable worker, exact
-                if _rc continue
-            }
-            local type = cond(inlist("`v'", "seq", "observed_num"), "numeric", "string")
+        // Shards have a fixed schema. Older ledgers may lack later
+        // additions. A merge also checks types of optional columns.
+        local fields run stamp seq dataset scope family label variable grp kind status ///
+            observed observed_num expected n_scope version signature masked mincell ///
+            minshown obs_masked message phase worker
+        local numbers seq observed_num n_scope masked mincell minshown obs_masked
+        local required run seq dataset family label status kind observed observed_num
+        if "`shard'" != "" local required `fields'
+        local have ""
+        if c(k) > 0 unab have : _all
+        local present : list fields & have
+        local check : list required | present
+        foreach v of local check {
+            if "`who'" != "merge" & "`v'" != "worker" & !`: list v in required' continue
+            local type = cond(`: list v in numbers', "numeric", "string")
             capture confirm `type' variable `v', exact
             if _rc {
                 display as error `"dataqa `who': `macval(_show)' is not a dataprobe ledger (expected `type' variable `v')"'
                 exit 610
             }
         }
+        if "`shard'" != "" {
+            local extra : list have - fields
+            if "`extra'" != "" {
+                gettoken x1 : extra
+                display as error `"dataqa `who': `macval(_show)' is not a ledger shard (variable `x1' is not a ledger column)"'
+                exit 610
+            }
+        }
+        if "`project'" != "" quietly keep `present'
         // The diagnostic report includes a row with an unknown call
         // number. _dataqa_latest never uses it to supersede another row.
         quietly count if (missing(seq) & "`who'" != "report") | ///

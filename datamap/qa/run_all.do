@@ -61,7 +61,11 @@ local quick_suites ///
     test_review_map.do ///
     test_review_probe.do ///
     test_review_dataqa.do ///
-    test_review_mvp.do
+    test_review_mvp.do ///
+    test_review_dictionary.do ///
+    test_review_checks.do ///
+    test_review_runs.do ///
+    test_review_missing.do
 
 local core_suites ///
     validation_datamap_precision.do validation_dataqa_writer_precision.do ///
@@ -167,6 +171,20 @@ if "`shard'" != "" {
 }
 
 * One install per lane. Argument 1 remains available to standalone benchmarks.
+* Check every installed program, including helpers a later suite may need.
+tempname manifest
+file open `manifest' using "`pkg_dir'/datamap.pkg", read text
+file read `manifest' line
+local programs ""
+while r(eof) == 0 {
+    if regexm("`macval(line)'", "^[fF] +([a-zA-Z0-9_]+[.]ado) *$") {
+        local programs "`programs' `=regexs(1)'"
+    }
+    file read `manifest' line
+}
+file close `manifest'
+if "`programs'" == "" error 601
+
 local old_plus : sysdir PLUS
 local old_personal : sysdir PERSONAL
 local old_adopath `"$S_ADO"'
@@ -225,10 +243,10 @@ else {
             sysdir set PLUS "`sandbox_plus'"
             sysdir set PERSONAL "`sandbox_personal'"
         }
-        foreach cmd in datamap dataprobe dataqa datamvp {
-            capture quietly findfile `cmd'.ado
+        foreach cmd of local programs {
+            capture quietly findfile `cmd'
             if _rc | strpos(`"`r(fn)'"', "`sandbox_plus'") != 1 {
-                display as error "`suite' left `cmd'.ado outside the install sandbox"
+                display as error "`suite' left `cmd' outside the install sandbox"
                 local suite_rc = 9
             }
         }
@@ -240,6 +258,7 @@ else {
         if `suite_rc' {
             display as error "FAILED: `suite' (rc=`suite_rc')"
             capture log close _all
+            capture quietly ado uninstall datamap
             capture noisily net install datamap, from("`pkg_dir'") replace
             if _rc continue, break
         }

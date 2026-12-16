@@ -1,4 +1,4 @@
-*! _dataprobe_smallcells Version 2.1.2  2026/12/15
+*! _dataprobe_smallcells Version 2.1.3  2026/12/16
 *! dataprobe smallcells(): no released count of 1 to m-1 in a results dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -310,8 +310,11 @@ program define _dataprobe_smallcells, rclass
             if `"`macval(ifexp)'"' != "" {
                 local vtxt `"`macval(vtxt)' if `macval(ifexp)'"'
             }
-            if length(`"`macval(vtxt)'"') > 60 {
-                local vtxt = substr(`"`macval(vtxt)'"', 1, 57) + "..."
+            // The console label may be short, but variable must keep
+            // the entire check for matching in the ledger.
+            local fullspec `"`macval(vtxt)'"'
+            if ustrlen(`"`macval(vtxt)'"') > 60 {
+                local vtxt = usubstr(`"`macval(vtxt)'"', 1, 57) + "..."
             }
             local exptxt "no released count in 1..`m1' (m=`mcell')"
             if `ok' {
@@ -325,7 +328,7 @@ program define _dataprobe_smallcells, rclass
                 (`"`macval(grp)'"') ("`nbs' rows fail") (`onum') ("`exptxt'") ///
                 (`nscope') ("") ("") (`mins') (`om')
             frame `rf': mata: st_sstore(st_nobs(), ("label", "variable", "scope", "msg"), ///
-                (st_local("vtxt"), st_local("vtxt"), st_local("ifexp"), st_local("msg")))
+                (st_local("vtxt"), st_local("fullspec"), st_local("ifexp"), st_local("msg")))
         }
         if "`parseonly'" == "" & `_cm' {
             // ---- 2.1.0 (F7): cells counted on microdata ----
@@ -381,8 +384,11 @@ program define _dataprobe_smallcells, rclass
                 local vtxt `"`macval(vtxt)' if `macval(ifexp)'"'
             }
             local vtxt `"`macval(vtxt)', `macval(subopts)'"'
-            if length(`"`macval(vtxt)'"') > 60 {
-                local vtxt = substr(`"`macval(vtxt)'"', 1, 57) + "..."
+            // The console label may be short, but variable must keep
+            // the entire check for matching in the ledger.
+            local fullspec `"`macval(vtxt)'"'
+            if ustrlen(`"`macval(vtxt)'"') > 60 {
+                local vtxt = usubstr(`"`macval(vtxt)'"', 1, 57) + "..."
             }
             // the floor: one record, as a results table's
             local unit = cond("`id'" != "", "rows or ids", "rows")
@@ -418,7 +424,7 @@ program define _dataprobe_smallcells, rclass
                 (`"`macval(grp)'"') ("`nbs' cells fail") (`onum') ("`exptxt'") ///
                 (`nscope') ("") ("") (`mins') (`om')
             frame `rf': mata: st_sstore(st_nobs(), ("label", "variable", "scope", "msg"), ///
-                (st_local("vtxt"), st_local("vtxt"), st_local("ifexp"), st_local("msg")))
+                (st_local("vtxt"), st_local("fullspec"), st_local("ifexp"), st_local("msg")))
             // the margins audit: a second record
             if "`margins'" != "" {
                 local exp2 "no small cell recoverable from a margin (m=`mcell')"
@@ -473,7 +479,7 @@ program define _dataprobe_smallcells, rclass
                     (`"`macval(grp)'"') ("`nxs' margins exposed") (`onum2') ("`exp2'") ///
                     (`nscope') ("") ("") (`mins2') (`om2')
                 frame `rf': mata: st_sstore(st_nobs(), ("label", "variable", "scope", "msg"), ///
-                    (st_local("lab2"), st_local("vtxt"), st_local("ifexp"), st_local("msg2")))
+                    (st_local("lab2"), st_local("fullspec"), st_local("ifexp"), st_local("msg2")))
             }
         }
     }

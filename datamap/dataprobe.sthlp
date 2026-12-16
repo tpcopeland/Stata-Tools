@@ -257,7 +257,8 @@ counts as one value). A level is listed when it has at least {it:m} rows (and, w
 {opt id()}, at least {it:m} ids) and is among the first {opt max(#)} levels; {opt max()} defaults to
 {opt maxfreq()}. {it:m} is the entry's {opt mincell(#)}, otherwise the call's masking threshold
 ({opt mincell()} or the {cmd:dataqa set} default, then {opt rare()} under {opt maskrare}), otherwise
-5; below 2 it is r(198). {opt topvalues()} masks at {it:m} whether or not {opt maskrare} is
+5. Negative limits are invalid. The effective minimum must be at least
+2 and {opt max()} must be at least 1 (r(198) otherwise). {opt topvalues()} masks at {it:m} whether or not {opt maskrare} is
 given. Under {opt maskrare}, and so under {opt safe} and {cmd:dataqa set agent}, the call's
 masking threshold is a floor: an entry's {opt mincell()} below it is raised to it,
 with a note such as {bf:note: safe raises topvalues() mincell(2) to 5}
@@ -706,8 +707,9 @@ values: {cmd:constant(id: sex dob first_dose)}.
 [{cmd:,} {cmd:k(}{it:#}{cmd:)} {cmd:index(}{it:varname}{cmd:)}]: exposure is 0
 or 1 on every row ({bf:sets(values)}), each set has one exposed row
 ({bf:sets(exposed)}) and {it:k} unexposed rows, or at least one without
-{cmd:k()} ({bf:sets(unexposed)}), and with {cmd:index()} one index date per set
-({bf:sets(index)}).
+{cmd:k()} ({bf:sets(unexposed)}). If specified, {it:k} must be a positive
+integer. With {cmd:index()}, every row of a set must have the same nonmissing
+index date ({bf:sets(index)}).
 
 {phang}
 {opt small:cells(spec)} is a publication gate for a results dataset, one row per
@@ -1212,7 +1214,7 @@ should use {opt bandwarn} instead, so that invariants still halt.
 
 {phang}
 {opt minver:sion(#)} exits with r(198) unless the installed datamap version is at
-least {it:#}. Alone, {cmd:dataprobe, minversion(1.8.0)} needs no data in memory and
+least {it:#}. An empty version number is invalid. Alone, {cmd:dataprobe, minversion(1.8.0)} needs no data in memory and
 returns {cmd:r(version)}; an older copy also exits r(198), because it does not know
 the option, so a do-file can reinstall on a nonzero return code.
 
@@ -1223,7 +1225,9 @@ the option, so a do-file can reinstall on a nonzero return code.
 {help datamap##saving:datamap's saving()} table plus {cmd:varname} and {cmd:dc_class}. The target follows one
 rule in {opt saving()}, {opt compare()}, {opt diff()}, {opt snapshot()}, and {opt makespec()}: a name that
 ends in {opt .dta} (or {cmd:.do}, for {opt makespec()}) or holds a {cmd:/} or {cmd:\} is a file, and any
-other name is a frame. {opt compare()} and {opt diff()} read the frame of that name when
+other name is a frame. Quote a name containing spaces. A double quote
+inside the name itself is refused with {cmd:r(198)}. {opt compare()} and
+{opt diff()} read the frame of that name when
 one exists, and otherwise the file ({it:name} or {it:name}{cmd:.dta}; a {it:name} that ends in {opt .dta}
 is read as given); {opt snapshot()} takes a frame only. The target is checked right
 after the options are parsed, before any profile output: an existing frame

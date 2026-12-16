@@ -1,4 +1,4 @@
-*! _dataprobe_target Version 2.1.2  2026/12/15
+*! _dataprobe_target Version 2.1.3  2026/12/16
 *! Resolve and validate a dataprobe frame-or-file target before profiling
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -58,13 +58,15 @@ program define _dataprobe_target, rclass
             }
             else local tgt `"`macval(s)'"'
         }
-        // quotes are never part of a target (1.x stripped them too)
-        mata: st_local("tgt", strtrim(subinstr(st_local("tgt"), char(34), "")))
+        // gettoken has already removed any surrounding quotes. Removing
+        // literal quotes inside the name would select a different file.
+        mata: st_local("tgt", strtrim(st_local("tgt")))
         if `"`macval(tgt)'"' == "" {
             display as error "`option'() requires a frame name or a file"
             exit 198
         }
-        mata: st_local("_bad", strofreal(strpos(st_local("tgt"), char(96)) > 0 | ///
+        mata: st_local("_bad", strofreal(strpos(st_local("tgt"), char(34)) > 0 | ///
+            strpos(st_local("tgt"), char(96)) > 0 | ///
             strpos(st_local("tgt"), "$") > 0))
         if `_bad' {
             display as error "illegal characters in `option'() target"

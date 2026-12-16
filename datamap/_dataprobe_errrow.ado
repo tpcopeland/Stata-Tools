@@ -1,4 +1,4 @@
-*! _dataprobe_errrow Version 2.1.2  2026/12/15
+*! _dataprobe_errrow Version 2.1.3  2026/12/16
 *! Append one error row to the QA ledger for a dataprobe call that failed
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

@@ -1,4 +1,4 @@
-*! _dataprobe_jumps Version 2.1.2  2026/12/15
+*! _dataprobe_jumps Version 2.1.3  2026/12/16
 *! dataprobe jumps(): implausible jumps between consecutive repeated measures
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -49,7 +49,14 @@ program define _dataprobe_jumps, rclass
             }
         }
         local 0 `", `opts'"'
-        syntax [, RATio(real 10)]
+        syntax [, RATio(string)]
+        if "`ratio'" == "" {
+            syntax [, RATio(real 10)]
+        }
+        else {
+            capture confirm number `ratio'
+            if _rc exit 198
+        }
         if `ratio' <= 1 | missing(`ratio') {
             display as error "jumps(): ratio() must exceed 1"
             exit 198
@@ -87,7 +94,8 @@ program define _dataprobe_jumps, rclass
             local mins = .
             if !`m1' & `nj' >= 1 local mins = `nj'
             if !`m2' & `np' >= 1 local mins = min(`mins', `np')
-            local rtxt = strtrim(string(`ratio', "%12.0g"))
+            _dataprobe_sharetxt `ratio' number
+            local rtxt "`r(text)'"
             local msg `"`pfx'jumps(`val'): `njs' consecutive pairs in `nps' persons differ by more than `rtxt'-fold"'
             if `nt' > 0 {
                 _dataprobe_mcount `nt' `mask'

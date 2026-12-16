@@ -1,4 +1,4 @@
-*! _dataprobe_kwindow Version 2.1.2  2026/12/15
+*! _dataprobe_kwindow Version 2.1.3  2026/12/16
 *! dataprobe keyset() asof()/window(): linkage counts by key and date
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)
@@ -54,10 +54,12 @@ program define _dataprobe_kwindow, rclass
     tempvar dv d2 tp rw cum lst tie nw
     capture noisily {
         syntax , VARS(string) LINK(string) DATES(string) UDATE(name) RES(name) ///
-            [UFRAME(name) SHOW MAXLag(real -1) MAXNone(real -1) MAXMulti(real -1) ///
+            [UFRAME(name) SHOW MAXLag(string) MAXNone(real -1) MAXMulti(real -1) ///
             MAXTies(real -1) MAXStale(real -1) JPAIRS(real 0) PMASK(integer 0) ///
             RF(name) KIND(string) GRP(string) PFX(string) MASK(integer 0) ///
             NSCOPE(real 0) FBASE(string)]
+        // _dataprobe_keyset validates the literal. Keep all its digits here.
+        if "`maxlag'" == "" local maxlag = -1
         local asof = ("`link'" == "asof")
         if "`show'" == "" {
             // ---- compute ----
@@ -288,7 +290,10 @@ program define _dataprobe_kwindow, rclass
                 if !`ok' local ++nfail
                 _dataprobe_sharetxt `thr'
                 local ttxt "`r(text)'"
-                if "`g'" == "stale" local ttxt "`ttxt' at maxlag(`maxlag')"
+                if "`g'" == "stale" {
+                    _dataprobe_sharetxt `maxlag' number
+                    local ttxt "`ttxt' at maxlag(`r(text)')"
+                }
                 local gob = cond(`N' > 0, "`g' `c_`g'' (`p_`g'') of `c_N' rows", "no rows in memory")
                 local gmsg `"`pfx'keyset(`vars'): `head' `fbase' — `gob', expected <= `ttxt'"'
                 frame post `rf' ("keyset") ("`kind'") (`ok') ("`lab' max`gname'") ("`vlist'") ///

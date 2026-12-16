@@ -21,7 +21,6 @@ program define _datamap_sthlp_render, rclass
     version 16.0
     syntax anything(name=files id="help files")
 
-    local files = subinstr(`"`files'"', char(34), "", .)
     local nbad = 0
     local badfiles ""
 
@@ -36,8 +35,11 @@ program define _datamap_sthlp_render, rclass
 
         tempfile render_log
         log off help_render
-        log using "`render_log'", replace text name(_datamap_render)
+        log using "`render_log'", replace text nomsg name(_datamap_render)
         type "`f'", smcl
+        // Flush the final paragraph before closing the capture log. At
+        // wide linesizes the entire paragraph may still be buffered.
+        display as text ""
         log close _datamap_render
         log on help_render
 
@@ -47,7 +49,8 @@ program define _datamap_sthlp_render, rclass
         file open `fh' using "`render_log'", read text
         file read `fh' line
         while r(eof) == 0 {
-            local ++nlines
+            mata: st_local("_nonblank", strofreal(strtrim(st_local("line")) != ""))
+            if `_nonblank' local ++nlines
             // in Mata: a wrapped help line can hold half of a compound
             // quote, which `"`line'"' cannot parse (r(132))
             mata: st_local("_hit", strofreal(regexm(st_local("line"), ///
@@ -80,7 +83,7 @@ capture noisily {
     local sthlps : dir "`pkg_dir'" files "*.sthlp"
     local paths ""
     foreach sthlp of local sthlps {
-        local paths "`paths' `pkg_dir'/`sthlp'"
+        local paths `"`paths' "`pkg_dir'/`sthlp'""'
     }
     local n_sthlp : word count `sthlps'
     * 2.0.0 (2026-11-10): datadict.sthlp is removed with datadict; four
@@ -111,7 +114,7 @@ capture noisily {
     file write `broken_fh' "A directive split across a source newline: {bf:broken" _n
     file write `broken_fh' "directive} renders as literal markup." _n
     file close `broken_fh'
-    _datamap_sthlp_render `broken_help'
+    _datamap_sthlp_render "`broken_help'"
     assert r(nbad) == 1
 }
 if _rc == 0 {

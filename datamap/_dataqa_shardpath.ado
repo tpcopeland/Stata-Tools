@@ -1,4 +1,4 @@
-*! _dataqa_shardpath Version 2.1.2  2026/12/15
+*! _dataqa_shardpath Version 2.1.3  2026/12/16
 *! The per-worker shard file that stands in for a QA ledger (dataqa set worker())
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

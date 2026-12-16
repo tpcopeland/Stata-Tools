@@ -1,4 +1,4 @@
-*! dataprobe Version 2.1.2  2026/12/15
+*! dataprobe Version 2.1.3  2026/12/16
 *! Console QC and expectation-gate command for the datamap package
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -20,7 +20,11 @@ program define dataprobe, rclass
     // ---- minversion() probe: answered before the session is touched ----
     if regexm(strtrim(`"`macval(0)'"'), "^,[ ]*minver(s|si|sio|sion)?[ ]*\(([^)]*)\)[ ]*$") {
         local _req = strtrim(regexs(2))
-        _datamap_version dataprobe, atleast(`"`_req'"')
+        if `"`macval(_req)'"' == "" {
+            display as error "minversion() requires a version number"
+            exit 198
+        }
+        _datamap_version dataprobe, atleast(`"`macval(_req)'"')
         if !r(ok) {
             display as error "dataprobe: datamap `r(version)' is installed; version `r(required)' or later is required"
             exit 198
@@ -65,7 +69,7 @@ program define dataprobe, rclass
     local _outq        = 0
     // syntax reads an explicit nomaskrare as the absence of maskrare, so it
     // is detected here, where it can still override a session default.
-    mata: st_local("_nomask_explicit", strofreal(_datamap_nomask_explicit(st_local("0"))))
+    mata: _dataprobe_explicit_opts(st_local("0"))
     capture noisily {
 
         syntax [anything(name=varlistspec)] [if] [in] , [ ///
@@ -209,6 +213,13 @@ program define dataprobe, rclass
             foreach opt in maxcat maxfreq rare mincell outliers {
                 if ``opt'' == -999999999 & `"`r(`opt')'"' != "" {
                     local `opt' = real(`"`r(`opt')'"')
+                    // Configuration follows the same domain as the
+                    // command line, including the omitted-value sentinel.
+                    if ``opt'' < 0 | missing(``opt'') | ///
+                        ("`opt'" != "outliers" & ``opt'' != floor(``opt'')) {
+                        display as error "config(): invalid value for `opt'"
+                        exit 198
+                    }
                 }
             }
             foreach opt in maskrare nomissing patterns gatesonly onlyflagged {
@@ -383,7 +394,11 @@ program define dataprobe, rclass
         }
 
         // ---- package version (r(version), minversion(), the ledger) ----
-        if `"`minversion'"' != "" {
+        if `_minver_explicit' & `"`macval(minversion)'"' == "" {
+            display as error "minversion() requires a version number"
+            exit 198
+        }
+        if `"`macval(minversion)'"' != "" {
             _datamap_version dataprobe, atleast(`"`minversion'"')
             if !r(ok) {
                 display as error "dataprobe: datamap `r(version)' is installed; version `r(required)' or later is required"
@@ -973,6 +988,9 @@ program define dataprobe, rclass
                 quietly gen byte `byruleind`_k'' = 0
                 _dataprobe_byrule, spec(`"`macval(part)'"') ind(`byruleind`_k'') gid(`byrulegid`_k'')
                 local byrule_lab`_k' `"`r(lab)'"'
+                // A byrule's expression can be identical under different
+                // grouping or ordering variables. Keep both in the gate key.
+                local byrule_scope`_k' "by(`r(byvars)') sort(`r(sortvars)')"
                 mata: st_local("byrule_exp`_k'", st_global("r(exp)"))
                 local rulevars "`rulevars' `byruleind`_k''"
                 // 2.1.0 F9(c): a rule with a group aggregate counts groups
@@ -1419,12 +1437,12 @@ program define dataprobe, rclass
                 unab ecovs : `right'
                 local emin = 1
                 if `"`eopts'"' != "" {
-                    if regexm(`"`eopts'"', "^min\(([^)]*)\)$") local emin = real(strtrim(regexs(1)))
+                    if regexm(`"`eopts'"', "^min\(([^)]*)\)$") local emin = strtrim(regexs(1))
                     else {
                         display as error `"events(): the only suboption is min(#): `macval(part)'"'
                         exit 198
                     }
-                    if missing(`emin') | `emin' < 0 {
+                    if missing(real(`"`emin'"')) | real(`"`emin'"') < 0 {
                         display as error "events(): min() must be a non-negative number"
                         exit 198
                     }
@@ -1459,7 +1477,7 @@ program define dataprobe, rclass
                 local ev_cond`n_ev' "`econd'"
                 local ev_if`n_ev' `"`macval(eif)'"'
                 local ev_covs`n_ev' "`ecovs'"
-                local ev_min`n_ev' = `emin'
+                local ev_min`n_ev' "`emin'"
                 local evvars "`evvars' `evv' `ecovs'"
             }
         }
@@ -2485,6 +2503,8 @@ program define dataprobe, rclass
         if "`nodups'" != "" {
             local _dupvars `_datavars'
             if `"`varlistspec'"' != "" local _dupvars : list _datavars & unionvars
+            // Column order does not change the duplicate test.
+            local _dupkey : list sort _dupvars
             tempvar _dfirst
             _dataprobe_tagrows first `_dfirst' `=cond(`has_groups', "`dc_group'", "")' `_dupvars'
         }
@@ -2605,7 +2625,7 @@ program define dataprobe, rclass
                 local om = r(masked)
                 local mins = cond(`om' | `ndup' < 1, ., `ndup')
                 local msg "`PFX'nodups: `nds' duplicated row(s)"
-                frame post `RF' ("nodups") ("invariant") (`ok') ("") ("") (`"`GP'"') ///
+                frame post `RF' ("nodups") ("invariant") (`ok') ("") ("`_dupkey'") (`"`GP'"') ///
                     ("`nds'") (`onum') ("0 duplicated rows") (`scope_npost') ("") ("`msg'") ///
                     (`mins') (`om')
             }
@@ -2880,7 +2900,7 @@ program define dataprobe, rclass
                 if `byrule_agg`k'' {
                     _dataprobe_byagg post `"`macval(byrule_exp`k')'"' `byrulegid`k'' `byruleind`k'', ///
                         cond(`IF') scopein(`IN') rf(`RF') mask(`_gm') hz(`_hz') nscope(`scope_npost') ///
-                        pfx(`"`PFX'"') grp(`"`GP'"') lab(`"`byrule_lab`k''"')
+                        pfx(`"`PFX'"') grp(`"`GP'"') lab(`"`byrule_lab`k''"') scope("`byrule_scope`k''")
                     continue
                 }
                 quietly count if `IF' & `byruleind`k'' `IN'
@@ -2896,7 +2916,7 @@ program define dataprobe, rclass
                 // expression and message are stored from Mata
                 frame post `RF' ("byrule") ("invariant") (`ok') (`"`byrule_lab`k''"') ///
                     (`"`byrule_lab`k''"') (`"`GP'"') ("`nbs' fail") (`onum') ///
-                    ("") (`scope_npost') ("") ("") (`mins') (`om')
+                    ("") (`scope_npost') ("`byrule_scope`k''") ("") (`mins') (`om')
                 frame `RF': mata: st_sstore(st_nobs(), ("expected", "msg"), (st_local("byrule_exp`k'"), st_local("msg")))
             }
 
@@ -3122,8 +3142,11 @@ program define dataprobe, rclass
                 mask(`_gm') nscope(`nobs')
         }
         forvalues k = 1/`nf_keyset' {
+            frame `RF': local _start = _N + 1
             _dataprobe_keyset, spec(`"`keyset_spec`k''"') rf(`RF') kind(invariant) ///
                 mask(`_gm') nscope(`nobs') datavars(`_datavars')
+            mata: st_local("_ref", _dataprobe_refkey("file", st_global("r(file)")))
+            frame `RF': quietly replace scope = "`_ref'" in `_start'/L
             local _ks_om = `_ks_om' + r(only_master)
             local _ks_ou = `_ks_ou' + r(only_using)
             // W1 (2.0.0): the preflight's matched keys and merge type
@@ -3134,8 +3157,11 @@ program define dataprobe, rclass
             }
         }
         forvalues k = 1/`nf_reconcile' {
+            frame `RF': local _start = _N + 1
             _dataprobe_reconcile, spec(`"`reconcile_spec`k''"') rf(`RF') kind(invariant) ///
                 mask(`_gm') nscope(`nobs') safe(`_safe') excluded(`exclude')
+            mata: st_local("_ref", _dataprobe_refkey("file", st_global("r(file)")))
+            frame `RF': quietly replace scope = "`_ref'" in `_start'/L
             foreach _s in rdn rdi {
                 if r(`_s') < . local _kw_`_s' = cond(missing(`_kw_`_s''), 0, `_kw_`_s'') + r(`_s')
             }
@@ -3277,8 +3303,16 @@ program define dataprobe, rclass
             local _cok = (`compare_n_changed' == 0)
             local _cobs "added `compare_n_added'; dropped `compare_n_dropped'; type `compare_n_type_changed'; class `compare_n_class_changed'"
             local _cmsg = cond(`_cok', "compare: no schema drift", "compare: schema drift detected")
-            frame post `RF' ("compare") ("invariant") (`_cok') ("") ("") ("") ///
-                ("`_cobs'") (`compare_n_changed') ("no schema drift") (`nobs') ("") ///
+            mata: st_local("_ref", _dataprobe_refkey(st_local("_tk_compare"), st_local("_tt_compare")))
+            // Comparing a subset cannot clear a failure on other columns.
+            // A whole-schema rerun still matches after restoring a column.
+            local _sel ""
+            if !inlist(strtrim(`"`varlistspec'"'), "", "*", "_all") {
+                local _sel : list uniq profilevars
+                local _sel : list sort _sel
+            }
+            frame post `RF' ("compare") ("invariant") (`_cok') ("") ("`_sel'") ("") ///
+                ("`_cobs'") (`compare_n_changed') ("no schema drift") (`nobs') ("`_ref'") ///
                 ("`_cmsg'") (.) (0)
         }
         // diff() (2.0.0, F6): the same lines, never a gate
@@ -4563,7 +4597,7 @@ end
 // columns (measured before the substitution, as %-ws would have).
 capture mata: mata drop _dataprobe_dshow()
 capture mata: mata drop _dataprobe_unwrap()
-capture mata: mata drop _datamap_nomask_explicit()
+capture mata: mata drop _dataprobe_explicit_opts()
 capture mata: mata drop _dataprobe_valscalar()
 capture mata: mata drop _dataprobe_frng()
 capture mata: mata drop _dataprobe_bfjoin()
@@ -4573,17 +4607,18 @@ capture mata: mata drop _dataprobe_qshowv()
 capture mata: mata drop _dataprobe_lenvput()
 capture mata: mata drop _dataprobe_lenvget()
 capture mata: mata drop _dataprobe_canon()
+capture mata: mata drop _dataprobe_refkey()
 capture mata: mata drop _dataprobe_sametgt()
 mata:
 // The resolved spelling of file path p, the rule of _datamap_canon() in
 // datamap.ado (Mata in an autoloaded .ado is private to its file, so each
 // file holds its own copy; keep the two in step): made absolute against the
 // working directory (a leading ~ is the home directory), backslashes as
-// slashes, and empty, . and .. segments resolved by text.  Case-folded off
+// slashes, and the parent resolved through the filesystem. Case-folded off
 // Unix.  With dta, a name without an extension gets .dta, as save adds it.
 string scalar _dataprobe_canon(string scalar p, real scalar dta)
 {
-	string scalar here, r, s, lead
+	string scalar here, r, s, lead, parent, leaf
 	string rowvector out
 	real scalar i
 	p = subinstr(strtrim(p), char(92), "/")
@@ -4595,7 +4630,18 @@ string scalar _dataprobe_canon(string scalar p, real scalar dta)
 		}
 	}
 	if (!pathisabs(p)) p = pwd() + "/" + p
-	r = p
+	// Through a linked directory, two different spellings can overwrite
+	// the same dataset.  Keep the trailing slash: Stata 17 treats a final
+	// "sub/.." differently from "sub/../" when changing directories.
+	pathsplit(p, parent, leaf)
+	if (parent != "") {
+		here = pwd()
+		if (_chdir(parent + "/") == 0) {
+			p = pwd() + leaf
+			chdir(here)
+		}
+	}
+	r = subinstr(p, char(92), "/")
 	lead = (substr(r, 1, 1) == "/" ? "/" : "")
 	out = J(1, 0, "")
 	while (r != "") {
@@ -4623,6 +4669,19 @@ string scalar _dataprobe_canon(string scalar p, real scalar dta)
 	if (c("os") != "Unix") r = strlower(r)
 	return(r)
 }
+// Reference gates must distinguish the path, including real extensions
+// (Stata tempfiles can differ only there), without recording the directory
+// in the ledger. Keep the byte length and independent hashes of the path,
+// its reverse and a prefixed copy. Frame names can be recorded directly.
+string scalar _dataprobe_refkey(string scalar kind, string scalar name)
+{
+    string scalar path
+    real rowvector key
+    if (kind == "frame") return("frame(" + name + ")")
+    path = _dataprobe_canon(name, 0)
+    key = (strlen(path), hash1(path), hash1(strreverse(path)), hash1("reference:" + path))
+    return("file(" + invtokens(strtrim(strofreal(key, "%12.0f")), ".") + ")")
+}
 // dataprobe's same-target check over the caller's locals _tk_<opt> (frame,
 // file, dofile or empty) and _tt_<opt> for saving(), snapshot(), makespec()
 // and violations(), plus the ledger and its worker shard. Two destinations
@@ -4648,11 +4707,13 @@ void _dataprobe_sametgt()
 	if (src != "") {
 		src = "file" + char(9) + _dataprobe_canon(src, 0)
 		for (i = 1; i <= 4; i++) {
-			if (key[i] == src) {
-				errprintf("%s() would replace the input dataset %s\n", nm[i], st_local("_tt_" + nm[i]))
-				st_local("_stbad", "1")
-				return
+			if (substr(key[i], 1, 5) != "file" + char(9)) continue
+			if (key[i] != src) {
+				if (!issamefile(substr(src, 6, .), substr(key[i], 6, .))) continue
 			}
+			errprintf("%s() would replace the input dataset %s\n", nm[i], st_local("_tt_" + nm[i]))
+			st_local("_stbad", "1")
+			return
 		}
 	}
 	// the pairs in the order the 2.0.0 check named them
@@ -4878,12 +4939,11 @@ void _dataprobe_valscalar(string scalar src, string scalar sc)
 	st_strscalar(sc, v)
 }
 
-// 1 when the options of command line s (the text after its first comma
-// outside quotes and parentheses) name nomaskrare or an abbreviation of it
-// as an option of their own.  Scanning the whole line read a variable
+// Identify top-level nomaskrare and minversion options, even when syntax
+// returns an empty local. Scanning the whole line read a variable
 // named nomask, or nomask inside an if condition or a suboption's text, as
 // the option, and switched a session's masking off (fail open).
-real scalar _datamap_nomask_explicit(string scalar s)
+void _dataprobe_explicit_opts(string scalar s)
 {
 	real scalar i, n, depth, inq, cq, seen
 	string scalar ch, nx, top
@@ -4926,8 +4986,9 @@ real scalar _datamap_nomask_explicit(string scalar s)
 		}
 		if (seen) top = top + (depth > 0 | ch == "(" | ch == ")" ? " " : ch)
 	}
-	if (!seen) return(0)
-	return(regexm(" " + strlower(top) + " ", "[ ,]nomask(r|ra|rar|rare)?[ ,]"))
+	top = " " + strlower(top) + " "
+	st_local("_nomask_explicit", strofreal(regexm(top, "[ ,]nomask(r|ra|rar|rare)?[ ,]")))
+	st_local("_minver_explicit", strofreal(regexm(top, "[ ,]minver(s|si|sio|sion)?[ ,]")))
 }
 
 // One spec entry, trimmed, without a compound quote that wraps all of it:

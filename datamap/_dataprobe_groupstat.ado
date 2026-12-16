@@ -1,4 +1,4 @@
-*! _dataprobe_groupstat Version 2.1.2  2026/12/15
+*! _dataprobe_groupstat Version 2.1.3  2026/12/16
 *! dataprobe groupstat(): a statistic by group against the pooled value
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

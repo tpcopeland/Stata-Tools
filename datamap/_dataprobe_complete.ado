@@ -1,4 +1,4 @@
-*! _dataprobe_complete Version 2.1.2  2026/12/15
+*! _dataprobe_complete Version 2.1.3  2026/12/16
 *! dataprobe complete(): complete cases over a varlist
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

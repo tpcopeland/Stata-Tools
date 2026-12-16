@@ -94,6 +94,13 @@ program define _fl_cap
     gettoken f 0 : 0
     capture log close _flc
     quietly log using `"`f'"', replace text name(_flc)
+    * Identify the deliberately failing flow in the combined batch log.
+    * Keep its diagnostic text for the content and masking assertions.
+    gettoken first : 0
+    if "`first'" == "expected" {
+        gettoken first 0 : 0
+        display as text "Expected rejection: " _continue
+    }
     capture noisily `macval(0)'
     local rc = _rc
     capture log close _flc
@@ -452,7 +459,7 @@ capture noisily {
     quietly set obs 45
     quietly replace pid = _n
     quietly dataqa flow step s4, flow(up)
-    _fl_cap "`LG'" dataqa flow report, flow(up)
+    _fl_cap "`LG'" expected dataqa flow report, flow(up)
     assert `_rc' == 9
     capture dataqa flow report, flow(up)
     assert _rc == 9
@@ -473,11 +480,11 @@ capture noisily {
     assert `_rc' == 9
     * collect: recorded, rc 0
     dataqa set maskrare mincell(5) ledger("`L'") run(r1) collect
-    _fl_cap "`LG'" dataqa flow report, flow(up)
+    _fl_cap "`LG'" expected dataqa flow report, flow(up)
     assert `_rc' == 0
     mata: assert(_ft_has(st_local("LG"), "collect: the failure is recorded in the ledger"))
-    quietly dataqa flow report, flow(up)
-    assert r(status) == "fail" & r(bad_step) == "s4"
+    capture dataqa flow report, flow(up)
+    assert _rc == 0 & r(status) == "fail" & r(bad_step) == "s4"
     dataqa set maskrare mincell(5) ledger("`L'") run(r1)
     * the fixed rerun replaces s4 and supersedes the failure
     quietly keep in 1/30
@@ -531,7 +538,7 @@ capture noisily {
     mata: assert(_ft_has(st_local("LG"), "will fail this flow"))
     quietly keep if pid <= 20
     quietly dataqa flow step c, flow(rowsup) id(pid)
-    _fl_cap "`LG'" dataqa flow report, flow(rowsup) mincell(5)
+    _fl_cap "`LG'" expected dataqa flow report, flow(rowsup) mincell(5)
     assert `_rc' == 9
     mata: assert(_ft_has(st_local("LG"), "FAIL flow rowsup: step b has more rows than step a"))
     mata: assert(!_ft_has(st_local("LG"), "PASS flow rowsup"))

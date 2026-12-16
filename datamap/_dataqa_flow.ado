@@ -1,4 +1,4 @@
-*! _dataqa_flow Version 2.1.2  2026/12/15
+*! _dataqa_flow Version 2.1.3  2026/12/16
 *! dataqa flow: cohort attrition (CONSORT) steps with disclosure-safe reporting
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -135,6 +135,9 @@ program define _dataqa_flow_step, rclass
             if !_rc {
                 quietly use `"`ff'"', clear
                 _dataqa_flow_schema `"`ff'"'
+                // Restore the writer's storage after compress. Mata stores
+                // into a fixed-width string truncate longer runs and labels.
+                quietly recast strL run label
             }
             else {
                 quietly {

@@ -1,4 +1,4 @@
-*! datamap Version 2.1.2  2026/12/15
+*! datamap Version 2.1.3  2026/12/16
 *! Generate privacy-safe LLM-readable dataset documentation
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -108,12 +108,12 @@ program define datamap, rclass
 			TItle(string) SUBTitle(string) VERsion(string) AUTHor(string) ///
 			DOCDate(string) NOTEs(string) CHANGElog(string) ///
 			COLumns(string asis) COMpact NOSTats NOFReq NOLAbels ///
-			MAXFreq(integer -999999999) MAXCat(integer -999999999) ///
-			MINCell(integer -999999999) UNIQCap(integer -999999999) ///
+			MAXFreq(string asis) MAXCat(string asis) ///
+			MINCell(string asis) UNIQCap(string asis) ///
 			EXClude(string) CONTinuous(string) CATegorical(string) date(string) ///
 			DATESafe DATEFormat(string) ///
 			DETect(string) AUTODETect PANELid(string) SURVIVALvars(string) ///
-			QUality QUality2(string) SAMples(integer -999999999) MISSing(string) ///
+			QUality QUality2(string) SAMples(string asis) MISSing(string) ///
 			PLACEholders(numlist) SAFE Format(string) DATEVars(string)]
 
 		// format() and datevars() with empty parentheses parse as not given;
@@ -124,6 +124,25 @@ program define datamap, rclass
 		foreach _eo of local _emptyo {
 			if strpos("format", "`_eo'") == 1 local _fmt_empty = 1
 			if strlen("`_eo'") >= 5 & strpos("datevars", "`_eo'") == 1 local _dv_empty = 1
+			foreach opt in maxfreq maxcat mincell uniqcap samples {
+				if strpos("`opt'", "`_eo'") == 1 {
+					noisily di as error "option `opt'() incorrectly specified"
+					exit 198
+				}
+			}
+		}
+		// Only an omitted option is eligible for a default. No integer,
+		// including the former sentinel -999999999, denotes omission.
+		foreach opt in maxfreq maxcat mincell uniqcap samples {
+			if `"`macval(`opt')'"' == "" continue
+			// Check integrality below with the config() values so that
+			// integer-valued spellings such as 2.0 and 2e0 remain valid.
+			capture confirm number `macval(`opt')'
+			if _rc {
+				noisily di as error "option `opt'() incorrectly specified"
+				exit 198
+			}
+			local `opt' = ``opt''
 		}
 
 		// 2.0.0: Markdown is the only file format
@@ -153,7 +172,7 @@ program define datamap, rclass
 		}
 
 		// typed on the command line, before config() can set them (safe)
-		local _samp_cmd = (`samples' != -999999999)
+		local _samp_cmd = ("`samples'" != "")
 		// columns() and compact are one choice: the one typed on the command
 		// line overrides the other's config() key (2026-11-17: a config()
 		// compact = yes beside a typed columns() stopped rc 198)
@@ -216,7 +235,7 @@ program define datamap, rclass
 			}
 			foreach opt in maxfreq maxcat mincell samples uniqcap {
 				mata: st_local("cfgval", st_global("r(`opt')"))
-				if ``opt'' == -999999999 & `"`macval(cfgval)'"' != "" {
+				if "``opt''" == "" & `"`macval(cfgval)'"' != "" {
 					mata: st_local("`opt'", strofreal(strtoreal(st_local("cfgval")), "%21.0g"))
 				}
 			}
@@ -254,11 +273,11 @@ program define datamap, rclass
 			else local _exuser `"`_exuser' `_etok'"'
 		}
 		local _exuser = strtrim(`"`_exuser'"')
-		if `maxfreq' == -999999999 local maxfreq = 25
-		if `maxcat' == -999999999 local maxcat = 25
-		if `mincell' == -999999999 local mincell = 5
-		if `samples' == -999999999 local samples = 0
-		if `uniqcap' == -999999999 local uniqcap = 1000
+		if "`maxfreq'" == "" local maxfreq = 25
+		if "`maxcat'" == "" local maxcat = 25
+		if "`mincell'" == "" local mincell = 5
+		if "`samples'" == "" local samples = 0
+		if "`uniqcap'" == "" local uniqcap = 1000
 		// a config() value is read with real(): 2.5 passed on as
 		// mincell(2.5) failed later with a bare syntax error
 		foreach opt in maxfreq maxcat mincell samples uniqcap {
@@ -1189,13 +1208,12 @@ mata:
 // The resolved spelling of file path p, for comparing two paths: made
 // absolute against the working directory (a leading ~ is the home
 // directory), backslashes as slashes, and empty, . and .. segments resolved
-// by text, so ./a, d//a, sub/../a and an absolute spelling of one file are one
-// name.  By text, not by chdir: Mata's pwd() after _chdir("sub/..") still
-// reads .../sub/ (Stata 17, 2026-11-30).  Case-folded off Unix (Windows and
+// through the physical parent directory where it exists, and by text for
+// missing directories.  Case-folded off Unix (Windows and
 // macOS file names are case-insensitive by default).
 string scalar _datamap_canon(string scalar p)
 {
-	string scalar here, r, s, lead
+	string scalar here, r, s, lead, parent, leaf
 	string rowvector out
 	real scalar i
 	p = subinstr(strtrim(p), char(92), "/")
@@ -1207,6 +1225,17 @@ string scalar _datamap_canon(string scalar p)
 		}
 	}
 	if (!pathisabs(p)) p = pwd() + "/" + p
+	// Through a linked directory, two different spellings can overwrite
+	// the same dataset.  Keep the trailing slash: Stata 17 treats a final
+	// "sub/.." differently from "sub/../" when changing directories.
+	pathsplit(p, parent, leaf)
+	if (parent != "") {
+		here = pwd()
+		if (_chdir(parent + "/") == 0) {
+			p = pwd() + leaf
+			chdir(here)
+		}
+	}
 	r = subinstr(p, char(92), "/")
 	lead = (substr(r, 1, 1) == "/" ? "/" : "")
 	out = J(1, 0, "")
@@ -1278,6 +1307,16 @@ void _datamap_destcheck(real scalar n, string scalar srcfile)
 	for (j = 1; j <= rows(src); j++) srcc[j] = _datamap_canon(src[j])
 	for (i = 1; i <= n; i++) {
 		hit = selectindex(srcc :== dst[i])
+		// A source filename can itself be a link to this destination.
+		// New destinations still need the path comparison above.
+		if (!length(hit) & fileexists(dst[i])) {
+			for (j = 1; j <= rows(src); j++) {
+				if (issamefile(src[j], dst[i])) {
+					hit = j
+					break
+				}
+			}
+		}
 		if (length(hit)) {
 			st_local("_dcoll", "2")
 			st_local("_dca", strofreal(i))
@@ -1378,6 +1417,11 @@ string scalar _datamap_emptyopts(string scalar s)
 			opts = 1
 			nm = ""
 			continue
+		}
+		// Stata accepts whitespace between an option and its argument.
+		if (c == " " | c == char(9)) {
+			while (i < n & strpos(" " + char(9), substr(s, i + 1, 1))) i++
+			if (substr(s, i + 1, 1) == "(") continue
 		}
 		if (strpos("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", c)) nm = nm + c
 		else nm = ""

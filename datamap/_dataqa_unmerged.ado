@@ -1,4 +1,4 @@
-*! _dataqa_unmerged Version 2.1.2  2026/12/15
+*! _dataqa_unmerged Version 2.1.3  2026/12/16
 *! Worker shards of a QA ledger that hold rows the ledger does not
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)
@@ -17,14 +17,15 @@
 // is empty) that the ledger does not hold.
 //
 // A shard row is held when the ledger has a row of the same worker equal
-// to it in every column the shard has, seq aside (merge renumbers seq and
-// changes nothing else); rows are matched one to one, so a shard row
+// to it in every column and at the same relative call number within
+// its worker and run (merge renumbers seq but keeps that order).
+// Rows are matched one to one, so a shard row
 // written twice needs two ledger rows.  A merged shard therefore counts as
 // merged for as long as the ledger keeps its rows, and counts again when
 // its worker writes new rows (a rerun) or the ledger loses them (dataqa set
 // replace): merge never deletes or marks a shard, the comparison is made
 // on the content every time.  A file that has the shard name but cannot be
-// read as a shard (no run or worker column) counts as unmerged, with all
+// read as a shard of the named worker counts as unmerged, with all
 // its rows: assert must not pass over a file it cannot read.
 //
 // In a dataqa set worker() session the helper does nothing (r(n_shards) 0):
@@ -89,13 +90,17 @@ program define _dataqa_unmerged, rclass
                     frame `S' {
                         capture quietly use `"`f`i''"', clear
                         if _rc local _miss = -1
-                        else {
-                            capture confirm string variable run, exact
-                            local _r1 = _rc
-                            capture confirm string variable worker, exact
-                            if _rc | `_r1' local _miss = -1
+                        else if _N {
+                            // A partial projection or a renamed shard is
+                            // not evidence that merge has read this file.
+                            capture _dataqa_schema, file(`"`f`i''"') who(merge) shard
+                            if _rc local _miss = -1
+                            else {
+                                quietly count if worker != "`w`i''"
+                                if r(N) local _miss = -1
+                            }
                         }
-                        if `_miss' == 0 & `"`macval(run)'"' != "" {
+                        if `_miss' == 0 & _N & `"`macval(run)'"' != "" {
                             mata: st_dropobsif(st_sdata(., "run") :!= st_local("run"))
                         }
                         if `_miss' == -1 {
@@ -163,34 +168,58 @@ real scalar _dataqa_umname(string scalar f, string scalar stem)
 // one frame than the other gives a key that matches nothing
 string colvector _dataqa_umkeys(string rowvector c)
 {
-	string colvector k
-	real scalar j
-	// no rows (a ledger with no row of the run): no keys; st_data() of
-	// zero rows does not conform to the column of keys
+	string colvector k, x
+	string matrix group
+	real colvector seq, o, rank
+	real rowvector prev
+	real scalar i, j
+	transmorphic calls
 	if (st_nobs() == 0) return(J(0, 1, ""))
-	k = J(st_nobs(), 1, "")
+	// Give every distinct call its dense rank within worker and run.
+	// The same rows in a different call order can reverse a gate's
+	// latest status. A mere offset from other workers is harmless.
+	seq = st_data(., "seq")
+	group = st_sdata(., ("run", "worker"))
+	o = order(seq, 1)
+	rank = J(rows(o), 1, .)
+	calls = asarray_create("string", 2)
+	asarray_notfound(calls, (0, 0))
+	for (j = 1; j <= rows(o); j++) {
+		i = o[j]
+		prev = asarray(calls, group[i,.])
+		rank[i] = prev[2] + (prev[1] != seq[i])
+		asarray(calls, group[i,.], (seq[i], rank[i]))
+	}
+	k = strofreal(rank, "%21x")
 	for (j = 1; j <= cols(c); j++) {
-		if (st_isstrvar(c[j])) k = k :+ char(31) :+ "s" :+ st_sdata(., c[j])
-		else k = k :+ char(31) :+ "n" :+ strofreal(st_data(., c[j]), "%21x")
+		// Ledger text itself can contain any delimiter.
+		if (st_isstrvar(c[j])) {
+			x = st_sdata(., c[j])
+			k = k :+ "s" :+ strofreal(strlen(x), "%21.0f") :+ ":" :+ x
+		}
+		else k = k :+ "n" :+ strofreal(st_data(., c[j]), "%21x")
 	}
 	return(k)
 }
 // rows of the shard in the current frame that frame lf (the ledger) does
-// not hold: matched one to one on every shard column but seq, which must
-// be a ledger column too (a column the ledger lacks holds nothing)
+// not hold. Match the shard columns and the rank of each call. If the
+// ledger holds extra rows for this worker and run, it contains a stale
+// version of the run and its extra calls could hide an active failure.
 real scalar _dataqa_umcount(string scalar lf)
 {
 	string scalar cur
 	string rowvector cl
 	string colvector sk, lk
+	string matrix sg, lg
 	real scalar i, n, miss, j
-	transmorphic A
+	transmorphic A, balance
 	cur = st_framecurrent()
 	cl = J(1, 0, "")
 	for (j = 1; j <= st_nvar(); j++) {
 		if (st_varname(j) != "seq") cl = cl, st_varname(j)
 	}
 	sk = _dataqa_umkeys(cl)
+	sg = st_sdata(., ("run", "worker"))
 	n = rows(sk)
 	st_framecurrent(lf)
 	for (j = 1; j <= cols(cl); j++) {
@@ -200,13 +229,21 @@ real scalar _dataqa_umcount(string scalar lf)
 		}
 	}
 	lk = _dataqa_umkeys(cl)
+	lg = st_sdata(., ("run", "worker"))
 	st_framecurrent(cur)
 	A = asarray_create()
 	asarray_notfound(A, 0)
-	for (i = 1; i <= rows(lk); i++) asarray(A, lk[i], asarray(A, lk[i]) + 1)
+	balance = asarray_create("string", 2)
+	asarray_notfound(balance, 0)
+	for (i = 1; i <= rows(lk); i++) {
+		asarray(A, lk[i], asarray(A, lk[i]) + 1)
+		asarray(balance, lg[i,.], asarray(balance, lg[i,.]) + 1)
+	}
+	for (i = 1; i <= n; i++) asarray(balance, sg[i,.], asarray(balance, sg[i,.]) - 1)
 	miss = 0
 	for (i = 1; i <= n; i++) {
-		if (asarray(A, sk[i]) > 0) asarray(A, sk[i], asarray(A, sk[i]) - 1)
+		if (asarray(balance, sg[i,.]) > 0) miss++
+		else if (asarray(A, sk[i]) > 0) asarray(A, sk[i], asarray(A, sk[i]) - 1)
 		else miss++
 	}
 	return(miss)

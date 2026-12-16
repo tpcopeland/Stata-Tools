@@ -1,4 +1,4 @@
-*! datamvp Version 2.1.2  2026/12/15
+*! datamvp Version 2.1.3  2026/12/16
 *! Fork of mvpatterns 2.0.0 by Jeroen Weesie (STB-61: dm91)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Missing value pattern analysis with enhanced features
@@ -124,6 +124,17 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
     set varabbrev off
     capture noisily {
 
+    // Validate supplied numbers with Stata's own parser before the
+    // defaults below can turn an explicit -999999999 into an omission.
+    syntax [anything(everything)] [, MINMissing(integer 0) MAXMissing(integer 0) ///
+        TOP(integer 0) GROUPgap(real 0) MINCell(integer 0) *]
+    foreach opt in minmissing maxmissing top groupgap mincell {
+        if ``opt'' < 0 | missing(``opt'') {
+            di as err "`opt'() must be non-negative"
+            exit 198
+        }
+    }
+
     syntax [varlist] [if] [in] [, ///
         Minfreq(integer 1)      /// minimum frequency to display
         noTable                 /// suppress variable table
@@ -176,6 +187,9 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
         SAFE                    /// agent-safe preset (2.0.0)
     ]
 
+    // Overlapping ranges or wildcards must not count the same cell twice.
+    local varlist : list uniq varlist
+
     * Session defaults from dataqa set: explicit option > session default
     // an explicit nomaskrare turns the session masking off, mincell() included
     local _safe = ("`safe'" != "")
@@ -197,10 +211,6 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
         }
     }
     if `mincell' == -999999999 local mincell = 0
-    if `mincell' < 0 {
-        di as err "mincell() must be non-negative"
-        exit 198
-    }
     * safe (2.0.0, U2): maskrare with mincell(5) (a larger value wins), the
     * likely identifiers left out of the varlist (_datamap_idnames, the rule
     * datamap's exclude(auto) reads), no identifier, date or text holding a
@@ -248,14 +258,6 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
 
     if `minfreq' < 1 {
         di as err "minfreq() must be at least 1"
-        exit 198
-    }
-    if `_user_minmissing' & `minmissing' < 0 {
-        di as err "minmissing() must be non-negative"
-        exit 198
-    }
-    if `_user_maxmissing' & `maxmissing' < 0 {
-        di as err "maxmissing() must be non-negative"
         exit 198
     }
     if !`_user_minmissing' local minmissing = -1
@@ -363,10 +365,6 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                 exit 111
             }
         }
-    }
-    if `groupgap' < 0 | missing(`groupgap') {
-        di as err "groupgap() must be non-negative"
-        exit 198
     }
 
     * Validate top() option
@@ -574,7 +572,10 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
     if `N' < `_N_before' {
         local _gbo = strtrim("`gby' `over'")
         local _ndrop = `_N_before' - `N'
-        if `_m' > 0 & `_ndrop' < `_m' local _ndrop "<`_m'"
+        if `_m' > 0 & `_ndrop' < `_m' {
+            local _ndrop "<`_m'"
+            local _anymask = 1
+        }
         di as txt "note: `_ndrop' observation(s) with missing `_gbo' excluded from the analysis"
     }
     if `N' == 0 {
@@ -773,7 +774,15 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
         return scalar N_patterns_pooled = 0
         return scalar mincell = `_m'
         return scalar maskrare = ("`maskrare'" != "")
-        return scalar masked = 0
+        return scalar masked = `_anymask'
+        if "`gby'" != "" {
+            return local gby "`gby'"
+            return local gby_levels `"`macval(gby_levels)'"'
+        }
+        if "`over'" != "" {
+            return local over "`over'"
+            return local over_levels `"`macval(over_levels)'"'
+        }
         if "`origvarlist'" != "" {
             return local varlist_nomiss "`origvarlist'"
         }
@@ -962,12 +971,14 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
             replace `isf' = 0 if `mv_n' > `maxmissing' & `isf' & `touse'
         }
 
-        * Sort patterns
+        * Use the same tie order for the table and both pattern graphs.
+        local pattie "`mv_n' `mv_patt'"
         if "`ascending'" != "" {
-            gsort `ng' -`mv_n' `mv_patt'
+            local pattie "-`mv_n' `mv_patt'"
+            gsort `ng' `pattie'
         }
         else {
-            gsort -`ng' `mv_n' `mv_patt'
+            gsort -`ng' `pattie'
         }
 
         * Generate percent and cumulative
@@ -1704,6 +1715,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                     local _gmask `_gmask' `_gk'
                     local _ngmask = `_ngmask' + `_gk'
                 }
+                if `_ngmask' > 0 local _anymask = 1
             }
 
             * Adjust label size based on number of variables
@@ -1774,6 +1786,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                                 (`nlev' - `nmisslev' >= 1 & `nlev' - `nmisslev' < `_m')) {
                                 local pctlev = .
                                 local ++_ngmask
+                                local _anymask = 1
                             }
                             * Load tempfile, update, save back
                             if !`_allnum' use `gby_tempdata', clear
@@ -1868,6 +1881,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                                 (`nlev' - `nmisslev' >= 1 & `nlev' - `nmisslev' < `_m')) {
                                 local pctlev = .
                                 local ++_ngmask
+                                local _anymask = 1
                             }
                             * Load tempfile, update, save back
                             if !`_allnum' use `over_tempdata', clear
@@ -2040,6 +2054,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                         if `maxmissing' >= 0 keep if `mv_n' <= `maxmissing'
                         count if `_g_ng' < `_m'
                         local _npwh = r(N)
+                        if `_npwh' > 0 local _anymask = 1
                         drop if `_g_ng' < `_m'
                     }
 
@@ -2054,7 +2069,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                     * Break frequency ties in the table's order.
                     local _different = 0
                     if _N {
-                        gsort `gby_grp' -`_g_ng' `mv_n' `mv_patt'
+                        gsort `gby_grp' -`_g_ng' `pattie'
                         by `gby_grp': gen long `_g_ord' = _n
                         keep if `_g_ord' <= `top'
                         gen str12 `_g_pid' = "P" + strtrim(string(`_g_ord', "%10.0f"))
@@ -2123,7 +2138,7 @@ program define _datamvp_run, rclass byable(recall) sortpreserve
                     qui {
                         * the table's order, so ties at the top() cut are
                         * drawn in the order the table lists them
-                        gsort -`ng' `mv_n' `mv_patt'
+                        gsort -`ng' `pattie'
                         keep in 1/`npat_graph'
                         * only the plotted columns: a user variable named
                         * patorder or patid would block the gen below
@@ -2512,11 +2527,11 @@ capture mata: mata drop _datamvp_str_levels()
 capture mata: mata drop _datamvp_pieces()
 capture mata: mata drop _datamvp_rjust()
 mata:
-// As in _datamap_canon(), resolve .. lexically. Mata's pwd() after a
-// directory change to "sub/.." can retain "sub" in the path on Stata 17.
+// Resolve an existing directory before folding ".." so a link and its
+// target cannot give the same file two different comparison keys.
 string scalar _datamvp_savepath(string scalar file, string scalar suffix)
 {
-    string scalar p, here, segment
+    string scalar p, here, segment, parent, leaf, prefix
     string rowvector parts
     real scalar j
     if (file == "") return("")
@@ -2531,6 +2546,16 @@ string scalar _datamvp_savepath(string scalar file, string scalar suffix)
     }
     if (!pathisabs(p)) p = pwd() + "/" + p
     p = subinstr(p, char(92), "/")
+    pathsplit(p, parent, leaf)
+    if (parent != "") {
+        here = pwd()
+        // A trailing slash keeps a final ".." in the directory on Stata 17.
+        if (_chdir(parent + "/") == 0) {
+            p = pwd() + leaf
+            chdir(here)
+        }
+    }
+    prefix = (substr(p, 1, 1) == "/" ? "/" : "")
     parts = J(1, 0, "")
     while (p != "") {
         j = strpos(p, "/")
@@ -2550,17 +2575,22 @@ string scalar _datamvp_savepath(string scalar file, string scalar suffix)
         }
         parts = parts, segment
     }
-    p = invtokens(parts, "/")
+    p = prefix + invtokens(parts, "/")
     return(c("os") == "Unix" ? p : ustrlower(p))
 }
 
 void _datamvp_checkpaths(real scalar savefile)
 {
     string scalar src, patterns, plot
+    real scalar hit
     src = _datamvp_savepath(c("filename"), ".dta")
     patterns = (savefile ? _datamvp_savepath(st_local("save"), ".dta") : "")
     plot = _datamvp_savepath(st_local("_gfile"), ".gph")
-    st_local("_sourcehit", strofreal(src != "" & (src == patterns | src == plot)))
+    // Also protect a source opened through a link to an existing file.
+    hit = (src != "" & (src == patterns | src == plot))
+    if (src != "" & patterns != "" & !hit) hit = issamefile(src, patterns)
+    if (src != "" & plot != "" & !hit) hit = issamefile(src, plot)
+    st_local("_sourcehit", strofreal(hit))
     st_local("_outputhit", strofreal(savefile & patterns == plot))
 }
 

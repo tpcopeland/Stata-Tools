@@ -1,4 +1,4 @@
-*! _dataqa_outputok Version 2.1.2  2026/12/15
+*! _dataqa_outputok Version 2.1.3  2026/12/16
 *! Reject output paths that would overwrite a working ledger
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -20,7 +20,8 @@ program define _dataqa_outputok, nclass
         mata: st_local("caller", st_global("c(filename)"))
         if `"`macval(caller)'"' != "" {
             _dataqa_canon `"`macval(caller)'"'
-            if `"`macval(dest)'"' == `"`r(path)'"' {
+            mata: st_local("alias", strofreal(_dataqa_samefile(st_local("caller"), st_local("dest"))))
+            if `alias' | `"`macval(dest)'"' == `"`r(path)'"' {
                 display as error "`cmd': output would overwrite the dataset in memory"
                 exit 602
             }
@@ -45,7 +46,9 @@ program define _dataqa_outputok, nclass
                 // The sibling flow file holds exact counts for every run.
                 _dataqa_shardpath `"`source'"', worker(x)
                 local flow `"`r(flowfile)'"'
-                if `"`source'"' == `"`dest'"' | `"`flow'"' == `"`dest'"' {
+                mata: st_local("alias", strofreal(_dataqa_samefile(st_local("source"), st_local("dest"))))
+                if !`alias' mata: st_local("alias", strofreal(_dataqa_samefile(st_local("flow"), st_local("dest"))))
+                if `alias' | `"`source'"' == `"`dest'"' | `"`flow'"' == `"`dest'"' {
                     display as error "`cmd': output would overwrite a working ledger, shard, or flow file"
                     exit 602
                 }
@@ -60,8 +63,9 @@ end
 // Resolve a file name for comparison: relative to c(pwd), "." segments
 // removed and "dir/.." folded.  On Windows "\" is a separator (elsewhere
 // it is a character of the name).  On Windows and macOS, whose file systems
-// ignore case by default, the result is lower-cased.  It does not see
-// through a symbolic link or a mapped drive.  Returns r(path).
+// ignore case by default, the result is lower-cased. Resolve existing
+// directories before folding path segments. Links to the file itself
+// and mapped drives can still have distinct paths. Returns r(path).
 capture program drop _dataqa_canon
 program define _dataqa_canon, rclass
     version 16.0
@@ -76,6 +80,7 @@ program define _dataqa_canon, rclass
         local home : env HOME
         local p = `"`home'"' + substr(`"`macval(p)'"', 2, .)
     }
+    mata: st_local("p", _dataqa_parent(st_local("p")))
     local isabs = (substr(`"`macval(p)'"', 1, 1) == "/") | regexm(`"`macval(p)'"', "^[A-Za-z]:/")
     if !`isabs' local p `"`macval(pwd)'/`macval(p)'"'
     local pre ""
@@ -119,4 +124,30 @@ program define _dataqa_canon, rclass
     }
     if `win' | c(os) == "MacOSX" local out = ustrlower(`"`macval(out)'"')
     return local path `"`macval(out)'"'
+end
+
+// Resolve a directory link even when the file has not been created yet.
+// A trailing slash makes _chdir() honor a final ".." directory segment.
+capture mata: mata drop _dataqa_parent()
+capture mata: mata drop _dataqa_samefile()
+mata:
+// Stata 17 mis-evaluates issamefile() nested inside st_local().
+// Materialize its scalar before converting it for the caller.
+real scalar _dataqa_samefile(string scalar a, string scalar b)
+{
+    real scalar same
+    same = issamefile(a, b)
+    return(same)
+}
+string scalar _dataqa_parent(string scalar p)
+{
+    string scalar here, parent, leaf, dir
+    pathsplit(p, parent, leaf)
+    if (parent == "") return(p)
+    here = pwd()
+    if (_chdir(parent + "/") != 0) return(p)
+    dir = pwd()
+    chdir(here)
+    return(dir + leaf)
+}
 end

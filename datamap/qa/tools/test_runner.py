@@ -10,6 +10,17 @@ import subprocess
 import tempfile
 
 
+def check_negative_controls(log):
+    """Expected gate rejections must not look like failures of the QA run."""
+    assert re.search(r"^RESULT: test_dataprobe_v200 .*fail=0$", log, re.M)
+    assert re.search(r"^RESULT: test_datamap_v210_flowshards .*fail=0$", log, re.M)
+    nested = re.findall(r"^r\(9\);\s+end of do-file", log, re.M)
+    flows = re.findall(r"^FAIL flow .*", log, re.M)
+    assert not (nested or flows), (len(nested), flows)
+    assert len(re.findall(r"^.+: do rc 9 .*dta rc 9 ", log, re.M)) == 15
+    assert len(re.findall(r"^Expected rejection: FAIL flow ", log, re.M)) == 3
+
+
 def main():
     package = Path(__file__).resolve().parents[2]
     with tempfile.TemporaryDirectory() as work:
@@ -33,7 +44,11 @@ def main():
             "shadow": 'mkdir rogue\ncopy "../dataprobe.ado" "rogue/dataprobe.ado"\nadopath ++ "`c(pwd)\'/rogue"',
             "duplicate": 'local qa_result "RESULT: duplicate tests=1 pass=0 fail=1"\ninclude _qa_result.do',
             "helper": 'mkdir rogue2\ncopy "../_datamap_idnames.ado" "rogue2/_datamap_idnames.ado"\nadopath ++ "`c(pwd)\'/rogue2"',
-            "last": 'quietly findfile dataprobe.ado\nassert !strpos("`r(fn)\'", "/rogue/")',
+            "missing": 'quietly findfile _datamap_idnames.ado\nerase "`r(fn)\'"',
+            "last": (
+                'quietly findfile dataprobe.ado\nassert !strpos("`r(fn)\'", "/rogue/")\n'
+                'quietly findfile _datamap_idnames.ado\nassert strpos("`r(fn)\'", "`2\'") == 1'
+            ),
         }
         names = " ".join(f"{key}.do" for key in cases)
         source = runner.read_text()
@@ -53,9 +68,38 @@ def main():
                        timeout=900, check=False)
         log = (qa / "run_all.log").read_text()
         result = re.findall(r"^RESULT: run_all_quick .*", log, re.M)
-        assert result == ["RESULT: run_all_quick tests=7 pass=2 fail=5"], (result, log[-1000:])
+        assert result == ["RESULT: run_all_quick tests=8 pass=2 fail=6"], (result, log[-1000:])
         assert re.search(r"^r\(1\);", log, re.M), log[-500:]
-        assert "RESULT: last tests=1 pass=1 fail=0" in log
+        assert re.search(r"^FAILED: missing.do ", log, re.M), log[-1500:]
+        assert re.search(r"^PASSED: last.do$", log, re.M), log[-1500:]
+        # Render the actual help under a checkout path containing spaces,
+        # then verify that an empty file cannot pass on the log header alone.
+        spaced = root / "checkout with spaces" / "datamap"
+        shutil.copytree(qa.parent, spaced)
+        render_cmd = [*command[:-2], "test_help_render.do"]
+        if os.environ.get("STATA_SLOT"):
+            render_cmd[2] = str(spaced / "qa")
+        render_log = spaced / "qa" / "test_help_render.log"
+        render_results = []
+        # The documentation suite runs with linesize 255. Check the
+        # broken-markup control under both default and wide output.
+        for case in ("default", "wide", "empty"):
+            if case == "wide":
+                with (spaced / "qa" / "profile.do").open("a") as profile:
+                    profile.write("set linesize 255\n")
+            if case == "empty":
+                (spaced / "dataqa.sthlp").write_text("")
+            render_log.unlink(missing_ok=True)
+            subprocess.run(render_cmd, cwd=spaced / "qa",
+                           env=dict(os.environ, TMPDIR=str(root / "tmp")),
+                           timeout=900, check=False)
+            contents = render_log.read_text()
+            render_results.extend(re.findall(r"^RESULT: test_help_render .*", contents, re.M))
+        assert render_results == [
+            "RESULT: test_help_render tests=2 pass=2 fail=0",
+            "RESULT: test_help_render tests=2 pass=2 fail=0",
+            "RESULT: test_help_render tests=2 pass=1 fail=1",
+        ], render_results
         # Timing suites must run their fixture checks even on fast machines.
         broken = runner.read_text()
         start = broken.index("local benchmark_suites")
@@ -138,6 +182,19 @@ def main():
         assert guard.read_text() == "unrelated file"
         assert not list((root / "tmp").glob("St*_plus"))
         assert not list((root / "tmp").glob("St*_personal"))
+        leftovers = [p.name for p in (root / "tmp").iterdir()
+                     if p.name.endswith("_qa") or p.suffix == ".md" and p != guard]
+        assert not leftovers, leftovers
+        # Check the combined batch log, including the two real suites'
+        # intentionally failing generated do-files and flow gates.
+        runner.write_text(source[:start] + "local quick_suites test_dataprobe_v200.do "
+                          "test_datamap_v210_flowshards.do\n" + source[end:])
+        (qa / "run_all.log").unlink(missing_ok=True)
+        subprocess.run(command, cwd=qa, env=dict(os.environ, TMPDIR=str(root / "tmp")),
+                       timeout=900, check=True)
+        log = (qa / "run_all.log").read_text()
+        assert "RESULT: run_all_quick tests=2 pass=2 fail=0" in log, log[-1000:]
+        check_negative_controls(log)
         print("Runner caught broken suites and verified recovery, sharding, and direct runs.")
 
 

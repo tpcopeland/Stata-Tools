@@ -1,4 +1,4 @@
-*! _datamap_classify Version 2.1.2  2026/12/15
+*! _datamap_classify Version 2.1.3  2026/12/16
 *! Shared classification engine for datamap and dataprobe
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -383,7 +383,8 @@ program define _datamap_classify, rclass
             local nmiss = r(N)
             local pctmiss = 0
             if `obs' > 0 {
-                local pctmiss = round(100 * `nmiss' / `obs', 0.1)
+                // Round a decimal tie once, half up, as in the document.
+                local pctmiss = floor((2000 * `nmiss' + `obs') / (2 * `obs')) / 10
             }
 
             local isexcluded = 0

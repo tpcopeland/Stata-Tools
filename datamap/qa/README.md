@@ -20,7 +20,7 @@ For parallel runs, use two independent scratch copies of the repository, each wi
 
 - `test_*` files contain functional and regression coverage; `validation_*` files contain hand-computable known-answer and invariant checks; `crossval_*` is reserved for an independent external implementation; `benchmark_*` is reserved for timing and is never a correctness gate.
 - Every runnable suite ends with exactly one `RESULT: <name> tests=N pass=N fail=N` sentinel and exits nonzero when a check fails. The full lane permits no skips.
-- The runner checks each suite's return code and reconciles its result against the suite name and counts. It checks all four commands against the sandbox after each suite and restores the working directory, install directories and search path on drift. Each `TIME` line gives elapsed seconds.
+- The runner checks each suite's return code and reconciles its result against the suite name and counts. It checks all installed commands and helpers against the sandbox after each suite and restores the working directory, install directories and search path on drift. Each `TIME` line gives elapsed seconds.
 - Paths derive from `c(pwd)`; no suite uses a machine-local path.
 - `test_dataprobe_v1105.do` calls Stata's Python integration with `scipy` (`scipy.optimize.milp`) for its disclosure oracle, `_dataprobe_oracle_v1105.py` in this directory; without them the suite fails rather than skipping.
 - Most test data are generated at runtime from built-in or seeded synthetic data; `qa/data/` holds tracked `.dta` and Markdown fixtures (`test_cohort`, `test_panel`, `test_small`, and others) that some suites read.
@@ -33,6 +33,10 @@ For parallel runs, use two independent scratch copies of the repository, each wi
 
 | File | Covers |
 |------|--------|
+| `test_review_dictionary.do` | Small datasets, suppressed missing codes and numeric text, threshold validation and linked directory aliases. |
+| `test_review_checks.do` | Gate identity, exact thresholds, matched sets, reference files and invalid ledgers. |
+| `test_review_runs.do` | Full-data and subset reruns, shard order and schema, compressed flows and release copies. |
+| `test_review_missing.do` | Repeated variables, pattern ties, masked graphs and notes, invalid limits and output aliases. |
 | `test_profile_lifecycle.do` | Restored samples, overwritten reports and frames, agreement between public and private ledger commands, and config keys across successive loads. |
 | `test_review_map.do` | Safe text, rare counts, long Unicode variable names, date protection and input-file preservation. |
 | `test_review_probe.do` | Singleton groups, exact gate thresholds, stored identifiers and output paths. |
@@ -118,7 +122,7 @@ For parallel runs, use two independent scratch copies of the repository, each wi
 | `test_datamvp_graph_text.do` | Rendered graph text read back from exported SVG: `title()` and `subtitle()` drawn without their own quote marks in all eight graph forms (plain, compound, embedded quotes, macro-built `$`/backtick text, several lines, unquoted, empty); `varlabels` on bar, grouped, stacked, matrix, and correlation axes and keys, including hostile, duplicate, and long labels; compound-quoted `gby()` value labels kept literally; bar order and each label beside its own bar; `title()`/`subtitle()` suboptions (size, colour, position, ring, span, suboptions with no text) matched element for element against the native option passed through `graphoptions()` on bar, faceted, stacked, `over()`, patterns, matrix, and correlation graphs; `varlabels` refusals. |
 | `test_datamvp_oracle.do` | Hand-computable missing-pattern counts, filters, ordering, and monotonicity. |
 | `test_regressions.do` | Collision safety, strict graph parsing, return preservation, quoted paths and metadata, stable memory identity, and separate output. |
-| `test_help_render.do` | Help-file rendering and a literal-SMCL positive control. |
+| `test_help_render.do` | Checks that each help file produces text and detects literal SMCL in the last paragraph, including under wide output. |
 
 ### Validation suites
 
@@ -145,7 +149,7 @@ For parallel runs, use two independent scratch copies of the repository, each wi
 | `_datamap_qa_install.do` | Shared installation for a lane and private setup for a direct suite. |
 | `_qa_result.do` | Report the suite totals to the log and runner, restoring direct-run directories. |
 | `_qa_lifecycle.do` | Vendored helper for checking results after an estimate is restored. |
-| `tools/test_runner.py` | Standalone runner fault injection and shard coverage check. Run with `python3 tools/test_runner.py`. |
+| `tools/test_runner.py` | Fault injection for suite receipts, helper loss, help rendering, cleanup and shard coverage. Checks that expected gate refusals are distinguishable from suite failures in the combined log. Run with `python3 tools/test_runner.py`. |
 | `_qa_state.do` | Vendored session fingerprints used by the current-release regression suite. |
 | `_qa_md.do` | Mata readers for datamap's Markdown: `qa_md_contains` (substring or whole-line count), `qa_md_nlines`, `qa_md_rows` (Variables-table rows by variable, last cell and Missing cell), `qa_md_levels` (the level list of one variable, value:count pairs), `qa_md_regex`. A Stata macro holding a line that ends in a backtick (every 2.0.0 document has them) stops with r(132) or r(198); lines over 32,768 bytes arrive as consecutive chunks (see the file header), so size-sensitive checks use short rows. |
 | `_qa_parity.do` | Vendored report/metadata privacy parity assertions used by the current-release regression suite. |
@@ -161,11 +165,11 @@ For parallel runs, use two independent scratch copies of the repository, each wi
 
 | File | Coverage | Lanes |
 | --- | --- | --- |
-| `validation_datamap_fixture_contract.do` | Canonical fixture truth and hostile contracts | core/full |
+| `validation_datamap_fixture_contract.do` | Canonical fixture truth and hostile contracts, including leap-day boundaries for overall means, group means and matched pairs | core/full |
 | `validation_datamap_fixture_primitives.do` | All four commands: exact case/32-byte schema, numeric/string code frequencies, dictionary rows, QC/missingness and actual masked ledger release | core/full |
 | `test_datamap_fixture_domains.do` | All four numeric-option surfaces: declared lower domains, missing/fractional refusals and exact Markdown/`saving()`/QC/missingness payloads | core/full |
 | `test_datamvp_fixture_groupgap.do` | Missing-value named-cause/state refusals and exact retained series plus rendered SVG spacing ratios | core/full |
-| `test_datamap_fixture_files.do` | Four actual writer routes (two datamap paths and the same two in document mode): hostile-path refusal, exact extensionless Markdown content and complete owned-tree mutation policy | core/full |
+| `test_datamap_fixture_files.do` | Checks file contents and paths for `datamap`, `dataprobe` and `datamvp`. Both `dataprobe` ledger and profile writes must refuse quoted names and existing extensionless targets without changing files or caller state. | core/full |
 | `test_dataprobe_fixture_ledger_quotes.do` | Simple/compound space/Unicode ledger paths, exact append rows/sequences/run labels and separate directory/leaf-quote named-cause refusals; a bad `ledger()` suboption leaves exactly one call-error row (rc 198) and no other write | core/full |
 | `test_datamvp_fixture_reshape_state.do` | Absent/opaque16native aliases across four graphs, no-missing shortcut and early/late refusals; exact real filename/next native graph, next native reshape, pattern I/O and caller-owned preserve | core/full |
 | `test_datamap_fixture_option_strings.do` | All four graph types plus invalid-category refusal on an exact known missingness adapter; actual new ledger row payload and missing-parent filename refusal | core/full |
@@ -179,10 +183,10 @@ For parallel runs, use two independent scratch copies of the repository, each wi
 
 | Command | Functional | Validation | Also exercised in |
 |---------|------------|------------|-------------------|
-| `datamap` | `test_review_map.do`, `test_profile_lifecycle.do`, `test_datamap*.do`, `test_regressions.do`, `test_datamap_v200_safe.do`; the removal of `datadict`, `format()`, and the text layout and the 1.x upgrade path: `test_datamap_v200_removed.do`, `test_datamap_v200_upgrade.do`; the Markdown dictionary features: `test_datamap_markdown_dictionary.do` | `validation_datamap.do`, `validation_datamap_markdown_contract.do` | Documentation and help-render suites; `test_datamap_v168.do` hostile-text regressions |
-| `dataprobe` | `test_review_probe.do`, `test_profile_lifecycle.do`, `test_dataprobe.do`, `test_dataprobe_gates.do`, `test_dataprobe_v200_diff.do`, `test_dataprobe_v200.do`, `test_datamap_v200_safe.do`, `test_datamap_v200_leftovers.do`, `test_datamap_privacy.do`, `test_datamap_float_format.do`, `test_datamap_v15.do`, `test_datamap_v182.do`, `test_regressions.do`, `test_dataprobe_v190_groupstat.do`, `test_dataprobe_v190_coverage.do`, `test_dataprobe_v190_byrule.do`, `test_dataprobe_v190_smallcells.do`, `test_dataprobe_v190_groupfreq.do`, `test_dataprobe_v190_hostile.do`, `test_dataprobe_v1103r2.do`, `test_datamap_v1104.do`, `test_dataprobe_v1105.do`, `test_dataprobe_v1106.do`, `test_datamap_v190_review.do`, `test_datamap_quoting_linebreaks.do`, `test_datamap_v193.do` | Invariants in `test_dataprobe.do`; hand-computed family oracles in `test_dataprobe_gates.do`; the text-only disclosure oracle (MILP) in `test_dataprobe_v1105.do` | Documentation examples, `benchmark_gatesonly.do` |
-| `dataqa` | `test_review_dataqa.do`, `test_profile_lifecycle.do`, `test_dataqa.do`, `test_dataqa_v190.do`, `test_dataqa_v190_collect.do`, `test_dataqa_v190_defaults.do`, `test_dataqa_v190_groupkeys.do`, `test_datamap_quoting_linebreaks.do`, `test_datamap_v193.do`, `test_datamap_v1104.do`, `test_datamap_v1106.do`, `test_datamap_v200_safe.do` (`dataqa set agent`) | Golden register draft `golden/dataqa_report.md` | `test_datamap_privacy.do` (ledger masking) |
-| `datamvp` | `test_review_mvp.do`, `test_profile_lifecycle.do`, `test_datamvp.do`, `test_datamvp_labels.do`, `test_datamvp_graph_text.do`, `test_datamap_v182.do`, `test_datamap_v1106.do`, `test_regressions.do`, `test_datamap_v200_safe.do` | `validation_datamvp.do`, `test_datamvp_oracle.do` | `test_datamap_v168.do` hostile-label regressions |
+| `datamap` | `test_review_dictionary.do`, `test_review_map.do`, `test_profile_lifecycle.do`, `test_datamap*.do`, `test_regressions.do`, `test_datamap_v200_safe.do`; the removal of `datadict`, `format()`, and the text layout and the 1.x upgrade path: `test_datamap_v200_removed.do`, `test_datamap_v200_upgrade.do`; the Markdown dictionary features: `test_datamap_markdown_dictionary.do` | `validation_datamap.do`, `validation_datamap_markdown_contract.do` | Documentation and help-render suites; `test_datamap_v168.do` hostile-text regressions |
+| `dataprobe` | `test_review_checks.do`, `test_review_probe.do`, `test_profile_lifecycle.do`, `test_dataprobe.do`, `test_dataprobe_gates.do`, `test_dataprobe_v200_diff.do`, `test_dataprobe_v200.do`, `test_datamap_v200_safe.do`, `test_datamap_v200_leftovers.do`, `test_datamap_privacy.do`, `test_datamap_float_format.do`, `test_datamap_v15.do`, `test_datamap_v182.do`, `test_regressions.do`, `test_dataprobe_v190_groupstat.do`, `test_dataprobe_v190_coverage.do`, `test_dataprobe_v190_byrule.do`, `test_dataprobe_v190_smallcells.do`, `test_dataprobe_v190_groupfreq.do`, `test_dataprobe_v190_hostile.do`, `test_dataprobe_v1103r2.do`, `test_datamap_v1104.do`, `test_dataprobe_v1105.do`, `test_dataprobe_v1106.do`, `test_datamap_v190_review.do`, `test_datamap_quoting_linebreaks.do`, `test_datamap_v193.do` | Invariants in `test_dataprobe.do`; hand-computed family oracles in `test_dataprobe_gates.do`; the text-only disclosure oracle (MILP) in `test_dataprobe_v1105.do` | Documentation examples, `benchmark_gatesonly.do` |
+| `dataqa` | `test_review_runs.do`, `test_review_dataqa.do`, `test_profile_lifecycle.do`, `test_dataqa.do`, `test_dataqa_v190.do`, `test_dataqa_v190_collect.do`, `test_dataqa_v190_defaults.do`, `test_dataqa_v190_groupkeys.do`, `test_datamap_quoting_linebreaks.do`, `test_datamap_v193.do`, `test_datamap_v1104.do`, `test_datamap_v1106.do`, `test_datamap_v200_safe.do` (`dataqa set agent`) | Golden register draft `golden/dataqa_report.md` | `test_datamap_privacy.do` (ledger masking) |
+| `datamvp` | `test_review_missing.do`, `test_review_mvp.do`, `test_profile_lifecycle.do`, `test_datamvp.do`, `test_datamvp_labels.do`, `test_datamvp_graph_text.do`, `test_datamap_v182.do`, `test_datamap_v1106.do`, `test_regressions.do`, `test_datamap_v200_safe.do` | `validation_datamvp.do`, `test_datamvp_oracle.do` | `test_datamap_v168.do` hostile-label regressions |
 
 ## Lane membership
 
@@ -190,7 +194,7 @@ For parallel runs, use two independent scratch copies of the repository, each wi
 
 | Lane | Suites |
 |------|--------|
-| `quick` | Primary command suites, exact error checks, high-value regressions, documentation examples, help rendering, and current-release regressions. |
+| `quick` | Primary command suites, exact error checks, high-value regressions, documentation examples, help rendering, and current-release regressions (`test_review_dictionary.do`, `test_review_checks.do`, `test_review_runs.do`, `test_review_missing.do`). |
 | `core` | Every functional, regression, help-render, and validation suite in the file index. |
 | `full` (default) | Currently the same suites as `core`; reserved for future external-oracle or slow coverage. |
 | `benchmark` | `benchmark_gatesonly.do`, `benchmark_study.do` and `benchmark_dataqa_ledger.do`; timing, never part of the release gate. |

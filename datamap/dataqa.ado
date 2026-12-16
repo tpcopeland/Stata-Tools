@@ -1,4 +1,4 @@
-*! dataqa Version 2.1.2  2026/12/15
+*! dataqa Version 2.1.3  2026/12/16
 *! Session defaults and a structured QA ledger over dataprobe gate calls
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -346,7 +346,9 @@ program define _dataqa_load, rclass
     }
     frame `fr' {
         quietly use `"`file'"', clear
-        _dataqa_schema, file(`"`file'"') who(`who')
+        // Work only with ledger columns. User-added fields stay in the
+        // working file and cannot shadow scratch names or reach a release.
+        _dataqa_schema, file(`"`file'"') who(`who') project
         // the run compared in Mata: a quote or macro character in run()
         // is matched as typed, never expanded (R1)
         if `"`macval(run)'"' != "" {
@@ -459,13 +461,14 @@ program define _dataqa_latest, rclass
     // "(modified)" dataset, never supersedes a row of the unmodified data,
     // so a rerun on a subset (keep if ..., N 74 -> 12) cannot clear a
     // full-data failure.  A call's if/in is its scope, part of the gate.
-    tempvar lastc dmod lmod
-    quietly generate byte `lastc' = !missing(seq) & (seq == `mx')
+    // A modified call leaves the latest unmodified call standing. It
+    // cannot bring back rows that call had already superseded.
+    tempvar dmod orig
     quietly generate byte `dmod' = regexm(dataset, " \(modified\)$")
-    quietly bysort run `sgate': egen byte `lmod' = max(`lastc' & `dmod')
+    quietly bysort run `sgate': egen double `orig' = max(cond(`dmod', ., seq))
     // an error row (a call that failed to run) is never superseded
-    quietly drop if seq < `mx' & regexr(dataset, " \(modified\)$", "") != "" & status != "error" & ///
-        !(`lmod' == 1 & `dmod' == 0)
+    quietly drop if seq < cond(`dmod', `mx', `orig') & ///
+        regexr(dataset, " \(modified\)$", "") != "" & status != "error"
     local nsup = `N0' - _N
     if "`one'" != "" {
         quietly generate strL _key = `gate' + char(9) + grp
@@ -1041,11 +1044,12 @@ program define _dataqa_export, rclass
             exit 2000
         }
         frame `lf' {
-            foreach v in masked mincell minshown obs_masked scope {
-                capture confirm variable `v'
+            foreach v in masked mincell minshown obs_masked n_scope scope {
+                local type = cond("`v'" == "scope", "string", "numeric")
+                capture confirm `type' variable `v', exact
                 if _rc {
                     mata: st_local("_fshow", _dataqa_show(st_local("file")))
-                    display as error `"dataqa export: `macval(_fshow)' lacks column `v'; it predates the masking record"'
+                    display as error `"dataqa export: `macval(_fshow)' lacks a `type' masking column `v'"'
                     exit 459
                 }
             }
@@ -1058,16 +1062,22 @@ program define _dataqa_export, rclass
             local n_unmasked = r(N)
             quietly count if masked == 1 & mincell >= 5 & mincell < `threshold'
             local n_lowmask = r(N)
-            quietly count if minshown >= 1 & minshown < `threshold'
+            // The ledger writer withholds both printed counts and n_scope
+            // below its own mask. A lower release threshold cannot undo it.
+            quietly count if (minshown >= 1 & minshown < max(mincell, `threshold')) | ///
+                (n_scope >= 1 & n_scope < max(mincell, `threshold'))
             local n_small = r(N)
+            quietly count if !inlist(obs_masked, 0, 1)
+            local n_unknown = r(N)
             quietly count if obs_masked == 1 & !missing(observed_num)
             local n_leak = r(N)
-            local refuse = (`n_unmasked' | `n_lowmask' | `n_small' | `n_leak')
+            local refuse = (`n_unmasked' | `n_lowmask' | `n_small' | `n_unknown' | `n_leak')
             if `refuse' {
                 display as error "dataqa export: refused; the release copy must not carry a small cell"
                 if `n_unmasked' display as error "  `n_unmasked' row(s) come from calls not run under maskrare with a mask of at least 5"
                 if `n_lowmask' display as error "  `n_lowmask' row(s) were masked below the house threshold of `threshold'"
-                if `n_small' display as error "  `n_small' row(s) print a count below `threshold'"
+                if `n_small' display as error "  `n_small' row(s) show a count below the call or release threshold"
+                if `n_unknown' display as error "  `n_unknown' row(s) have an invalid obs_masked flag"
                 if `n_leak' display as error "  `n_leak' row(s) hold observed_num for a masked observation"
                 exit 459
             }
@@ -1119,9 +1129,9 @@ program define _dataqa_export, rclass
             capture confirm string variable signature
             if !_rc {
                 quietly generate double _sgn = real(regexs(1)) if regexm(signature, "^([0-9]+):")
-                quietly count if _sgn >= 1 & _sgn < `threshold'
+                quietly replace signature = "" if _sgn >= 1 & _sgn < max(mincell, `threshold')
+                quietly count if _sgn >= 1 & _sgn < max(mincell, `threshold')
                 local n_sig_dropped = r(N)
-                quietly replace signature = "" if _sgn >= 1 & _sgn < `threshold'
                 quietly drop _sgn
             }
             capture confirm file `"`sfile'"'
@@ -1135,7 +1145,7 @@ program define _dataqa_export, rclass
             as text "`_phtxt' written to " as result `"`macval(_sfileshow)'"'
         if `n_scope_dropped' display as text "  `n_scope_dropped' scope expression(s) with literal values blanked"
         if `n_text_dropped' display as text "  `n_text_dropped' expectation, label, or message text(s) with literal values blanked"
-        if `n_sig_dropped' display as text "  `n_sig_dropped' signature(s) of a dataset with fewer than `threshold' rows blanked"
+        if `n_sig_dropped' display as text "  `n_sig_dropped' signature(s) below the call or release threshold blanked"
         return scalar n_text_dropped = `n_text_dropped'
         return scalar n_sig_dropped = `n_sig_dropped'
         return scalar N = `N'

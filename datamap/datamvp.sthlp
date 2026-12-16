@@ -108,7 +108,8 @@ output names. See {help prefix}.
 {pstd}
 {cmd:datamvp} analyzes and displays missing value patterns in the data. For each
 unique combination of missing and nonmissing values across the specified
-variables, it shows the pattern, frequency, and number of missing variables.
+variables, it shows the pattern, frequency, and number of missing
+variables. Each variable counts once, in its first position.
 
 {pstd}
 In the pattern display, {cmd:+} denotes a nonmissing value and {cmd:.} denotes a missing
@@ -176,7 +177,8 @@ instead of the default descending order.
 
 {phang}
 {opt top(#)} specifies how many of the most common patterns to display in the
-pattern table and in {opt graph(patterns)}. The graph shows 20 by default. The
+pattern table and in {opt graph(patterns)}. Frequency ties at the cutoff
+follow the table order in both displays. The graph shows 20 by default. The
 table shows every pattern by default, and 20 under masking; patterns beyond
 the table's top {it:#} are pooled into one final row,
 {bf:other patterns (beyond top} {it:#}{bf:)}, or under masking
@@ -621,7 +623,7 @@ command. Example: {cmd:legendopts(rows(2) position(3))}
 {synopt:{cmd:r(N_patterns_pooled)}}patterns pooled into the final row{p_end}
 {synopt:{cmd:r(mincell)}}mask threshold in effect (0 without masking){p_end}
 {synopt:{cmd:r(maskrare)}}1 when {opt maskrare} was in effect{p_end}
-{synopt:{cmd:r(masked)}}1 when any printed count was masked{p_end}
+{synopt:{cmd:r(masked)}}1 if a table, note or graph withheld a count{p_end}
 
 {pstd}If {opt monotone} is specified:{p_end}
 {synopt:{cmd:r(N_monotone)}}observations with monotone pattern{p_end}

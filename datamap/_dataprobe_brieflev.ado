@@ -1,4 +1,4 @@
-*! _dataprobe_brieflev Version 2.1.2  2026/12/15
+*! _dataprobe_brieflev Version 2.1.3  2026/12/16
 *! dataprobe brief: the level text of one categorical or string variable
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

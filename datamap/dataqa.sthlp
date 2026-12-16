@@ -307,11 +307,14 @@ in {opt pending()} (r(198)).
 {dlgtab:dataqa export}
 
 {pstd}
-{cmd:dataqa export} writes the release copy of one run to {opt saving()}. It
+{cmd:dataqa export} writes the release copy of one run to {opt saving()}. The
+copy contains only standard ledger fields. Extra columns remain in the
+working file. The command
 refuses with r(459) when any row comes from a call not run under
 {opt maskrare} with a recorded threshold of at least 5, when any row was masked below
-{opt threshold()} (default 5), when any row prints a count between 1 and
-{opt threshold()}-1, or when a masked row keeps {cmd:observed_num}. The copy
+{opt threshold()} (default 5), or when a positive {cmd:minshown} or {cmd:n_scope}
+is below either threshold. It also refuses an {cmd:obs_masked} flag other
+than 0 or 1 or a masked row that keeps {cmd:observed_num}. The copy
 blanks {cmd:scope} expressions that contain a quoted string or a number of four
 or more digits, which may be an identifier written in a hurry. The same test
 blanks the {cmd:expected}, {cmd:label}, and {cmd:message} text of the gates
@@ -321,8 +324,8 @@ written as data values ({opt rule()}, {opt review()}, {opt byrule()},
 goes with it, and so does the {cmd:variable} of a {opt smallcells()} row, which
 repeats its cell expressions. Bounds
 gates ({opt inrange()}, {opt stat()}, and the like) keep their numbers. A
-{cmd:signature} whose leading N (the dataset's row count) is between 1 and
-{opt threshold()}-1 is blanked. The working
+{cmd:signature} whose leading N (the dataset's row count) is positive and
+below either the call's {opt mincell()} or {opt threshold()} is blanked. The working
 ledger stays on the server; only the exported copy leaves it, so the copy is
 a different file: {opt saving()} naming the ledger being read, or the
 session's {opt ledger()}, {opt baseledger()}, active worker shard, or any of
@@ -330,7 +333,9 @@ their flow files, is refused
 with r(602), even with {opt replace}. The comparison resolves a relative
 path against the working directory and folds {cmd:./} and
 {cmd:dir/..} segments; on Windows it treats {cmd:\} as {cmd:/} and, as on macOS,
-ignores case. It does not see through a symbolic link or a mapped drive.
+ignores case. It resolves links to existing directories where the operating
+system supports this and checks whether existing files refer to the same
+file. Avoid mapped drive aliases.
 
 {dlgtab:dataqa flow}
 
@@ -454,7 +459,8 @@ ledger in its directory ({it:stem}{cmd:.shard-}{it:id}{cmd:.dta}, the files {cmd
 {opt from()}) and compare each with the ledger: a shard row of the run (of any
 phase) is merged when the ledger holds a row of the same worker equal to it in
 every column but {cmd:seq}, which {cmd:merge} renumbers, one ledger row for each shard
-row. Shards are not deleted or marked; the comparison is made every time, so a
+row. Within each worker and run, the order of calls and the rows belonging
+to each call must also agree. Shards are not deleted or marked; the comparison is made every time, so a
 merged shard is not counted again, and is counted again once its worker writes
 new rows to it (a rerun, which {cmd:merge, replace} then folds in) or the ledger
 loses them ({cmd:dataqa set ... replace} starts the run afresh: merge the shards
@@ -474,7 +480,13 @@ before.
 {cmd:dataqa compare} matches the rows of {opt run()} with those of {opt baseline()} on dataset,
 family, label, variable, group, scope, expectation, and kind, in the same
 ledger or in {opt baseledger()}. A gate whose bounds changed is therefore a
-different gate: its baseline row is flagged as absent. Each side contributes
+different gate. Its baseline row is flagged as absent. The key includes the
+columns checked by {opt nodups}, the grouping and ordering of {opt byrule()},
+the full {opt smallcells()} specification, the selected columns of
+{opt compare()} and the reference used by
+{opt compare()}, {opt keyset()} or {opt reconcile()}. For file references, the
+ledger records a fingerprint of the resolved path. A check recorded with an
+older key can appear as a separate gate after an upgrade. Each side contributes
 the row of the gate that stands, as {cmd:report} and {cmd:assert} read it: when a rerun on
 {bf:(modified)} data could not supersede a row of the unmodified data, both stand,
 and the row with the worst status (error, fail, warn, review, pass) is

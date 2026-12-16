@@ -1,4 +1,4 @@
-*! _datamap_fmt_uniq Version 2.1.2  2026/12/15
+*! _datamap_fmt_uniq Version 2.1.3  2026/12/16
 *! Format a unique-value count for display, honouring a censored count
 *! Author: Timothy P Copeland, Karolinska Institutet
 
