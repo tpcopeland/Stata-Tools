@@ -29,16 +29,16 @@
 {synopthdr}
 {synoptline}
 {syntab:Main}
-{synopt:{opt noc:ompress}}skip the {cmd:compress} step; perform strL conversion only{p_end}
-{synopt:{opt nos:trl}}skip strL conversion; perform standard {cmd:compress} only{p_end}
+{synopt:{opt noc:ompress}}skip {cmd:compress}; perform strL conversion only{p_end}
+{synopt:{opt nos:trl}}skip strL conversion; perform {cmd:compress} only{p_end}
 {synopt:{opt low:mem}}convert one variable at a time to cap peak memory{p_end}
 {synopt:{opt dry:run}}report projected savings without modifying the data{p_end}
-{synopt:{opt min:length(#)}}only convert {cmd:str}{it:#} variables at least {it:#} bytes wide to strL{p_end}
+{synopt:{opt min:length(#)}}convert only {cmd:str}{it:#} variables at least {it:#} bytes wide{p_end}
 
 {syntab:Reporting}
 {synopt:{opt nor:eport}}suppress {cmd:compress}'s per-variable output{p_end}
 {synopt:{opt q:uietly}}suppress all output{p_end}
-{synopt:{opt d:etail}}show per-variable type information before conversion{p_end}
+{synopt:{opt d:etail}}show per-variable types before conversion{p_end}
 {synopt:{opt vars:avings}}report per-variable before/after bytes and savings{p_end}
 {synoptline}
 {p2colreset}{...}
@@ -123,12 +123,12 @@ type transition and its memory use before and after compression, with the
 bytes saved. Sizes are shown in the most readable unit (B, KB, MB, or GB). For
 variables that end as {cmd:strL}, the per-variable bytes live in a shared heap and
 cannot be attributed to a single variable, so they are shown as a dash unless
-{opt lowmem} is also specified (which measures each variable's actual delta).
-An {bf:(other variables)} row accounts for numeric variables that
+{opt lowmem} is also specified (which measures each variable's actual
+delta). An {bf:(other variables)} row accounts for numeric variables that
 {cmd:compress} retyped. When every processed string variable ends as a fixed-width
 type, the table sums to the {bf:Overall} figure; a variable that stays
-{cmd:strL} shows dashes, and {bf:Overall} still includes its heap bytes.
-When strL conversion precedes {cmd:compress}, the {cmd:compress} line "bytes
+{cmd:strL} shows dashes, and {bf:Overall} still includes its heap
+bytes. When strL conversion precedes {cmd:compress}, the {cmd:compress} line "bytes
 saved" is measured from the strL-converted data (under {opt lowmem}, from data
 already converted and compressed one variable at a time), whereas {bf:Overall} is
 measured against the original data. The note about strL bytes is shown only
@@ -149,7 +149,7 @@ when a processed variable ends as {cmd:strL}.
 {synopt:{cmd:r(bytes_final)}}final data size in bytes{p_end}
 {synopt:{cmd:r(bytes_strl)}}bytes held in the strL heap after compression{p_end}
 {synopt:{cmd:r(k_converted)}}number of variables recast to strL{p_end}
-{synopt:{cmd:r(k_reverted)}}number of those that {cmd:compress} moved back to a fixed type{p_end}
+{synopt:{cmd:r(k_reverted)}}recast variables {cmd:compress} moved back to {cmd:str}{it:#}{p_end}
 
 {synoptset 22 tabbed}{...}
 {p2col 5 22 26 2: Macros}{p_end}

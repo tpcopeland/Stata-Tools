@@ -45,6 +45,27 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("stata.toc does not match", proc.stdout)
 
+    def set_dates(self, pkg_date, readme_date):
+        pkg = self.package / "gcomp.pkg"
+        pkg.write_text(re.sub(r"Distribution-Date: \d{8}", f"Distribution-Date: {pkg_date}",
+                              pkg.read_text()))
+        readme = self.package / "README.md"
+        readme.write_text(re.sub(r"(?m)^(\*\*Version [0-9.]+\*\* \| )\d{4}-\d{2}-\d{2}",
+                                 rf"\g<1>{readme_date}", readme.read_text()))
+
+    def test_distribution_date_may_lead_but_never_trail_the_ado(self):
+        self.set_dates("20991231", "2099-12-31")
+        proc = self.run_checker()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.set_dates("20991231", "2099-12-30")
+        proc = self.run_checker()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("package README version/date differs", proc.stdout)
+        self.set_dates("20000101", "2000-01-01")
+        proc = self.run_checker()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("older than gcomp.ado", proc.stdout)
+
     def test_full_checkout_checks_badges(self):
         header = (self.package / "gcomp.ado").read_text().splitlines()[0]
         version, year, month, day = re.search(

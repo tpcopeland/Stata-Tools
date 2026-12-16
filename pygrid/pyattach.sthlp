@@ -146,8 +146,9 @@ Build a grid, attach counts and costs, and retain the full denominator:
 {phang2}{cmd:. generate double visit_date = daily(visit,"DMY")}{p_end}
 {phang2}{cmd:. save `events'}{p_end}
 {phang2}{cmd:. restore}{p_end}
-{phang2}{cmd:. pyattach using `events', id(id) date(visit_date)}
-{cmd:count(visits) sum(cost total_cost) rate(visit_rate) orphans(report)}{p_end}
+{phang2}{cmd:. pyattach using `events', id(id) date(visit_date) ///}{p_end}
+{phang2}{cmd:      count(visits) sum(cost total_cost) ///}{p_end}
+{phang2}{cmd:      rate(visit_rate) orphans(report)}{p_end}
 
 
 {marker results}{...}

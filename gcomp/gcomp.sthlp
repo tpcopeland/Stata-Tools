@@ -94,7 +94,7 @@ or {opt baseline(string)}.
 {synopt:{opt base_confs(varlist)}}baseline confounders{p_end}
 
 {syntab:Effect type (mediation)}
-{synopt:{opt obe}}observed baseline exposure (binary exposure){p_end}
+{synopt:{opt obe}}observed baseline (binary) exposure{p_end}
 {synopt:{opt oce}}categorical-exposure contrasts{p_end}
 {synopt:{opt linexp}}linear exposure effect{p_end}
 {synopt:{opt specific}}specific exposure values{p_end}
@@ -102,11 +102,11 @@ or {opt baseline(string)}.
 {synopt:{opt alternative(string)}}alternative exposure level(s){p_end}
 
 {syntab:Structural rules (both modes)}
-{synopt:{opt struct:ural(string)}}deterministic rules for modelled variables{p_end}
+{synopt:{opt struct:ural(string)}}deterministic variable rules{p_end}
 
 {syntab:Time-varying options}
-{synopt:{opt eofu}}outcome measured only at end of follow-up{p_end}
-{synopt:{opt pooled}}pooled logistic regression across visits{p_end}
+{synopt:{opt eofu}}outcome measured at end of follow-up{p_end}
+{synopt:{opt pooled}}pooled logistic model across visits{p_end}
 {synopt:{opt monotreat}}monotone treatment assumption{p_end}
 {synopt:{opt dynamic}}dynamic treatment regime{p_end}
 {synopt:{opt death(varname)}}competing death variable{p_end}
@@ -131,10 +131,10 @@ or {opt baseline(string)}.
 {synopt:{opt imp_cycles(#)}}imputation cycles; default is {cmd:10}{p_end}
 
 {syntab:Simulation}
-{synopt:{opt sim:ulations(#)}}Monte Carlo sample size; default is sample size{p_end}
+{synopt:{opt sim:ulations(#)}}MC sample size; default is sample size{p_end}
 {synopt:{opt sam:ples(#)}}bootstrap replications; default is {cmd:1000}{p_end}
 {synopt:{opt seed(#)}}random number seed{p_end}
-{synopt:{opt minsim}}use expected values instead of random draws{p_end}
+{synopt:{opt minsim}}expected values instead of random draws{p_end}
 {synopt:{opt moreMC}}allow MC sample size > N{p_end}
 
 {syntab:Output}
@@ -145,8 +145,8 @@ or {opt baseline(string)}.
 {synopt:{opt replace}}overwrite existing saved file{p_end}
 
 {syntab:Component models}
-{synopt:{opt savem:odels}}store component-model refit approximations{p_end}
-{synopt:{opt show:models}}store and display component-model refits{p_end}
+{synopt:{opt savem:odels}}store component-model refits{p_end}
+{synopt:{opt show:models}}store and display component refits{p_end}
 {synopt:{opt models:tyle(string)}}{cmd:compact} or {cmd:native} display{p_end}
 {synoptline}
 {p2colreset}{...}
@@ -246,8 +246,8 @@ time point, identified by {opt i:dvar()} and {opt t:var()}.
 
 
 {pstd}
-Successful and failed calls retain the caller's {cmd:set matastrict} setting.
-A failed call also restores the caller's random-number state and scalar,
+Successful and failed calls retain the caller's {cmd:set matastrict}
+setting. A failed call also restores the caller's random-number state and scalar,
 macro and matrix results in {cmd:r()}; successful simulation leaves the
 random-number stream advanced by its draws.
 
@@ -322,18 +322,18 @@ subject receives treatment at every time point, and one where no subject
 receives treatment. {cmd:gcomp} simulates the population under each regime
 and contrasts the outcomes. Only commas outside parentheses, subscripts and
 quoted strings separate regimes. Expressions such as
-{cmd:interventions(A=cond(L>0,1,0), A=0)} retain their function arguments.
-Assignments to variables modelled with
+{cmd:interventions(A=cond(L>0,1,0), A=0)} retain their function
+arguments. Assignments to variables modelled with
 {cmd:logit}, {cmd:mlogit}, or {cmd:ologit} must remain within their observed
 nonmissing categories. Unsupported categories are rejected before fitting when
 observed-history evaluation detects them, and during simulation when dynamic
 rules generate them. Categories are fixed from the original analytic data for
-bootstrap replicates. This check covers nonmissing assigned categories;
-missing-valued rules remain subject to the existing usable-outcome checks.
-Dynamic regimes are ordinarily deterministic functions of available covariate
+bootstrap replicates. This check covers nonmissing assigned
+categories; missing-valued rules remain subject to the existing usable-outcome
+checks. Dynamic regimes are ordinarily deterministic functions of available covariate
 history. Preflight evaluation retains the caller's random-number state,
-including when an assignment expression uses a random-number function.
-Observed support is collected from all selected analytic rows; this check does
+including when an assignment expression uses a random-number
+function. Observed support is collected from all selected analytic rows; this check does
 not establish positivity conditional on each covariate history. Separately,
 factor predictor levels used for component predictions must occur in that
 component's actual estimation sample; absent fitted levels are refused rather
@@ -979,7 +979,7 @@ commands:
 
 {synoptset 29 tabbed}{...}
 {p2col 5 29 33 2: Sample and resampling scalars}{p_end}
-{synopt:{cmd:e(N)}}rows (mediation) or subjects (time-varying){p_end}
+{synopt:{cmd:e(N)}}rows (mediation), subjects (time-varying){p_end}
 {synopt:{cmd:e(N_rows)}}analytic rows{p_end}
 {synopt:{cmd:e(N_subjects)}}analytic subjects{p_end}
 {synopt:{cmd:e(MC_sims)}}actual Monte Carlo size{p_end}
@@ -1020,7 +1020,7 @@ commands:
 {synopt:{cmd:e(tvar)}}panel time name{p_end}
 {synopt:{cmd:e(intvars)}}intervention variable names{p_end}
 {synopt:{cmd:e(interventions)}}intervention rules{p_end}
-{synopt:{cmd:e(structural)}}deterministic structural-rule specification{p_end}
+{synopt:{cmd:e(structural)}}deterministic rules in {cmd:structural()}{p_end}
 {synopt:{cmd:e(msm)}}MSM specification in either mode{p_end}
 {synopt:{cmd:e(msm_colnames)}}full posted MSM parameter names{p_end}
 {synopt:{cmd:e(run_id)}}point-estimate run identifier{p_end}
@@ -1063,7 +1063,7 @@ commands:
 {synopt:{cmd:e(nde_}{it:j}{cmd:)}}NDE for exposure level {it:j} vs. baseline{p_end}
 {synopt:{cmd:e(nie_}{it:j}{cmd:)}}NIE for exposure level {it:j} vs. baseline{p_end}
 {synopt:{cmd:e(pm_}{it:j}{cmd:)}}PM for exposure level {it:j} vs. baseline{p_end}
-{synopt:{cmd:e(cde_}{it:j}{cmd:)}}CDE for exposure level {it:j} vs. baseline (with {cmd:control()}){p_end}
+{synopt:{cmd:e(cde_}{it:j}{cmd:)}}CDE for level {it:j} vs. baseline ({cmd:control()} only){p_end}
 
 {pstd}
 {bf:Time-varying mode:}
@@ -1098,13 +1098,11 @@ and {cmd:K+1} is the simulated observed regime. The dataset characteristic
 {phang}
 Daniel RM, De Stavola BL, Cousens SN (2011). gformula: Estimating causal
 effects in the presence of time-varying confounding or mediation using the
-g-computation formula. {it:The Stata Journal} 11(4):479-517.
-doi:10.1177/1536867X1201100401.
+g-computation formula. {it:The Stata Journal} 11(4):479-517. doi:10.1177/1536867X1201100401.
 
 {phang}
 Daniel RM, De Stavola BL, Cousens SN, Vansteelandt S (2015). Causal
-mediation analysis with multiple mediators. {it:Biometrics} 71(1):1-14.
-doi:10.1111/biom.12248.
+mediation analysis with multiple mediators. {it:Biometrics} 71(1):1-14. doi:10.1111/biom.12248.
 
 {phang}
 StataCorp LLC (2025). {it:nbreg — Negative binomial regression}.{break}
@@ -1113,14 +1111,12 @@ StataCorp LLC (2025). {it:nbreg — Negative binomial regression}.{break}
 {phang}
 Robins JM (1986). A new approach to causal inference in mortality studies with
 a sustained exposure period — application to control of the healthy worker
-survivor effect. {it:Mathematical Modelling} 7(9-12):1393-1512.
-doi:10.1016/0270-0255(86)90088-6.
+survivor effect. {it:Mathematical Modelling} 7(9-12):1393-1512. doi:10.1016/0270-0255(86)90088-6.
 
 {phang}
 Taubman SL, Robins JM, Mittleman MA, Hernan MA (2009). Intervening on risk
 factors for coronary heart disease: an application of the parametric
-g-formula. {it:International Journal of Epidemiology} 38(6):1599-1611.
-doi:10.1093/ije/dyp192.
+g-formula. {it:International Journal of Epidemiology} 38(6):1599-1611. doi:10.1093/ije/dyp192.
 
 {phang}
 VanderWeele TJ (2015). {it:Explanation in causal inference: methods for mediation}
@@ -1138,7 +1134,8 @@ VanderWeele TJ (2015). {it:Explanation in causal inference: methods for mediatio
 
 {pstd}Check GitHub for the most up-to-date release; it may be newer than the version installed here.{p_end}
 
-{pstd}This is a maintained fork of SSC {cmd:gformula} v1.16 beta (Rhian Daniel, London School of Hygiene and Tropical Medicine).{p_end}
+{pstd}This is a maintained fork of SSC {cmd:gformula} v1.16 beta (Rhian Daniel,
+London School of Hygiene and Tropical Medicine).{p_end}
 
 
 {marker seealso}{...}

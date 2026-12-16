@@ -144,7 +144,9 @@ records the number of truncated source rows in {cmd:r(N_uncovered)}.
 distinct and may not overwrite variables already in memory.
 
 {phang}
-{opt pyunit(unit)} stores person-time in years or days. Years use a divisor of 365.25, so a 365-day calendar year is 0.999 person-years and a 366-day year is 1.002.
+{opt pyunit(unit)} stores person-time in years or days. Years use a divisor of
+365.25, so a 365-day calendar year is 0.999 person-years and a 366-day year is
+1.002.
 
 {phang}
 {opt noinclusive} excludes the terminal day from each generated row. A one-day
@@ -217,8 +219,9 @@ Calendar-year grid around an index date:
 {phang2}{cmd:. generate double window_start = daily(s,"DMY")}{p_end}
 {phang2}{cmd:. generate double window_end = daily(e,"DMY")}{p_end}
 {phang2}{cmd:. generate double index_date = daily(index,"DMY")}{p_end}
-{phang2}{cmd:. pygrid, id(id) start(window_start) end(window_end)}
-{cmd:axis(calendar) origin(index_date) keep(index_date) relgen(rel_year)}{p_end}
+{phang2}{cmd:. pygrid, id(id) start(window_start) end(window_end) ///}{p_end}
+{phang2}{cmd:      axis(calendar) origin(index_date) ///}{p_end}
+{phang2}{cmd:      keep(index_date) relgen(rel_year)}{p_end}
 
 {pstd}
 Anniversary grid retaining only complete years:
@@ -229,8 +232,8 @@ Anniversary grid retaining only complete years:
 {phang2}{cmd:. end}{p_end}
 {phang2}{cmd:. generate double index_date = daily(index,"DMY")}{p_end}
 {phang2}{cmd:. generate double followup_date = daily(followup,"DMY")}{p_end}
-{phang2}{cmd:. pygrid, id(id) start(index_date) end(followup_date)}
-{cmd:axis(anniversary) origin(index_date) partial(drop)}{p_end}
+{phang2}{cmd:. pygrid, id(id) start(index_date) end(followup_date) ///}{p_end}
+{phang2}{cmd:      axis(anniversary) origin(index_date) partial(drop)}{p_end}
 
 
 {marker results}{...}

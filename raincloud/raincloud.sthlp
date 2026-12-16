@@ -40,20 +40,20 @@
 {syntab:Cloud}
 {synopt:{opt bandw:idth(#)}}bandwidth; nonnegative; 0 = optimal{p_end}
 {synopt:{opt k:ernel(string)}}kernel function; default {cmd:epanechnikov}{p_end}
-{synopt:{opt n(#)}}number of density evaluation points; default {cmd:200}{p_end}
+{synopt:{opt n(#)}}density evaluation points; default {cmd:200}{p_end}
 {synopt:{opt opacity(#)}}fill opacity 0-100; default {cmd:50}{p_end}
 {synopt:{opt cloudw:idth(#)}}max width of density shape; default {cmd:0.4}{p_end}
 {synopt:{opt cloudo:pts(string)}}pass-through options to {cmd:rarea}{p_end}
 
 {syntab:Rain}
 {synopt:{opt j:itter(#)}}jitter intensity 0-1; default {cmd:0.4}{p_end}
-{synopt:{opt seed(#)}}jitter seed; -1=current; nonnegative restores{p_end}
+{synopt:{opt seed(#)}}jitter seed; default {cmd:-1} (current state){p_end}
 {synopt:{opt points:ize(string)}}marker size; default {cmd:vsmall}{p_end}
 {synopt:{opt pointo:pts(string)}}pass-through options to {cmd:scatter}{p_end}
 
 {syntab:Box}
 {synopt:{opt boxw:idth(#)}}IQR box width; default {cmd:0.08}{p_end}
-{synopt:{opt boxo:pts(string)}}pass-through options to the box whisker line{p_end}
+{synopt:{opt boxo:pts(string)}}pass-through options to the whisker line{p_end}
 {synopt:{opt nomed:ian}}suppress median line inside box{p_end}
 {synopt:{opt mean}}add mean dot marker{p_end}
 
@@ -67,7 +67,7 @@
 {synopt:{opt col:ors(string)}}custom color palette (space-separated){p_end}
 
 {syntab:Graph}
-{synopt:{opt sch:eme(string)}}graph scheme; default is the current Stata scheme{p_end}
+{synopt:{opt sch:eme(string)}}graph scheme; default is the current scheme{p_end}
 {synopt:{opt ti:tle(string)}}graph title{p_end}
 {synopt:{opt sub:title(string)}}graph subtitle{p_end}
 {synopt:{opt note(string)}}graph note{p_end}
@@ -232,7 +232,11 @@ palette is {cmd:navy cranberry forest_green dkorange purple teal maroon olive_te
 graph scheme.
 
 {phang}
-{opt title(string)} adds a graph title. Literal macro characters and quote characters in titles and default axis or group labels are preserved in the rendered graph; raw group-label results remain unchanged. Native quoted multiline text and title suboptions are retained. Malformed native quote syntax is not repaired.
+{opt title(string)} adds a graph title. Literal macro characters and quote
+characters in titles and default axis or group labels are preserved in the
+rendered graph; raw group-label results remain unchanged. Native quoted
+multiline text and title suboptions are retained. Malformed native quote syntax
+is not repaired.
 
 {phang}
 {opt subtitle(string)} adds a graph subtitle.
@@ -369,10 +373,11 @@ publish the analytical results, including output-side failures.
 {synopt:{cmd:r(group_labels)}}group labels in plot order{p_end}
 
 {p2col 5 20 24 2: Matrices}{p_end}
-{synopt:{cmd:r(stats)}}n, mean, sd, median, q25, q75, iqr, bandwidth by group{p_end}
+{synopt:{cmd:r(stats)}}summary statistics by group; columns listed below{p_end}
 
 {pstd}
-Rows of {cmd:r(stats)} use group labels when every label is a valid Stata
+The columns of {cmd:r(stats)} are {cmd:n}, {cmd:mean}, {cmd:sd}, {cmd:median},
+{cmd:q25}, {cmd:q75}, {cmd:iqr}, and {cmd:bandwidth}. Rows of {cmd:r(stats)} use group labels when every label is a valid Stata
 matrix row name. If any label cannot be represented, all rows are named
 {cmd:group1}, {cmd:group2}, and so on; {cmd:r(group_labels)} always provides
 the exact labels in row order. With

@@ -146,6 +146,6 @@ The orchestrator deletes any same-named stale batch log before launch and moves 
 
 ## Static checker regression tests
 
-Run `python3 -m unittest discover -s qa/tools -p test_check_release.py` from the package directory. `tools/test_check_release.py` checks isolated metadata validation, incorrect repository badges, and the strict missing-README path in temporary package copies.
+Run `python3 -m unittest discover -s qa/tools -p test_check_release.py` from the package directory. `tools/test_check_release.py` checks isolated metadata validation, the distribution-date rule (the `.pkg` date may be later than `gcomp.ado` after a documentation-only edit but never earlier, and the README must match it), incorrect repository badges, and the strict missing-README path in temporary package copies.
 
 `tools/check_release.py` always evaluates package contracts. If the repository-root README is absent, it explicitly reports the repository badge check as not applicable. For a full release checkout, run `python3 qa/tools/check_release.py . --require-root-readme` so a missing root README fails the gate; an existing root README is always checked.

@@ -11,17 +11,11 @@ stata-mp -b do run_all.do quick      # fast functional lane
 stata-mp -b do test_pygrid.do        # one suite standalone
 ```
 
-The repository CLI can run the default gate in a scratch copy:
-
-```bash
-python3 -m _devkit.stata_dev_cli run qa pygrid --mode full --isolated
-```
-
 Gate on the final `RESULT:` sentinel. A missing sentinel, inconsistent arithmetic, suite error, or nonzero failure count is a hard failure.
 
 ## Isolation
 
-`run_all.do` and the suites write logs in `qa/`, so concurrent runs of the same package can corrupt one another. Use the isolated CLI invocation above or a scratch copy that preserves the repository layout and starts without copied `qa/*.log` files.
+`run_all.do` and the suites write logs in `qa/`, so concurrent runs of the same package can corrupt one another. Use a scratch copy that preserves the repository layout and starts without copied `qa/*.log` files.
 
 ## Conventions
 
@@ -50,6 +44,7 @@ Gate on the final `RESULT:` sentinel. A missing sentinel, inconsistent arithmeti
 | `test_pyattach.do` | Measures, zero filling, filters, exclusive bounds, grid integrity, orphan policies, identifier/date contracts, repeated calls, and rollback. |
 | `test_package_contracts.do` | Installed helper autoloading, saved characteristics, rollback, package inventory, version placement, and SMCL rendering with a positive control. |
 | `test_doc_examples.do` | Executable README and help workflows with semantic value assertions after local installation. |
+| `test_help_examples.do` | Every example of `pygrid.sthlp` and `pyattach.sthlp`, read from the help files and run line by line as printed. |
 | `test_pygrid_errors.do` | Exact public pygrid/pyattach failure codes and no-mutation contracts. |
 | `test_pygrid_hostile.do` | Overlapping episode refusal under an adversarial denominator shape. |
 | `test_regressions.do` | Reversed-window rejection, stamped-grid integrity, order-stable signatures, and the exact multi-month calendar origin, and compact (unpadded) count lines. |

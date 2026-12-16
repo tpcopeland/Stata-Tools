@@ -54,7 +54,7 @@
 {syntab:Styling}
 {synopt:{opt col:ors(colorlist)}}override default color palette{p_end}
 {synopt:{opt ind:ividual(options)}}individual trajectory style{p_end}
-{synopt:{opt sch:eme(schemename)}}graph scheme (default: current Stata scheme){p_end}
+{synopt:{opt sch:eme(schemename)}}graph scheme; default is current scheme{p_end}
 
 {syntab:Graph options}
 {synopt:{opt ti:tle(string)}}graph title{p_end}
@@ -198,8 +198,8 @@ a named color (including colors from installed scheme packages and user-defined
 or HSV value such as {cmd:"0 114 178"} or {cmd:"hsv 240 1 1"} (see
 {help colorstyle}), optionally followed by {cmd:*}{it:intensity}. An ordered list
 of light-to-dark entries gives a sequential palette for {opt colorby()}. An entry
-Stata cannot draw is an error (rc 198) instead of a silent fallback color:
-unknown names, malformed or out-of-range values, a bare {cmd:*}{it:#},
+Stata cannot draw is an error (rc 198) instead of a silent fallback
+color: unknown names, malformed or out-of-range values, a bare {cmd:*}{it:#},
 hexadecimal values (not supported on Stata 17 and earlier, which draw them
 black), and any {cmd:%}{it:opacity}
 suffix. A {cmd:color-}{it:name}{cmd:.style} file created during a session draws black

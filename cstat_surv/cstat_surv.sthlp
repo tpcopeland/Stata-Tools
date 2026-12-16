@@ -53,8 +53,10 @@ experience the event and those who do not.
 {pstd}
 The command must be run immediately after fitting a Cox model with {helpb stcox}, or
 after a previous {cmd:cstat_surv} call, which is replayed at the new {opt level()}
-(r(301), leaving {cmd:e()} untouched, if the data changed since it ran: another dataset, or an in-place edit of {cmd:_t}, {cmd:_d}, {cmd:_t0}, {cmd:_st}, or a Cox covariate or strata variable in the estimation sample; re-sorting and {cmd:preserve}/{cmd:restore} are not changes). It
-calculates the C-statistic directly by comparing all comparable pairs of
+(r(301), leaving {cmd:e()} untouched, if the data changed since it ran: another
+dataset, or an in-place edit of {cmd:_t}, {cmd:_d}, {cmd:_t0}, {cmd:_st}, or a
+Cox covariate or strata variable in the estimation sample; re-sorting and
+{cmd:preserve}/{cmd:restore} are not changes). It calculates the C-statistic directly by comparing all comparable pairs of
 observations, accounting for censoring in survival data.
 
 {pstd}
@@ -179,7 +181,7 @@ interval at the current {cmd:c(level)}, along with pair comparison statistics.
 {synopt:{cmd:e(title)}}Harrell's C-statistic{p_end}
 {synopt:{cmd:e(vcetype)}}Jackknife{p_end}
 {synopt:{cmd:e(sigvars)}}variables covered by the data signature{p_end}
-{synopt:{cmd:e(datasignature)}}{cmd:_datasignature} of those variables over the estimation sample, taken after sorting by all of them{p_end}
+{synopt:{cmd:e(datasignature)}}data signature of the {cmd:e(sigvars)} variables{p_end}
 
 {synoptset 20 tabbed}{...}
 {p2col 5 20 24 2: Matrices}{p_end}
@@ -190,6 +192,10 @@ interval at the current {cmd:c(level)}, along with pair comparison statistics.
 {p2col 5 20 24 2: Functions}{p_end}
 {synopt:{cmd:e(sample)}}estimation-sample indicator{p_end}
 
+{pstd}
+{cmd:e(datasignature)} is the {cmd:_datasignature} of the variables listed in
+{cmd:e(sigvars)} over the estimation sample, taken after sorting by all of them.
+
 
 {marker references}{...}
 {title:References}
@@ -197,8 +203,7 @@ interval at the current {cmd:c(level)}, along with pair comparison statistics.
 {phang}
 Harrell FE Jr, Lee KL, Mark DB. Multivariable prognostic models: issues in
 developing models, evaluating assumptions and adequacy, and measuring and
-reducing errors. {it:Statistics in Medicine}. 1996;15(4):361–387.
-{browse "https://doi.org/10.1002/%28SICI%291097-0258%2819960229%2915%3A4%3C361%3A%3AAID-SIM168%3E3.0.CO%3B2-4":DOI}{p_end}
+reducing errors. {it:Statistics in Medicine}. 1996;15(4):361–387. {browse "https://doi.org/10.1002/%28SICI%291097-0258%2819960229%2915%3A4%3C361%3A%3AAID-SIM168%3E3.0.CO%3B2-4":DOI}{p_end}
 
 
 {marker author}{...}

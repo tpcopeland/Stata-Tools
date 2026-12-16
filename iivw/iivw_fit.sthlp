@@ -1289,8 +1289,8 @@ call, including after a refused nonconverged outcome model.
 {synopt:{cmd:e(iivw_design_token)}}ID stamped on this fit's design columns{p_end}
 {synopt:{cmd:e(iivw_design_vars)}}design columns this fit generated{p_end}
 {synopt:{cmd:e(iivw_expr}{it:#}{cmd:)}}expression that generated the {it:#}th design column{p_end}
-{synopt:{cmd:e(estat_cmd)}}{cmd:_iivw_fit_estat} if the outcome engine posts an estat hook; {cmd:glm} posts none, so empty{p_end}
-{synopt:{cmd:e(iivw_estat)}}the engine's own estat hook, when it posts one; empty for {cmd:glm}{p_end}
+{synopt:{cmd:e(estat_cmd)}}{cmd:_iivw_fit_estat}, or empty if no estat hook{p_end}
+{synopt:{cmd:e(iivw_estat)}}the engine's own estat hook, when posted{p_end}
 {synopt:{cmd:e(iivw_model)}}always {cmd:gee}; kept for shard identity{p_end}
 {synopt:{cmd:e(iivw_weighttype)}}weight type (iivw, iptw, fiptiw, or unweighted){p_end}
 {synopt:{cmd:e(iivw_unweighted)}}1 if fit used {opt unweighted}, 0 otherwise{p_end}
@@ -1419,7 +1419,10 @@ predicted. Refit the model, or restore the data it was fitted on, to predict
 from it again. Estimates stored by a version of {cmd:iivw_fit} that did not
 record these expressions must be refitted before {cmd:predict} when the fit
 generated design columns. {cmd:estat} subcommands such as {cmd:estat ic} run
-the native {cmd:glm} routines on the fitted model. A point-only fit ({cmd:citype(none)}, or a bare
+the native {cmd:glm} routines on the fitted model. {cmd:e(estat_cmd)} is
+{cmd:_iivw_fit_estat} only when the outcome engine posts an estat hook, which
+is then kept in {cmd:e(iivw_estat)}; {cmd:glm} posts none, so both are
+empty. A point-only fit ({cmd:citype(none)}, or a bare
 FIPTIW fit) retains coefficients in {cmd:e(b)} but deliberately posts no
 {cmd:e(V)}, and the underlying model's other results are not kept, except for
 the {cmd:offset()}/{cmd:exposure()} term in {cmd:e(offset)}. Its

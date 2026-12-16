@@ -125,12 +125,12 @@ outside the selected analysis rows.
 {phang}
 {opt adjust(varlist)} specifies covariates to include in the Cox timing model
 alongside the lagged test variables. These are usually baseline or design
-covariates, such as age, sex, baseline severity, calendar period, or clinic.
-An interval after a subject's first selected visit whose lagged test value or
+covariates, such as age, sex, baseline severity, calendar period, or
+clinic. An interval after a subject's first selected visit whose lagged test value or
 {opt adjust()} value is missing is excluded from the model, so the subject is
 out of the risk set over that interval. The command prints a note when this
-happens and stores the count in {cmd:r(n_excluded_missing)}.
-Such a visit still belongs to the selected history: it supplies the previous
+happens and stores the count in {cmd:r(n_excluded_missing)}. Such
+a visit still belongs to the selected history: it supplies the previous
 visit and lagged values of the next interval, and it is checked against
 {opt maxfu()} and {opt censor()} like any other visit, so a visit after the
 end of follow-up is refused (error 198) whether or not its {opt adjust()}
@@ -447,7 +447,7 @@ diagnostic is positive, pass {cmd:exogeneity(endogenous)} to
 {synopt:{cmd:r(n_ids)}}subjects represented across fitted models{p_end}
 {synopt:{cmd:r(n_models)}}number of fitted Cox models{p_end}
 {synopt:{cmd:r(n_skipped)}}number of skipped groups{p_end}
-{synopt:{cmd:r(n_excluded_missing)}}intervals dropped for a missing lag or {opt adjust()} value{p_end}
+{synopt:{cmd:r(n_excluded_missing)}}intervals with a missing lag or {opt adjust()}{p_end}
 {synopt:{cmd:r(n_groups)}}groups examined, fitted, and skipped{p_end}
 {synopt:{cmd:r(n_terms)}}number of lagged terms tested{p_end}
 {synopt:{cmd:r(min_p)}}minimum unadjusted Wald p-value{p_end}
@@ -455,7 +455,7 @@ diagnostic is positive, pass {cmd:exogeneity(endogenous)} to
 {synopt:{cmd:r(holm_min_p)}}minimum Holm-adjusted omnibus p-value{p_end}
 {synopt:{cmd:r(alpha)}}diagnostic alpha, equal to {cmd:(100-level)/100}{p_end}
 {synopt:{cmd:r(n_unknown)}}groups fitted but not interpretable{p_end}
-{synopt:{cmd:r(n_monotone)}}groups whose partial likelihood has no finite maximum{p_end}
+{synopt:{cmd:r(n_monotone)}}groups with a monotone partial likelihood{p_end}
 {synopt:{cmd:r(n_tests)}}groups in the Holm family{p_end}
 {synopt:{cmd:r(history_association_flag)}}1 if {cmd:r(holm_min_p)} < alpha, else 0{p_end}
 {synopt:{cmd:r(tie_multiplicity)}}events per distinct time (1 if untied){p_end}
@@ -495,8 +495,8 @@ models are fitted on the variables as given. Whether a term or the omnibus
 test can be formed is decided on the lags' coefficients and covariance
 rescaled by each lag's standard deviation over the usable intervals, so it
 does not depend on the units a variable is recorded in; the test statistics
-themselves are unchanged by that rescaling.
-The omnibus test is withheld, with a note, when the robust variance has no
+themselves are unchanged by that
+rescaling. The omnibus test is withheld, with a note, when the robust variance has no
 information in the direction of a lag the model estimated; a lag omitted for
 collinearity is reported missing and carries no constraint.
 
@@ -550,8 +550,8 @@ family. When every group is unknown or skipped there is no valid test at all, an
 command exits with an error rather than reporting a flag of 0.
 
 {pstd}
-{bf:Monotone likelihood.} A Cox partial likelihood can have no finite maximum:
-when, along some combination of the model terms, every visit in a group falls
+{bf:Monotone likelihood.} A Cox partial likelihood can have no finite
+maximum: when, along some combination of the model terms, every visit in a group falls
 on the most extreme value of that combination among the subjects at risk at
 its time -- for example, a lagged outcome after which no subject is ever seen
 again -- the likelihood keeps increasing as the coefficients run off to

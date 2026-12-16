@@ -123,10 +123,19 @@ def main() -> int:
     top_readme_path = package_dir.parent / "README.md"
     if version and f"version {version}" not in flagship.lower():
         problems.append("flagship help version differs from gcomp.ado")
-    if version and f"**Version {version}** | {iso_date}" not in readme:
-        problems.append("package README version/date differs from gcomp.ado")
-    if compact_date and f"Distribution-Date: {compact_date}" not in pkg_text:
-        problems.append("gcomp.pkg Distribution-Date differs from gcomp.ado")
+    # A documentation-only help edit moves the .pkg and README dates and leaves
+    # every .ado header alone, so the .pkg date may be later than gcomp.ado. It
+    # may never be earlier, and the README must mirror it exactly.
+    pkg_dates = re.findall(r"^d Distribution-Date: (\d{8})$", pkg_text, re.MULTILINE)
+    if len(pkg_dates) != 1:
+        problems.append("gcomp.pkg needs exactly one YYYYMMDD Distribution-Date")
+    else:
+        pkg_date = pkg_dates[0]
+        pkg_iso = f"{pkg_date[:4]}-{pkg_date[4:6]}-{pkg_date[6:]}"
+        if compact_date and pkg_date < compact_date:
+            problems.append("gcomp.pkg Distribution-Date is older than gcomp.ado")
+        if version and f"**Version {version}** | {pkg_iso}" not in readme:
+            problems.append("package README version/date differs from gcomp.ado/gcomp.pkg")
     badge_date = iso_date.replace("-", "--")
     badge = f"version-{version}-blue"
     updated = f"updated-{badge_date}-brightgreen"

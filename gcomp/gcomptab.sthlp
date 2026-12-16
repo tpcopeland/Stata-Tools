@@ -58,7 +58,7 @@ accepts any of Excel, Markdown, CSV, or Results-window display.
 {synopt:{opt csv(filename)}}also write the table to a CSV file ({cmd:.csv}){p_end}
 
 {syntab:Content}
-{synopt:{opt ci(string)}}CI type: {cmd:normal} (default), {cmd:percentile}, {cmd:bc}, or {cmd:bca}{p_end}
+{synopt:{opt ci(string)}}{cmd:normal} (default), {cmd:percentile}, {cmd:bc}, or {cmd:bca}{p_end}
 {synopt:{opt effect(string)}}estimate-column label{p_end}
 {synopt:{opt title(string)}}title text for cell A1{p_end}
 {synopt:{opt labels(string)}}custom effect labels separated by backslash{p_end}
@@ -74,7 +74,7 @@ accepts any of Excel, Markdown, CSV, or Results-window display.
 {synopt:{opt zebra}}alternating row shading{p_end}
 {synopt:{opt noze:bra}}suppress zebra shading{p_end}
 {synopt:{opt zebrac:olor(string)}}zebra fill color; default {cmd:"237 242 249"}{p_end}
-{synopt:{opt foot:note(string)}}footnote text below the table in smaller italic font{p_end}
+{synopt:{opt foot:note(string)}}footnote text below the table{p_end}
 
 {syntab:Emphasis}
 {synopt:{opt bold:p(#)}}bold cells below Wald-p cutoff{p_end}
@@ -85,11 +85,11 @@ accepts any of Excel, Markdown, CSV, or Results-window display.
 {synopt:{opt strategy:labels(string)}}strategy labels in PO# order{p_end}
 {synopt:{opt expy:ears(numlist)}}exposure-years in PO# order{p_end}
 {synopt:{opt ref:erence(#)}}reference PO index; default {cmd:1}{p_end}
-{synopt:{opt nord}}suppress the risk-difference-vs-reference column{p_end}
+{synopt:{opt nord}}suppress the RD-vs-reference column{p_end}
 
 {syntab:Component models (models mode)}
 {synopt:{opt models}}enter component-model mode{p_end}
-{synopt:{opt usemod:els(namelist)}}stored estimates to include; default {cmd:e(model_names)}{p_end}
+{synopt:{opt usemod:els(namelist)}}estimates to include; default {cmd:e(model_names)}{p_end}
 {synopt:{opt modell:abels(string)}}column header per model, backslash-separated{p_end}
 {synopt:{opt terml:abels(string)}}row (term) labels, backslash-separated{p_end}
 {synopt:{opt disp:lay}}echo table to the Results window{p_end}
@@ -98,7 +98,7 @@ accepts any of Excel, Markdown, CSV, or Results-window display.
 {synopt:{opt raw}}report raw coefficients (alias of {opt noeform}){p_end}
 {synopt:{opt coef(string)}}override the scale (estimate) column label{p_end}
 {synopt:{opt se}}show standard errors instead of 95% CI{p_end}
-{synopt:{opt comp:act}}merge estimate and CI/SE into one column per model{p_end}
+{synopt:{opt comp:act}}merge estimate and CI/SE into one column{p_end}
 {synopt:{opt nopv:alue}}drop the p-value column{p_end}
 {synopt:{opt stars}}append significance stars{p_end}
 {synopt:{opt starsl:evels(numlist)}}star thresholds; default {cmd:0.05 0.01 0.001}{p_end}
@@ -329,8 +329,8 @@ risk-difference column. Default is {cmd:1} (the first intervention). Must be
 between 1 and the number of {cmd:PO#} columns.
 
 {phang}
-{opt nord} suppresses the {cmd:RD vs ref} column, leaving only the strategy,
-optional exposure-years, and risk columns.
+{opt nord} suppresses the {cmd:RD vs ref} column (the risk difference versus the
+reference strategy), leaving only the strategy, optional exposure-years, and risk columns.
 
 {dlgtab:Component-model mode (models)}
 
@@ -345,7 +345,11 @@ mutually exclusive with {opt doseresponse} and with the mediation-only options
 ({opt xlsx()}, {opt markdown()}, {opt csv()}, or {opt display}) is required.
 
 {phang}
-Excel component-table export preserves the caller's configured closed {cmd:putexcel} file and sheet. If the caller has an open workbook with an active handle, it refuses with error 198 before export; save or close that workbook first. Pending caller cells are retained. Failed calls also preserve the caller's scalar, macro and matrix results in {cmd:r()}.
+Excel component-table export preserves the caller's configured closed
+{cmd:putexcel} file and sheet. If the caller has an open workbook with an active
+handle, it refuses with error 198 before export; save or close that workbook
+first. Pending caller cells are retained. Failed calls also preserve the
+caller's scalar, macro and matrix results in {cmd:r()}.
 
 {phang}
 {opt usemodels(namelist)} selects which stored estimates to include; the default
@@ -676,7 +680,7 @@ In {bf:models} mode {cmd:gcomptab} stores instead:
 {synopt:{cmd:r(xlsx)} {cmd:r(sheet)} {cmd:r(markdown)} {cmd:r(csv)}}output targets written{p_end}
 
 {p2col 5 18 22 2: Matrices}{p_end}
-{synopt:{cmd:r(table)}}matrix of displayed estimates (rows = terms, columns = models){p_end}
+{synopt:{cmd:r(table)}}displayed estimates (rows: terms; columns: models){p_end}
 
 
 {marker author}{...}

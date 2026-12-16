@@ -31,16 +31,16 @@
 {syntab:Mode and input}
 {synopt:{opth id(varname)}}subject identifier; required{p_end}
 {synopt:{opth idl:abel(varname)}}display label separate from {opt id()}{p_end}
-{synopt:{opt mode()}}{cmd:auto}, {cmd:swimmer}, or {cmd:state}; default is {cmd:auto}{p_end}
+{synopt:{opt mode()}}{cmd:auto} (default), {cmd:swimmer}, or {cmd:state}{p_end}
 {synopt:{opth sta:rt(varname)}}interval start time for long input{p_end}
 {synopt:{opth sto:p(varname)}}interval stop time for long input{p_end}
 {synopt:{opth state(varname)}}state category; selects {cmd:mode(state)}{p_end}
-{synopt:{opth dur:ation(varname)}}subject duration for wide swimmer input{p_end}
-{synopt:{opth ev:ents(varlist)}}event-time variables for wide swimmer input{p_end}
+{synopt:{opth dur:ation(varname)}}subject duration for wide input{p_end}
+{synopt:{opth ev:ents(varlist)}}event-time variables for wide input{p_end}
 {synopt:{opt eventl:abels()}}labels for {opt events()}, in order{p_end}
-{synopt:{opth eventv:ar(varname)}}row-level event indicator for long input{p_end}
-{synopt:{opt eventt:ime(name)}}event time in active data or {opt eventframe()}{p_end}
-{synopt:{opt eventty:pe(name)}}event category in active data or event frame{p_end}
+{synopt:{opth eventv:ar(varname)}}event indicator for long input{p_end}
+{synopt:{opt eventt:ime(name)}}event time in data or {opt eventframe()}{p_end}
+{synopt:{opt eventty:pe(name)}}event type in data or {opt eventframe()}{p_end}
 {synopt:{opt eventf:rame(name)}}read events from a separate frame{p_end}
 {synopt:{opt eventid(name)}}ID variable in {opt eventframe()}{p_end}
 {synopt:{opth intervalsta:rt(varname)}}start of an exact interval layer{p_end}
@@ -49,17 +49,17 @@
 {synopt:{opt intervalc:heck(string)}}{cmd:warn}, {cmd:error}, or {cmd:off}{p_end}
 {synopt:{opth ong:oing(varname)}}1/0 indicator for open-ended bars{p_end}
 {synopt:{opth ori:gin(varname)}}subject-specific time origin{p_end}
-{synopt:{opt nost:set}}disable automatic {cmd:stset} input detection{p_end}
+{synopt:{opt nost:set}}disable automatic {cmd:stset} detection{p_end}
 {synopt:{opt eventsa:bsolute}}treat wide event times as absolute{p_end}
-{synopt:{opt stateo:rder()}}explicit display order for {opt state()} categories{p_end}
+{synopt:{opt stateo:rder()}}display order for {opt state()} categories{p_end}
 {synopt:{opt cens:or}}mark censored {cmd:stset} subjects{p_end}
 
 {syntab:Lane layout}
 {synopt:{opt sort()}}lane ordering; see {it:Options}{p_end}
-{synopt:{opt maxid:s(#|all)}}subject cap or all subjects; default 60{p_end}
+{synopt:{opt maxid:s(#|all)}}subject cap, or {cmd:all}; default 60{p_end}
 {synopt:{opt dens:ity(string)}}{cmd:standard}, {cmd:dense}, or {cmd:auto}{p_end}
 {synopt:{opt lanet:ype(string)}}{cmd:bar} or {cmd:line}; default {cmd:bar}{p_end}
-{synopt:{opt laneh:eight(spec)}}physical points or logical pixels per lane{p_end}
+{synopt:{opt laneh:eight(spec)}}points or logical pixels per lane{p_end}
 {synopt:{opt barw:idth(#)}}bar thickness in y units; default 0.6{p_end}
 {synopt:{opt barl:abel(spec)}}annotate bar tips; default {cmd:none}{p_end}
 {synopt:{opt mark:ers(string)}}{cmd:auto}, {cmd:full}, {cmd:minimal}, or {cmd:none}{p_end}
@@ -67,13 +67,13 @@
 {synopt:{opt idlabels(string)}}{cmd:all}, {cmd:none}, {cmd:auto}, or {cmd:every #}{p_end}
 {synopt:{opth labelif(varname)}}also label selected subjects{p_end}
 {synopt:{opt noyl:abels}}suppress subject labels on the y axis{p_end}
-{synopt:{opt nog:raph}}build table and results without a graph{p_end}
+{synopt:{opt nog:raph}}build table and results, no graph{p_end}
 {synopt:{opt byl:ayout(string)}}{cmd:aligned} or {cmd:compact} facets{p_end}
 
 {syntab:Grouping}
-{synopt:{opth by(varname)}}draw faceted panels by a subject-level group{p_end}
-{synopt:{opth blockb:y(varname)}}one-panel block headers and separators{p_end}
-{synopt:{opth color:by(varname)}}color swimmer duration bars by a group{p_end}
+{synopt:{opth by(varname)}}faceted panels by subject-level group{p_end}
+{synopt:{opth blockb:y(varname)}}block headers and separators{p_end}
+{synopt:{opth color:by(varname)}}color swimmer bars by a group{p_end}
 
 {syntab:Styling}
 {synopt:{opt refl:ine(numlist)}}vertical reference lines{p_end}
@@ -87,15 +87,15 @@
 {synopt:{opt xti:tle(string)}}x-axis title; default {cmd:Time}{p_end}
 {synopt:{opt yti:tle(string)}}y-axis title; default {cmd:Subject}{p_end}
 {synopt:{opt leg:end(string)}}override the generated legend{p_end}
-{synopt:{opt sch:eme(schemename)}}graph scheme; default is active scheme{p_end}
+{synopt:{opt sch:eme(schemename)}}graph scheme; default active scheme{p_end}
 {synopt:{opt name(name[, replace])}}graph name; default {cmd:swimlane}{p_end}
 {synopt:{opt sav:ing(filename[, ...])}}pass through to graph {opt saving()}{p_end}
 {synopt:{opt addp:lot(plot)}}append canonical-data {cmd:twoway} layers{p_end}
 
 {syntab:Export}
 {synopt:{opt exp:ort(filename[, ...])}}export the graph with {cmd:graph export}{p_end}
-{synopt:{opt save:data(filename)}}write the lane table as {cmd:.csv}, {cmd:.md}, or {cmd:.dta}{p_end}
-{synopt:{opt fra:me(name[, replace])}}copy the lane table to a persistent frame{p_end}
+{synopt:{opt save:data(filename)}}write lane table as {cmd:.csv}, {cmd:.md}, {cmd:.dta}{p_end}
+{synopt:{opt fra:me(name[, replace])}}copy lane table to a persistent frame{p_end}
 {synoptline}
 {p2colreset}{...}
 
@@ -323,9 +323,9 @@ resolved height is returned even when a cap applies.
 {phang}
 {opt baropacity(#)} sets the bar fill opacity as a percentage from 0 to 100. The
 default is 70 for state and {opt colorby()} bars and 65 for single-color bars
-(with {cmd:palette(scheme)} the scheme's own opacity unless this option is given).
-It has no effect, and a note is shown, with {cmd:lanetype(line)}.
-An opacity written into a {opt colors()} entry, such as {cmd:navy%40}, takes
+(with {cmd:palette(scheme)} the scheme's own opacity unless this option is
+given). It has no effect, and a note is shown, with {cmd:lanetype(line)}. An
+opacity written into a {opt colors()} entry, such as {cmd:navy%40}, takes
 precedence for that bar. Outlines are always drawn at full opacity.
 
 {phang}
@@ -656,8 +656,8 @@ event label.
 {marker results}{...}
 {pstd}
 The command preserves the caller's legacy {cmd:S_1} and {cmd:S_2} globals on
-success and failure, including when either global was initially absent.
-Refusals before analytical results are prepared retain the caller's previous
+success and failure, including when either global was initially
+absent. Refusals before analytical results are prepared retain the caller's previous
 {cmd:r()} scalars, macros, and matrices. Errors after results are prepared
 publish the command's analytical results, including output-side failures.
 
@@ -687,7 +687,7 @@ publish the command's analytical results, including output-side failures.
 {synopt:{cmd:r(maxids)}}lane cap used{p_end}
 {synopt:{cmd:r(graph_height)}}resolved graph height in inches{p_end}
 {synopt:{cmd:r(points_per_lane)}}projected physical points per lane{p_end}
-{synopt:{cmd:r(readability_warning)}}1 when projected lane height is below 1.25 points{p_end}
+{synopt:{cmd:r(readability_warning)}}1 if projected lane height is under 1.25 points{p_end}
 {synopt:{cmd:r(laneheight)}}resolved physical points per lane{p_end}
 {synopt:{cmd:r(N_panels)}}number of graph panels{p_end}
 {synopt:{cmd:r(N_blocks)}}number of contiguous {opt blockby()} runs{p_end}
@@ -697,7 +697,7 @@ publish the command's analytical results, including output-side failures.
 {synopt:{cmd:r(shape)}}{cmd:wide}, {cmd:long}, or {cmd:stset}{p_end}
 {synopt:{cmd:r(graphname)}}name of the graph produced; empty under {opt nograph}{p_end}
 {synopt:{cmd:r(cmdline)}}the assembled {cmd:twoway} command string{p_end}
-{synopt:{cmd:r(timefmt)}}date/time display format carried to the axis, if any{p_end}
+{synopt:{cmd:r(timefmt)}}date/time format carried to the axis, if any{p_end}
 {synopt:{cmd:r(schema_version)}}canonical table schema version{p_end}
 {synopt:{cmd:r(maxids_spec)}}requested numeric cap or {cmd:all}{p_end}
 {synopt:{cmd:r(sort_spec)}}resolved key, direction, and missing policy{p_end}
