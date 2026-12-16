@@ -1,4 +1,4 @@
-*! _qba_rr Version 1.2.2  2026/12/15
+*! _qba_rr Version 1.2.3  2026/12/16
 *! Risk ratios for scalar and simulated tables, including extreme count scales
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

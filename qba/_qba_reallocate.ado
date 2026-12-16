@@ -1,4 +1,4 @@
-*! _qba_reallocate Version 1.2.2  2026/12/15
+*! _qba_reallocate Version 1.2.3  2026/12/16
 *! Reallocate one stratum by two binomial draws (Fox, MacLehose & Lash 2023)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

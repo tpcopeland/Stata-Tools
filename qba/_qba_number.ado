@@ -1,4 +1,4 @@
-*! _qba_number Version 1.2.2  2026/12/15
+*! _qba_number Version 1.2.3  2026/12/16
 *! Preserve a numeric expression in a caller local across Stata reparsing
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

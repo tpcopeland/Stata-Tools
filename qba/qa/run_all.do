@@ -12,7 +12,7 @@ if "`extra'" != "" {
 }
 
 local quick_suites test_qba test_qba_v110 test_qba_v111 test_qba_v112 ///
-    test_qba_v113 test_qba_v120 ///
+    test_qba_v113 test_qba_v120 test_qba_v123 ///
     test_qba_review_regressions ///
     test_qba_multi_review test_qba_plot_review test_qba_tables_review ///
     test_qba_confound_review test_qba_sessions ///

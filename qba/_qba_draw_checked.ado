@@ -1,4 +1,4 @@
-*! _qba_draw_checked Version 1.2.2  2026/12/15
+*! _qba_draw_checked Version 1.2.3  2026/12/16
 *! Internal helper: draw a distribution and flag out-of-support values
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

@@ -1,0 +1,9 @@
+# Warnings that qba QA suites provoke on purpose. One regex per line; warnings only.
+
+# qba_misclass reports a nonpositive corrected cell. The exact-zero cases in
+# test_qba_tables_review.do trigger it; test_qba_fml2023.do asserts the text.
+^Warning: 1 corrected cell\(s\) are not positive\.$
+
+# test_qba_multi_review.do builds exactly 501 invalid draws in 2504 and asserts
+# that each command warns. Any other percentage is still reported for review.
+^Warning: 20\.008% of replicates produced invalid results

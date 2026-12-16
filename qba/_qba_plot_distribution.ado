@@ -1,4 +1,4 @@
-*! _qba_plot_distribution Version 1.2.2  2026/12/15
+*! _qba_plot_distribution Version 1.2.3  2026/12/16
 *! Internal helper: qba distribution plot branch
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

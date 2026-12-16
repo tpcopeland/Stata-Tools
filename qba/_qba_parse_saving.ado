@@ -1,4 +1,4 @@
-*! _qba_parse_saving Version 1.2.2  2026/12/15
+*! _qba_parse_saving Version 1.2.3  2026/12/16
 *! Internal helper: parse qba saving(filename[, replace]) specifications
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

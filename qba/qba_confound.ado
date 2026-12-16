@@ -1,4 +1,4 @@
-*! qba_confound Version 1.2.2  2026/12/15
+*! qba_confound Version 1.2.3  2026/12/16
 *! Unmeasured confounding bias analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -151,6 +151,7 @@ program define qba_confound, rclass
     local contract_outcome ""
     local contract_treatment ""
     local contract_estimand ""
+    local model_measure ""
     if "`from_model'" != "" {
         if `has_estimate' {
             display as error "cannot specify both estimate() and from_model"
@@ -162,7 +163,8 @@ program define qba_confound, rclass
             display as error "no estimation results found; run a model first"
             exit 301
         }
-        if e(converged) == 0 {
+        * glm, irls reports a failed fit only through e(rc).
+        if e(converged) == 0 | (!missing(e(rc)) & e(rc) != 0) {
             display as error "the active model did not converge"
             exit 430
         }
@@ -370,30 +372,29 @@ program define qba_confound, rclass
         }
         local from_model_flag = 1
 
-        * Auto-detect measure from e(cmd) if not specified
-        if "`measure'" == "" {
-            if inlist("`ecmd'", "logistic", "logit", "clogit", "xtlogit", "melogit") {
-                local measure "OR"
-            }
-            else if inlist("`ecmd'", "stcox", "streg") {
-                local measure "HR"
-            }
-            else if "`ecmd'" == "poisson" {
-                local measure "RR"
-            }
-            else if inlist("`ecmd'", "nbreg", "xtpoisson", "xtnbreg", "mepoisson") {
-                local measure "RR"
-            }
-            else if "`ecmd'" == "glm" {
-                local elink2 = strlower("`e(link)'")
-                if inlist("`elink2'", "logit", "glim_l02") local measure "OR"
-                else if inlist("`elink2'", "log", "glim_l03") local measure "RR"
-            }
-            * st-family PH coefficients are hazard ratios.
-            if "`measure'" == "" & inlist("`st_cmd'", "stcox", "streg") {
-                local measure "HR"
-            }
+        * Measure reported by the model, used unless the caller labels it
+        if inlist("`ecmd'", "logistic", "logit", "clogit", "xtlogit", "melogit") {
+            local model_measure "OR"
         }
+        else if inlist("`ecmd'", "stcox", "streg") {
+            local model_measure "HR"
+        }
+        else if "`ecmd'" == "poisson" {
+            local model_measure "RR"
+        }
+        else if inlist("`ecmd'", "nbreg", "xtpoisson", "xtnbreg", "mepoisson") {
+            local model_measure "RR"
+        }
+        else if "`ecmd'" == "glm" {
+            local elink2 = strlower("`e(link)'")
+            if inlist("`elink2'", "logit", "glim_l02") local model_measure "OR"
+            else if inlist("`elink2'", "log", "glim_l03") local model_measure "RR"
+        }
+        * st-family PH coefficients are hazard ratios.
+        if "`model_measure'" == "" & inlist("`st_cmd'", "stcox", "streg") {
+            local model_measure "HR"
+        }
+        if "`measure'" == "" local measure "`model_measure'"
     }
     else {
         if !`has_estimate' {
@@ -463,6 +464,17 @@ program define qba_confound, rclass
         if !inlist("`measure'", "OR", "RR", "HR", "IRR") {
             display as error "measure() must be OR, RR, HR, or IRR"
             exit 198
+        }
+        * The label selects the E-value conversion. An odds ratio may stand in
+        * for a hazard ratio (pooled logistic), and a log-link model may
+        * report risks or rates; any other relabeling contradicts the scale.
+        if ("`model_measure'" == "OR" & !inlist("`measure'", "OR", "HR")) | ///
+            ("`model_measure'" == "RR" & !inlist("`measure'", "RR", "IRR")) {
+            local model_scale "an odds ratio (OR)"
+            if "`model_measure'" == "RR" local model_scale "a risk or rate ratio (RR or IRR)"
+            display as text "{bf:Note:} measure(`measure') contradicts the active `ecmd' model,"
+            display as text "  which reports `model_scale'. The estimate is unchanged,"
+            display as text "  but the label selects the E-value conversion."
         }
     }
     if !`is_linear' & (missing(`estimate') | `estimate' <= 0) {

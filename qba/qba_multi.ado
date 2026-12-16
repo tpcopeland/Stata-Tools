@@ -1,4 +1,4 @@
-*! qba_multi Version 1.2.2  2026/12/15
+*! qba_multi Version 1.2.3  2026/12/16
 *! Multi-bias analysis combining misclassification, selection, and confounding
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

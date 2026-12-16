@@ -98,7 +98,8 @@ for identifiability. The corrected exposed count is zero at Sp = b/M1 and
 the corrected unexposed count is zero at Se = a/M1. With very unequal
 counts, rounding alone can make a proportion appear to equal Se or
 Sp. The command also checks the corrected count before assigning a
-zero. When sensitivity plus specificity is extremely close to one, rounding can
+zero. Fractional counts, including counts divided by {opt fcase()} or
+{opt fctrl()}, are compared with a small allowance for rounding. When sensitivity plus specificity is extremely close to one, rounding can
 prevent the two corrected counts from preserving their stratum total. In
 that case a fixed correction stops with error 498 and a simulation excludes
 the affected draw.

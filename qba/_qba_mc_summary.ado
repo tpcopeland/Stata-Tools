@@ -1,4 +1,4 @@
-*! _qba_mc_summary Version 1.2.2  2026/12/15
+*! _qba_mc_summary Version 1.2.3  2026/12/16
 *! Internal helper: Monte Carlo summary statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

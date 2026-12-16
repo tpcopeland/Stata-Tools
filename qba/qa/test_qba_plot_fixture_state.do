@@ -33,7 +33,8 @@ foreach existing in 0 1 2 {
             }
             else if "`route'"=="late_export" {
                 tempfile stem
-                capture noisily qba_plot, tornado a(`a') b(`b') c(`c') d(`d') type(outcome) param1(se) range1(.8 1) base_sp(.9) steps(3) saving("`stem'/missing/out.svg")
+                * The export failure is the expected outcome, so its message is not logged.
+                capture qba_plot, tornado a(`a') b(`b') c(`c') d(`d') type(outcome) param1(se) range1(.8 1) base_sp(.9) steps(3) saving("`stem'/missing/out.svg")
                 assert _rc==603
                 assert r(n_missing)==0 & `"`r(plot_type)'"'=="tornado"
             }

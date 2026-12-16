@@ -1,4 +1,4 @@
-*! _qba_plot_grid Version 1.2.2  2026/12/15
+*! _qba_plot_grid Version 1.2.3  2026/12/16
 *! Evaluate one tornado curve or the full tipping grid in the plot's scratch data
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -38,13 +38,25 @@ program define _qba_plot_grid
         else {
             tempvar ac bc cc dc
             if "`family'" == "misclass" {
+                * Grid values between the entered endpoints are interpolated
+                * and therefore rounded. The endpoints are exact.
+                foreach rate in se sp {
+                    local `rate'_rounded 0
+                    if !inlist("``rate''", "`x'", "`y'") continue
+                    tempvar `rate'_inside
+                    summarize ``rate'' if `touse', meanonly
+                    quietly generate byte ``rate'_inside' = ///
+                        ``rate'' > r(min) & ``rate'' < r(max)
+                    local `rate'_rounded ``rate'_inside'
+                }
+                local rounded "serounded(`se_rounded') sprounded(`sp_rounded')"
                 if "`type'" == "exposure" {
-                    _qba_invert_pair `a' `b', se(`se') sp(`sp') generate(`ac' `bc')
-                    _qba_invert_pair `c' `d', se(`se') sp(`sp') generate(`cc' `dc')
+                    _qba_invert_pair `a' `b', se(`se') sp(`sp') generate(`ac' `bc') `rounded'
+                    _qba_invert_pair `c' `d', se(`se') sp(`sp') generate(`cc' `dc') `rounded'
                 }
                 else {
-                    _qba_invert_pair `a' `c', se(`se') sp(`sp') generate(`ac' `cc')
-                    _qba_invert_pair `b' `d', se(`se') sp(`sp') generate(`bc' `dc')
+                    _qba_invert_pair `a' `c', se(`se') sp(`sp') generate(`ac' `cc') `rounded'
+                    _qba_invert_pair `b' `d', se(`se') sp(`sp') generate(`bc' `dc') `rounded'
                 }
                 * When either rate is one, the other positive rate is
                 * the determinant, even if adding it to one rounds to one.

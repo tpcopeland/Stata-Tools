@@ -143,8 +143,8 @@ be greater than 0 and cannot be combined with {opt from_model}.
 
 {phang}
 {opt from_model} reads the point estimate and standard error from the last
-estimation command ({cmd:e(b)} and {cmd:e(V)}). If the estimator reports {cmd:e(converged)==0},
-the command stops with {cmd:r(430)}. The coefficient is automatically exponentiated
+estimation command ({cmd:e(b)} and {cmd:e(V)}). If the estimator reports {cmd:e(converged)==0}
+or a nonzero {cmd:e(rc)}, the command stops with {cmd:r(430)}. The coefficient is automatically exponentiated
 for log-scale models. Supported log-scale commands: {cmd:logistic}, {cmd:logit}, {cmd:stcox},
 {cmd:poisson}, {cmd:nbreg}, {cmd:clogit}, {cmd:xtlogit}, {cmd:xtpoisson}, {cmd:xtnbreg}, {cmd:melogit}, {cmd:mepoisson},
 proportional-hazards {cmd:streg}, and {cmd:glm} with log or logit link. Supported additive
@@ -236,7 +236,10 @@ had no effect. It requires {opt evalue}.
 is used, the measure is auto-detected from the estimation command
 (logistic/logit family produces OR; {cmd:stcox} and proportional-hazards
 {cmd:streg} produce HR; count models default to RR). A known hazard-ratio model
-cannot be relabeled through {opt measure()}. RR and IRR enter the E-value
+cannot be relabeled through {opt measure()}. A label that contradicts another
+ratio model, such as {cmd:measure(OR)} after {cmd:poisson} or {cmd:measure(RR)} after
+{cmd:logit}, is accepted with a note because the label selects the E-value
+conversion. {cmd:measure(HR)} after a logit model gives no note. RR and IRR enter the E-value
 formula directly, whereas with {opt commonoutcome}, HR uses the documented
 hazard-to-risk conversion. With {opt estimate()}, the default is {cmd:RR}. A
 linear {opt from_model} result (or an additive estimator contract) is a

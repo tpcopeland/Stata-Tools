@@ -66,6 +66,7 @@ A missing dependency is installed and the affected lane rerun; it is not replace
 | `test_qba_v112.do` | Regression locks for missing inputs, save failures, model-scale rejection, option coverage, and release install behavior |
 | `test_qba_v113.do` | Regression locks for estimator-scale handling, total-error validity masks, method labels, and second-edition citations |
 | `test_qba_v120.do` | Plot legibility regressions asserted on exported SVG: distribution median green and solid null line, labelled tornado reference lines, outline-free tipping tiles. |
+| `test_qba_v123.do` | Exact zero cells after sampling or selection fractions, fractional counts and interpolated plot rates; failed fits reported through `e(rc)`; notes for a `measure()` label that contradicts the model |
 | `test_qba_review_regressions.do` | v1.2.1 regressions for the 2026-11 external review: explicit -999/-1 values validated rather than read as omitted, seed() domain, `from_model` t-based CI against `r(table)`, linear `measure()`, ratio-contract CI domain, `totalerror` reclass masking, user-scale `r(dist_se)`, compound-quoted `saving()`, selection zero cells, off-route `qba_plot` options, tipping with an undefined observed measure, tornado label placement, missing-draw flagging |
 | `test_qba_fml2023.do` | Method-alignment contracts from Fox, MacLehose, and Lash plus E-value scale conversions |
 | `test_qba_contract_detect.do` | Consumption of active `tmle`/`ltmle` estimator contracts |
@@ -128,6 +129,7 @@ A missing dependency is installed and the affected lane rerun; it is not replace
 | `run_all.do` | Authoritative explicit lane membership and aggregate result contract |
 | `_qba_qa_common.do` | Root discovery, isolated installation, cleanup, metadata parsing, and assertions |
 | `_qa_lifecycle.do` and `_qa_parity.do` | Replaying analyses after restoring estimates and checking returned values against graph data |
+| `_expected_warnings.txt` | Warnings the suites provoke on purpose, so log review does not report them |
 | `_qa_state.do` and `_qa_hostile.do` | Session fingerprints and challenging names, strings and values |
 | `_qa_fx_a1.do`, `_qa_fx_a6.do`, `_qa_fx_a7.do` and `_qa_metamorphic.do` | Synthetic data, test files and numerical invariants |
 | `tools/oracle_episensr_dta.R` | Differential exposure example with double-precision Stata data exchange |

@@ -1,4 +1,4 @@
-*! qba_plot Version 1.2.2  2026/12/15
+*! qba_plot Version 1.2.3  2026/12/16
 *! Visualization for quantitative bias analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

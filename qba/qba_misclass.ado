@@ -1,4 +1,4 @@
-*! qba_misclass Version 1.2.2  2026/12/15
+*! qba_misclass Version 1.2.3  2026/12/16
 *! Misclassification bias analysis for 2x2 tables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -317,7 +317,7 @@ program define qba_misclass, rclass
                 local se `secb'
                 local sp `spcb'
             }
-            tempname margin denom pos neg
+            tempname margin denom fractional noise pos neg
             scalar `margin' = ``x'' + ``y''
             * Take the exact complement of the larger rate before subtracting.
             scalar `denom' = cond(`se' >= `sp', `sp' - (1 - `se'), `se' - (1 - `sp'))
@@ -325,9 +325,16 @@ program define qba_misclass, rclass
             scalar `neg' = `se' * ``y'' - (1 - `se') * ``x''
             * A rounded margin may match the entered rate even when a
             * sizable corrected count remains after dividing by the determinant.
-            scalar `pos' = cond(`sp' < 1 & `sp' == ``y'' / `margin' & ///
+            * Counts divided by a sampling fraction are already rounded, so
+            * equality can miss a true zero. For fractional counts also allow a
+            * few rounding errors relative to the stratum total.
+            scalar `fractional' = ``x'' != floor(``x'') | ``y'' != floor(``y'')
+            scalar `noise' = 4 * c(epsdouble) * `margin'
+            scalar `pos' = cond(`sp' < 1 & (`sp' == ``y'' / `margin' | ///
+                (`fractional' & `margin' < . & abs(`pos') <= `noise')) & ///
                 abs(`pos') <= sqrt(c(epsdouble)) * ``x'' * `denom', 0, `pos') / `denom'
-            scalar `neg' = cond(`se' < 1 & `se' == ``x'' / `margin' & ///
+            scalar `neg' = cond(`se' < 1 & (`se' == ``x'' / `margin' | ///
+                (`fractional' & `margin' < . & abs(`neg') <= `noise')) & ///
                 abs(`neg') <= sqrt(c(epsdouble)) * ``y'' * `denom', 0, `neg') / `denom'
             if inrange(`denom', 0, sqrt(c(epsdouble))) & `se' < 1 & `sp' < 1 & ///
                 `margin' > 0 & `margin' < . {

@@ -1,4 +1,4 @@
-*! qba Version 1.2.2  2026/12/15
+*! qba Version 1.2.3  2026/12/16
 *! Quantitative Bias Analysis toolkit for epidemiologic data
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

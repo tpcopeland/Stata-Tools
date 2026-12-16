@@ -1,4 +1,4 @@
-*! _qba_invert_pair Version 1.2.2  2026/12/15
+*! _qba_invert_pair Version 1.2.3  2026/12/16
 *! Invert a pair of observed counts, Greenland (1996), equations 5–6
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -9,12 +9,16 @@ program define _qba_invert_pair
     local original = c(varabbrev)
     set varabbrev off
     capture noisily {
-        syntax anything(name=pair), SE(string) SP(string) GENerate(namelist min=2 max=2)
+        syntax anything(name=pair), SE(string) SP(string) GENerate(namelist min=2 max=2) ///
+            [SEROUNDed(string) SPROUNDed(string)]
         gettoken x y : pair
         local y = strtrim("`y'")
         gettoken pos neg : generate
         local neg = strtrim("`neg'")
-        tempvar total denom first second near badmargin
+        * serounded() and sprounded() mark rows whose rate was interpolated.
+        if "`serounded'" == "" local serounded 0
+        if "`sprounded'" == "" local sprounded 0
+        tempvar total denom fractional first second near badmargin
         quietly generate double `total' = `x' + `y'
         * The larger valid rate is at least .5, so its complement is exact.
         quietly generate double `denom' = cond(`se' >= `sp', ///
@@ -26,10 +30,18 @@ program define _qba_invert_pair
         * determinant when the rates are nearly unidentifiable.
         local plus "(`sp'*`x' - (1 - `sp')*`y')"
         local minus "(`se'*`y' - (1 - `se')*`x')"
+        * Counts divided by a sampling or selection fraction and interpolated
+        * rates are already rounded, so equality can miss a true zero. For
+        * those rows allow a few rounding errors relative to the stratum total.
+        * Whole counts and entered rates still use the exact comparison.
         local tol = sqrt(c(epsdouble))
-        quietly generate double `first' = cond(`sp' < 1 & `sp' == `y'/`total' & ///
+        local noise = 4 * c(epsdouble)
+        quietly generate byte `fractional' = `x' != floor(`x') | `y' != floor(`y')
+        quietly generate double `first' = cond(`sp' < 1 & (`sp' == `y'/`total' | ///
+            ((`fractional' | `sprounded') & `total' < . & abs(`plus') <= `noise'*`total')) & ///
             abs(`plus') <= `tol'*`x'*`denom', 0, `plus') / `denom'
-        quietly generate double `second' = cond(`se' < 1 & `se' == `x'/`total' & ///
+        quietly generate double `second' = cond(`se' < 1 & (`se' == `x'/`total' | ///
+            ((`fractional' | `serounded') & `total' < . & abs(`minus') <= `noise'*`total')) & ///
             abs(`minus') <= `tol'*`y'*`denom', 0, `minus') / `denom'
         quietly generate byte `near' = inrange(`denom', 0, `tol') & ///
             `se' < 1 & `sp' < 1 & `total' > 0 & `total' < .
