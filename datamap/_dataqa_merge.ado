@@ -1,4 +1,4 @@
-*! _dataqa_merge Version 2.1.3  2026/12/16
+*! _dataqa_merge Version 2.1.4  2026/12/16
 *! dataqa merge: fold per-worker ledger shards into one QA ledger
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

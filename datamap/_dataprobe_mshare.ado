@@ -1,4 +1,4 @@
-*! _dataprobe_mshare Version 2.1.3  2026/12/16
+*! _dataprobe_mshare Version 2.1.4  2026/12/16
 *! Mask a count and its share of a known total for display under maskrare
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

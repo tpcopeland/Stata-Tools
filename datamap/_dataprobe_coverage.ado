@@ -1,4 +1,4 @@
-*! _dataprobe_coverage Version 2.1.3  2026/12/16
+*! _dataprobe_coverage Version 2.1.4  2026/12/16
 *! dataprobe coverage(): delivered-file date coverage (a band family)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -126,6 +126,20 @@ program define _dataprobe_coverage, rclass
         if _rc {
             display as error "coverage(): gap() is required, with the delivery lag in days from the plan; tail() and years are optional"
             exit 198
+        }
+        // dropoff() and endq() typed with nothing in them are errors; read as
+        // omitted, the check they ask for would be dropped.  No * in this
+        // line: it would take the empty option and hide it.
+        foreach _o in DROPoff ENDQ {
+            local _ol = lower("`_o'")
+            if `"``_ol''"' != "" continue
+            local _other = cond("`_o'" == "ENDQ", "DROPoff", "ENDQ")
+            capture syntax , GAP(string) [TAIL(real 0) SIDES YEARS `_o'(real -1) `_other'(string) UNIT(string)]
+            if _rc {
+                display as error "coverage(): `_ol'() is empty; give a number or leave the option out"
+                exit 198
+            }
+            local `_ol' ""
         }
         local gapnone = (strlower(strtrim(`"`gap'"')) == "none")
         if `gapnone' local gap = 0

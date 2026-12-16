@@ -77,6 +77,125 @@ capture noisily {
 }
 _kmqa_record, name("An actual survivor above half delays the median") rc(`=_rc')
 
+* 1.0.5: .4 of .8 fail at t=1, so S(1) is one half by design. Stored as
+* float, the weights give S(1) = .5000000047.
+foreach ty in float double {
+    foreach wt in pw iw {
+        foreach mode in "" "failure" {
+            capture noisily {
+                clear
+                quietly set obs 3
+                quietly generate byte t = cond(_n == 1, 1, cond(_n == 2, 5, 9))
+                quietly generate byte d = 1
+                quietly generate `ty' w = cond(_n == 1, .4, cond(_n == 2, .1, .3))
+                quietly stset t [`wt'=w], failure(d)
+                kmplot, median `mode' nodraw
+                tempname M
+                matrix `M' = r(medians)
+                assert r(median_1) == 1 & `M'[1,2] == 1
+            }
+            _kmqa_record, name("`ty' `wt' decimal weights tie at one half `mode'") rc(`=_rc')
+        }
+    }
+}
+
+* Thirty groups with decimal weights: the median must be the one that the same
+* weights times 10 give as fweights, where S is exact. Every even group fails
+* exactly half its weight at t=1.
+foreach wt in pw iw {
+    foreach mode in "" "failure" {
+        capture noisily {
+            clear
+            set seed 77
+            quietly set obs 30
+            quietly generate byte g = _n
+            quietly expand 3 + mod(_n, 9)
+            quietly bysort g: generate byte t = _n
+            quietly generate long iw = 1 + floor(20 * runiform())
+            quietly generate byte d = runiform() < .8
+            quietly bysort g (t): egen long rest = total(cond(_n > 1, iw, 0))
+            quietly replace iw = rest if t == 1 & mod(g, 2) == 0
+            quietly replace d = 1 if t == 1 & mod(g, 2) == 0
+            quietly generate float w = iw / 10
+            quietly stset t [fw=iw], failure(d)
+            kmplot, by(g) median `mode' nodraw
+            tempname A B
+            matrix `A' = r(medians)
+            quietly stset t [`wt'=w], failure(d)
+            kmplot, by(g) median `mode' nodraw
+            matrix `B' = r(medians)
+            forvalues j = 1/30 {
+                if mod(`j', 2) == 0 assert `A'[`j',2] == 1
+                assert `A'[`j',2] == `B'[`j',2]
+            }
+        }
+        _kmqa_record, name("float `wt' medians equal the whole-number medians `mode'") rc(`=_rc')
+    }
+}
+
+* Only float rounding counts as a tie. Whole-number float weights are exact,
+* and S(1) = 8388609/16777216 is above one half; so is .500001.
+capture noisily {
+    clear
+    quietly set obs 3
+    quietly generate byte t = _n
+    quietly generate byte d = _n < 3
+    quietly generate float w = cond(_n == 1, 8388607, cond(_n == 2, 8388608, 1))
+    quietly stset t [iw=w], failure(d)
+    foreach mode in "" "failure" {
+        kmplot, median `mode' nodraw
+        assert r(median_1) == 2
+    }
+    quietly replace w = cond(_n == 1, .499999, cond(_n == 2, .5, .000001))
+    quietly stset t [pw=w], failure(d)
+    foreach mode in "" "failure" {
+        kmplot, median `mode' nodraw
+        assert r(median_1) == 2
+    }
+}
+_kmqa_record, name("Float weights do not move a curve that is really above half") rc(`=_rc')
+
+* Two weights of 1e7 and a small one that never fails: S(1) is above one half
+* by 2e-9 to 1.3e-8, less than float rounding can do, but the weights are known
+* exactly, so the median is not reached. .5 and .03125 are exact in float; .4
+* and .123456 are read back as the decimals typed. by() adds a group that does
+* tie, with its own decimals, so each group is judged on its own weights.
+foreach small in .5 .03125 .4 .123456 {
+    foreach wt in pw iw {
+        foreach mode in "" "failure" {
+            capture noisily {
+                clear
+                quietly set obs 6
+                quietly generate byte g = 1 + (_n > 3)
+                quietly bysort g: generate byte t = _n
+                quietly generate byte d = t == 1
+                quietly generate float w = cond(t < 3, 1e7, `small') if g == 1
+                quietly replace w = cond(t == 1, .4, cond(t == 2, .1, .3)) if g == 2
+                quietly stset t [`wt'=w], failure(d)
+                kmplot, by(g) median `mode' nodraw
+                assert missing(r(median_1))
+                assert r(median_2) == 1
+            }
+            _kmqa_record, name("float `wt' 1e7 and `small' stay above half `mode'") rc(`=_rc')
+        }
+    }
+}
+
+* 4/3 and 8/3 have no short decimal. Against a failing weight of 4 they tie.
+foreach mode in "" "failure" {
+    capture noisily {
+        clear
+        quietly set obs 3
+        quietly generate byte t = _n
+        quietly generate byte d = _n == 1
+        quietly generate float w = cond(_n == 1, 4, cond(_n == 2, 4/3, 8/3))
+        quietly stset t [pw=w], failure(d)
+        kmplot, median `mode' nodraw
+        assert r(median_1) == 1
+    }
+    _kmqa_record, name("Float thirds tie at one half `mode'") rc(`=_rc')
+}
+
 capture noisily {
     _km104_data
     quietly replace t = _n

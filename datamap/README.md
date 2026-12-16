@@ -2,9 +2,9 @@
 
 # datamap — Describe and check data you can't share
 
-**Version 2.1.3** | 2026-12-16
+**Version 2.1.4** | 2026-12-16
 
-[![version](https://img.shields.io/badge/version-2.1.3-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-2.1.4-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Migrating from 1.x](#migrating-from-1x)** · **[Using datamap with a coding agent](#using-datamap-with-a-coding-agent)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -547,6 +547,10 @@ The help files document the complete stored-result contracts. The following tabl
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+### 2.1.4 (2026-12-16)
+
+- A numeric bound typed with empty parentheses, usually an unset macro, now stops with `r(198)`; leaving the option out still gives its default. `dataprobe g, maskrare mincell(`m')` with `m` unset masked at the default of 5 instead of the intended threshold, and an empty gate bound dropped the gate. This covers `dataprobe` `maxcat()`, `maxfreq()`, `rare()`, `mincell()`, `outliers()`, `expectn()` and `tol()`; `keyset()` `maxlag()`, `maxnone()`, `maxmulti()`, `maxties()` and `maxstale()`; `complete()` `min()`; `groupstat()` `min()` and `band()`; `heaping()` `max()`; `coverage()` `dropoff()` and `endq()`; and `mincell()` in `dataqa set` and `dataqa flow report`.
 
 ### 2.1.3 (2026-12-16)
 

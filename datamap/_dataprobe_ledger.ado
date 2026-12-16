@@ -1,4 +1,4 @@
-*! _dataprobe_ledger Version 2.1.3  2026/12/16
+*! _dataprobe_ledger Version 2.1.4  2026/12/16
 *! Append one dataprobe call's gate records to a QA ledger dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

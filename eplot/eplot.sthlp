@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.1.1  15dec2026}{...}
+{* *! version 1.1.2  16dec2026}{...}
 {vieweralsosee "[G] graph twoway" "help twoway"}{...}
 {vieweralsosee "estimates store" "help estimates store"}{...}
 {viewerjumpto "Syntax" "eplot##syntax"}{...}
@@ -238,7 +238,9 @@ normal distribution otherwise. When the estimator posts parameter-specific
 degrees of freedom whose column stripe matches {cmd:e(b)} ({cmd:e(df_mi)} after
 {cmd:mi estimate, post}; {cmd:e(df)} after {cmd:mixed, dfmethod()}), each
 coefficient uses its own degrees of freedom, as in Stata's own coefficient
-table. The limits of {cmd:proportion} (and {cmd:svy: proportion}) are not
+table. Degrees of freedom above 2e17, which {cmd:mi estimate} posts for a
+coefficient that does not vary across the imputations, give the normal
+distribution. The limits of {cmd:proportion} (and {cmd:svy: proportion}) are not
 {it:b} +/- {it:t}*{it:se}: they are read from Stata's own table, replayed at
 {opt level()}, so they are logit-transformed by default and follow a
 {cmd:citype()} given when the model was fitted. When {cmd:e(V_df)} is posted with {cmd:e(b)}'s stripe (after
@@ -528,6 +530,13 @@ equation of {cmd:heckman}, are omitted with a note. In matrix mode, rows in the
 {cmd:/} or {cmd:_diparm}{it:#} equations of a transposed {cmd:r(table)} are
 omitted under {opt eform}.
 
+{pmore}
+A category with no events has a confidence interval from 0 to missing in
+Stata's own table. In estimates and matrix modes {cmd:eplot} keeps such a row,
+stores the same 0 and missing in {cmd:r(table)}, and names the row in a
+note. Its marker is drawn; its interval is not drawn where a limit is missing
+or, under {opt logscale}, zero. Use {opt drop()} to leave the row out.
+
 {phang}
 {opt logscale} draws the effect axis on a logarithmic scale, which is the
 natural presentation for ratio effects such as odds, hazard, risk, and
@@ -553,8 +562,9 @@ exp(10{it:b}), the ratio per 10 units. With a negative multiplier, {cmd:eplot}
 swaps the transformed endpoints so the lower limit remains less than or equal
 to the upper limit. The factor must be nonmissing and nonzero. If
 a computed estimate or limit overflows, or if scaling a nonzero value or
-exponentiating a value yields zero, {cmd:eplot} exits with {cmd:r(198)}
-before replacing an export frame.
+exponentiating a value yields zero, {cmd:eplot} names the row and exits with
+{cmd:r(198)} before replacing an export frame. The exception is a confidence
+limit under {opt eform} in estimates and matrix modes; see {opt eform}.
 
 {dlgtab:Reference lines}
 
@@ -1426,7 +1436,7 @@ alone.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.1.1, 2026-12-15{p_end}
+{pstd}Version 1.1.2, 2026-12-16{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

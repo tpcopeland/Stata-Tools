@@ -1,4 +1,4 @@
-*! _datamap_collect_filelist Version 2.1.3  2026/12/16
+*! _datamap_collect_filelist Version 2.1.4  2026/12/16
 *! datamap filelist() parser
 *! Author: Timothy P Copeland, Karolinska Institutet
 

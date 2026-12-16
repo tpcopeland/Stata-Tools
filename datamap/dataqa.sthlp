@@ -137,7 +137,9 @@ do-file can carry
 {cmd:dataqa set maskrare mincell($mincell) ledger("$working/qa_ledger.dta") run($dt) $qa_calib}
 with {cmd:global qa_calib bandwarn} under the synthetic switch. Each {cmd:dataqa set}
 replaces the previous defaults. {cmd:dataqa set} alone lists them and
-{cmd:dataqa set clear} removes them.
+{cmd:dataqa set clear} removes them. An empty {cmd:mincell()}, here or in
+{cmd:dataqa flow report}, is an error (r(198)), so an unset macro cannot
+lower the mask to its default.
 
 {pstd}
 {cmd:dataqa set agent} is the agent-safe preset for the session: until

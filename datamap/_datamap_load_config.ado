@@ -1,4 +1,4 @@
-*! _datamap_load_config Version 2.1.3  2026/12/16
+*! _datamap_load_config Version 2.1.4  2026/12/16
 *! Shared key=value project config parser for datamap commands
 *! Author: Timothy P Copeland, Karolinska Institutet
 

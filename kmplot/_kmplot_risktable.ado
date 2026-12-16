@@ -1,4 +1,4 @@
-*! _kmplot_risktable Version 1.0.4  2026/12/15
+*! _kmplot_risktable Version 1.0.5  2026/12/16
 *! Risk table helper for kmplot
 *! Author: Timothy P Copeland, Karolinska Institutet
 

@@ -1,4 +1,4 @@
-*! _datamap_md_columns Version 2.1.3  2026/12/16
+*! _datamap_md_columns Version 2.1.4  2026/12/16
 *! Validate and expand datamap's columns() and compact choices
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

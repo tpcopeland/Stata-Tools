@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.0.4  15dec2026}{...}
+{* *! version 1.0.5  16dec2026}{...}
 {vieweralsosee "sts graph" "help sts graph"}{...}
 {vieweralsosee "stci" "help stci"}{...}
 {vieweralsosee "sts test" "help sts test"}{...}
@@ -616,7 +616,12 @@ unweighted curves without {opt median}, it uses {cmd:sts generate}. With
 weights or {opt median}, it sums each risk set directly and carries
 roundoff from each multiplication into the next. This preserves small risk
 sets after a large censoring weight leaves and distinguishes an exact half
-from a value just above it. Confidence intervals use the requested
+from a value just above it. Pweights or iweights stored as {cmd:float} are
+read back for the median as the decimals typed, up to six digits (.4, not
+.4000000059). In a group with any other fractional {cmd:float} weight, such as
+4/3, a curve within float rounding (4.1e-08) of one half counts as having
+reached the median; store such weights as {cmd:double} for an exact
+comparison. Confidence intervals use the requested
 {opt level()} and the selected
 transformation: log-log by default, log, or plain Wald intervals. Bounds are
 reported only where 0 < S(t) < 1. Where the estimate is exactly 1 (before the
@@ -890,7 +895,7 @@ confidence interval, and the log-rank test.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.0.4, 2026-12-15{p_end}
+{pstd}Version 1.0.5, 2026-12-16{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

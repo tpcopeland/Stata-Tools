@@ -1,4 +1,4 @@
-*! _dataprobe_smallcells Version 2.1.3  2026/12/16
+*! _dataprobe_smallcells Version 2.1.4  2026/12/16
 *! dataprobe smallcells(): no released count of 1 to m-1 in a results dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

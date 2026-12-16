@@ -1,4 +1,4 @@
-*! _dataprobe_byrule Version 2.1.3  2026/12/16
+*! _dataprobe_byrule Version 2.1.4  2026/12/16
 *! dataprobe byrule(): a row-level rule evaluated under Stata's by byvars (sortvars): semantics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

@@ -1,4 +1,4 @@
-*! _dataprobe_groupstat Version 2.1.3  2026/12/16
+*! _dataprobe_groupstat Version 2.1.4  2026/12/16
 *! dataprobe groupstat(): a statistic by group against the pooled value
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -111,6 +111,20 @@ program define _dataprobe_groupstat, rclass
                     display as error `"groupstat() entry must be "statistic [statistic ...]: varlist, by(groupvars) [min(#)]": `spec'"'
                     if `_src' == 111 exit 111
                     exit 198
+                }
+                // min() and band() typed with nothing in them are errors; read as
+                // omitted, the group minimum or the gate would be dropped.  No *
+                // in these lines: it would take the empty option and hide it.
+                foreach _o in MIN BAND {
+                    local _ol = lower("`_o'")
+                    if `"``_ol''"' != "" continue
+                    local _other = cond("`_o'" == "MIN", "BAND", "MIN")
+                    capture syntax , BY(varlist) [`_o'(real -1) `_other'(string) RELative]
+                    if _rc {
+                        display as error `"groupstat(): `_ol'() is empty; give a value or leave the option out: `spec'"'
+                        exit 198
+                    }
+                    local `_ol' ""
                 }
                 if "`band'" != "" | "`relative'" != "" {
                     display as error "groupstat(): band() and relative are declared per statistic; an entry with several statistics is a review item and takes neither. Write one groupstat() entry per banded statistic"
@@ -242,6 +256,19 @@ program define _dataprobe_groupstat, rclass
             display as error `"groupstat() entry must be "statistic varlist, by(groupvars) [min(#) band(lo hi) relative]": `spec'"'
             if `_src' == 111 exit 111
             exit 198
+        }
+        // min() and band() typed with nothing in them are errors; read as
+        // omitted, the group minimum or the gate would be dropped
+        foreach _o in MIN BAND {
+            local _ol = lower("`_o'")
+            if `"``_ol''"' != "" continue
+            local _other = cond("`_o'" == "MIN", "BAND", "MIN")
+            capture syntax , BY(varlist) [`_o'(real -1) `_other'(string) RELative]
+            if _rc {
+                display as error `"groupstat(): `_ol'() is empty; give a value or leave the option out: `spec'"'
+                exit 198
+            }
+            local `_ol' ""
         }
         if "`min'" == "" local min = -1
         local byv "`by'"

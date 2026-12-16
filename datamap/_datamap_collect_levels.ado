@@ -1,4 +1,4 @@
-*! _datamap_collect_levels Version 2.1.3  2026/12/16
+*! _datamap_collect_levels Version 2.1.4  2026/12/16
 *! The levels frame of the datamap collector: one row per dataset x variable x value
 *! Author: Timothy P Copeland, Karolinska Institutet
 

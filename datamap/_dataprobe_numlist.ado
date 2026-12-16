@@ -1,4 +1,4 @@
-*! _dataprobe_numlist Version 2.1.3  2026/12/16
+*! _dataprobe_numlist Version 2.1.4  2026/12/16
 *! Validate gate bounds while retaining the precision of literal numbers
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)

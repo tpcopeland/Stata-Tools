@@ -2,9 +2,9 @@
 
 # kmplot — Kaplan-Meier and competing-risks curves with risk tables
 
-**Version 1.0.4** | 2026-12-15
+**Version 1.0.5** | 2026-12-16
 
-[![version](https://img.shields.io/badge/version-1.0.4-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.0.5-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Options](#options)** · **[Gallery](#gallery)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -377,6 +377,8 @@ matrix list r(landmarks)
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+- **1.0.5** (2026-12-16) fixes `median` with decimal pweights or iweights stored as float, Stata's default type. Weights such as .4, .1 and .3 put the curve at .5000000047 where it is one half, and the median moved to the next event time or was reported as not reached. The median now uses the decimals as typed, up to six digits. For other fractional float weights, such as 4/3, a curve within float rounding of one half counts as reaching it. Unweighted data, fweights, whole-number weights and weights stored as double are unchanged.
 
 - **1.0.4** (2026-12-15) fixes cumulative incidence and standard errors for tied exits, subject-specific cutoffs and near-terminal probabilities. It checks weighted risk sets, preserves precision in group labels, risk counts, medians and time limits, and keeps decimal time grids usable with `set dp comma`. Truncated plots now place annotations using visible curves and limits. Rare-event ticks remain distinct, and axis labels can contain commas. Blank filenames and unsupported numeric formats are rejected before drawing.
 

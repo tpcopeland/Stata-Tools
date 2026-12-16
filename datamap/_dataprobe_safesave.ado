@@ -1,4 +1,4 @@
-*! _dataprobe_safesave Version 2.1.3  2026/12/16
+*! _dataprobe_safesave Version 2.1.4  2026/12/16
 *! dataprobe saving() under safe: the written rows carry the printed masks
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

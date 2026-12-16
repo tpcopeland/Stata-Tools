@@ -1,4 +1,4 @@
-*! _dataprobe_sets Version 2.1.3  2026/12/16
+*! _dataprobe_sets Version 2.1.4  2026/12/16
 *! dataprobe sets(): matched-set structure
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

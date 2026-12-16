@@ -168,6 +168,17 @@ capture noisily {
     matrix M = (1,.2 \ -800,.2)
     capture noisily eplot, matrix(M) eform nodraw
     assert _rc == 198
+    * A limit, unlike an estimate, may reach zero or overflow under eform.
+    matrix M = (1,.2 \ -44,1e9)
+    eplot, matrix(M) eform nodraw
+    matrix E = r(table)
+    assert !missing(E[1,1], E[2,1])
+    assert rowsof(E) == 2 & abs(E[2,1] / exp(-44) - 1) < 1e-12
+    assert E[2,2] == 0 & missing(E[2,3]) & abs(E[1,1] - exp(1)) < 1e-12
+    matrix M = (1,0,2 \ -44,-1e9,1e9)
+    eplot, matrix(M) eform logscale nodraw
+    matrix E = r(table)
+    assert E[2,2] == 0 & missing(E[2,3])
     matrix M = (1,0,2 \ 2,1,1e307)
     capture noisily eplot, matrix(M) rescale(100) nodraw
     assert _rc == 198
@@ -187,8 +198,14 @@ capture noisily {
     sysuse auto, clear
     quietly regress price weight mpg
     matrix before = e(b)
-    capture noisily eplot ., eform rescale(10) nodraw
-    assert _rc == 198
+    * exp(10*(b +/- t*se)) runs from 0 to missing for mpg. Since 1.1.2 the row
+    * stays, as in Stata's own table, with a note; 1.1.1 refused the plot.
+    local bm = _b[mpg]
+    eplot ., eform rescale(10) nodraw
+    matrix E = r(table)
+    assert !missing(E[2,1], `bm')
+    assert r(k) == 2 & abs(E[2,1] / exp(10 * `bm') - 1) < 1e-10
+    assert E[2,2] == 0 & missing(E[2,3])
     assert "`e(cmd)'" == "regress" & _b[mpg] == before[1,2] & _N == 74
     eplot ., eform keep(weight) nodraw
     assert r(k) == 1 & r(table)[1,1] == exp(_b[weight])

@@ -1,4 +1,4 @@
-*! _datamap_memshell Version 2.1.3  2026/12/16
+*! _datamap_memshell Version 2.1.4  2026/12/16
 *! Write a zero-observation copy of the data in memory to a file
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

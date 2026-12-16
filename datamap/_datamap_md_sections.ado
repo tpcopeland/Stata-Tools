@@ -1,4 +1,4 @@
-*! _datamap_md_sections Version 2.1.3  2026/12/16
+*! _datamap_md_sections Version 2.1.4  2026/12/16
 *! datamap's Markdown fragments that need the data: structure, missingness, sample rows
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

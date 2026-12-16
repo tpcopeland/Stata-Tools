@@ -2,9 +2,9 @@
 
 # eplot — Forest and coefficient plots from any source
 
-**Version 1.1.1** | 2026-12-15
+**Version 1.1.2** | 2026-12-16
 
-[![version](https://img.shields.io/badge/version-1.1.1-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.1.2-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Key Options](#key-options)** · **[Gallery](#gallery)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -389,13 +389,13 @@ For a single estimates model or a matrix, `r(table)` is k × 3. For multiple est
 
 - With supplied confidence limits, `level()` changes the default title only. Estimates and two-column matrix inputs use it to calculate the limits.
 - In data and frame modes an effect row needs an estimate and both limits. A row with no estimate, or with neither limit, is left out of the plot with a note naming it; give it `type()` code 2 to keep it as a labelled row. A row with exactly one missing limit exits with `r(198)`.
-- Estimates-mode intervals and p-values use the t distribution with `e(df_r)`, or with parameter-specific degrees of freedom when the estimator posts them (`e(df_mi)` after `mi estimate, post`; `e(df)` after `mixed, dfmethod()`), and the normal distribution otherwise. Parameters in the `/` equation and the variance components of `mixed` (its equations after the first `e(k_f)` fixed-effect coefficients) are omitted with a note. Omitted and base-level terms (exactly zero variance) are not plotted.
+- Estimates-mode intervals and p-values use the t distribution with `e(df_r)`, or with parameter-specific degrees of freedom when the estimator posts them (`e(df_mi)` after `mi estimate, post`; `e(df)` after `mixed, dfmethod()`), and the normal distribution otherwise, including degrees of freedom above 2e17. Parameters in the `/` equation and the variance components of `mixed` (its equations after the first `e(k_f)` fixed-effect coefficients) are omitted with a note. Omitted and base-level terms (exactly zero variance) are not plotted.
 - Supplied lower confidence limits may not exceed upper limits; prediction limits must be complete ordered pairs; two-column matrix standard errors must be nonnegative; and all required matrix cells must be nonmissing.
 - Data/frame effect titles therefore default to 95% CI wording; estimates/matrix titles use the current `c(level)`, and single-model estimates-mode `eform` labels the axis with the name the command's own table gives the exponentiated column (odds, hazard, time, risk, and relative-risk ratios, IRR, SHR), falling back to "Effect" where Stata's table reads `exp(b)`.
 - Matrix mode requires exactly two columns (`b`, `se`) or three columns (`b`, `ll`, `ul`); two-column input is the only matrix form that supports `stars`.
 - `values` and `favors()` require horizontal layout; `values`, `stars`, `sigcolors`, `sigcolor()`, and `insigncolor()` are single-model-only in estimates mode, and a multi-model call that explicitly supplies them exits with `r(198)`.
 - `groups()`, `headers()`, and `gap()` apply to data/frame mode and single-model estimates; multi-model-only options (`modellabels()`, `offset()`, `palette()`, and `legendopts()`) require multiple estimates.
-- `eform` exponentiates supplied values, sets the null to 1, and suppresses `_cons` automatically in estimates and matrix modes.
+- `eform` exponentiates supplied values, sets the null to 1, and suppresses `_cons` automatically in estimates and matrix modes. In those modes a limit that becomes 0 or overflows is kept with a note, and no interval is drawn where a limit is missing (or 0 under `logscale`); data and frame modes refuse it.
 - `logscale` requires strictly positive values; a non-positive plotted value, `null()`, or `xline()` position exits with `r(198)` rather than drawing a collapsed axis. Ticks sit on a decade lattice (for example `0.5 1 2 5 10 20`); a range wider than twelve decades labels every *k*th decade, at most twelve ticks, and a range narrower than threefold that contains the null gets ticks *null*·*r*^*k* (for the smallest *r* of 1.1, 1.25, 1.5, and 2 giving 4 to 9 ticks), symmetric about the null.
 - `eplot` computes each axis range itself. `xscale()` and `yscale()` accept style suboptions only; `range()`, `log`, `reverse`, `axis()`, and their negations exit with `r(198)`. Use `logscale` for a logarithmic effect axis.
 - In data mode, three leading numeric variables win mode detection even if their names also match stored estimates; use `eplot .`, `matrix()`, or `frame()` to disambiguate.
@@ -423,6 +423,11 @@ Related commands:
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+### 1.1.2 (2026-12-16)
+
+- `mi estimate, post` results plot again when a coefficient does not vary across the imputations. Its `e(df_mi)` is then above the 2e17 that Stata's t functions accept; the interval and p-value now use the normal distribution. Version 1.1.1 stopped with `r(198)`, and earlier versions drew the row without its interval.
+- With `eform`, a row whose confidence limit becomes 0 or exceeds the largest number (a category with no events) is kept in estimates and matrix modes, as in Stata's own table, and a note names it. Version 1.1.1 refused the whole plot. An estimate that is itself out of range still stops the plot, and the message now names the row.
 
 ### 1.1.1 (2026-12-15)
 

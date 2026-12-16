@@ -1,4 +1,4 @@
-*! _dataqa_flow Version 2.1.3  2026/12/16
+*! _dataqa_flow Version 2.1.4  2026/12/16
 *! dataqa flow: cohort attrition (CONSORT) steps with disclosure-safe reporting
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -307,6 +307,17 @@ program define _dataqa_flow_report, rclass
     capture noisily {
         syntax [, LEDger(string) RUN(string) FLOW(name) MINcell(string) POOLsmall ///
             COUNT(string) EXPort(string) REPLACE PHASE(name)]
+        if `"`macval(mincell)'"' == "" {
+            // an omitted mincell() only: with nothing in it, it is an error
+            // (no * here: it would take the empty option and hide it)
+            capture syntax [, LEDger(string) RUN(string) FLOW(name) MINcell(integer -1) POOLsmall ///
+                COUNT(string) EXPort(string) REPLACE PHASE(name)]
+            if _rc {
+                display as error "dataqa flow report: mincell() is empty; give 0 (no protection) or 3 or more, or leave the option out"
+                exit 198
+            }
+            local mincell ""
+        }
         local rungiven = (`"`macval(run)'"' != "")
         if "`flow'" == "" local flow "main"
         _dataqa_flow_where, who(report) ledger(`"`macval(ledger)'"') run(`"`macval(run)'"') rungiven(`rungiven')

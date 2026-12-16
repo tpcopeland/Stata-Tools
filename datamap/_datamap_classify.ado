@@ -1,4 +1,4 @@
-*! _datamap_classify Version 2.1.3  2026/12/16
+*! _datamap_classify Version 2.1.4  2026/12/16
 *! Shared classification engine for datamap and dataprobe
 *! Author: Timothy P Copeland, Karolinska Institutet
 

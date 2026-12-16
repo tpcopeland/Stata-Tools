@@ -1,4 +1,4 @@
-*! _dataprobe_byhits Version 2.1.3  2026/12/16
+*! _dataprobe_byhits Version 2.1.4  2026/12/16
 *! One-pass by() group blocks and per-group row counts for dataprobe
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)

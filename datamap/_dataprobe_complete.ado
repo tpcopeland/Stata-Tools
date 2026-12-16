@@ -1,4 +1,4 @@
-*! _dataprobe_complete Version 2.1.3  2026/12/16
+*! _dataprobe_complete Version 2.1.4  2026/12/16
 *! dataprobe complete(): complete cases over a varlist
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -33,6 +33,12 @@ program define _dataprobe_complete, rclass
         unab cvars : `head'
         local 0 `", `opts'"'
         syntax [, MIN(string)]
+        if `"`min'"' == "" {
+            // an omitted min() makes this a review item; min() with nothing
+            // in it is an error, not a gate quietly dropped
+            syntax [, MIN(real -1)]
+            local min ""
+        }
         local isgate = (`"`min'"' != "")
         if `isgate' {
             capture confirm number `min'

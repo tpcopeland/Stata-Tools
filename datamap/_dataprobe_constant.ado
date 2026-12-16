@@ -1,4 +1,4 @@
-*! _dataprobe_constant Version 2.1.3  2026/12/16
+*! _dataprobe_constant Version 2.1.4  2026/12/16
 *! dataprobe constant(): time-fixed values within a key
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

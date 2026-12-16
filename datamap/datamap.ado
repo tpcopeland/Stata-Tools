@@ -1,4 +1,4 @@
-*! datamap Version 2.1.3  2026/12/16
+*! datamap Version 2.1.4  2026/12/16
 *! Generate privacy-safe LLM-readable dataset documentation
 *! Author: Timothy P Copeland, Karolinska Institutet
 

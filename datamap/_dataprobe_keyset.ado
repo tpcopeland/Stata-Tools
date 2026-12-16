@@ -1,4 +1,4 @@
-*! _dataprobe_keyset Version 2.1.3  2026/12/16
+*! _dataprobe_keyset Version 2.1.4  2026/12/16
 *! dataprobe keyset(): the same distinct keys as a saved dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -116,6 +116,22 @@ program define _dataprobe_keyset, rclass
             if _rc {
                 display as error "keyset(): after the comma: equal|subset|superset, asof(), window(), maxlag(), maxnone(), maxmulti(), maxties(), maxstale(); got `opts'"
                 exit 198
+            }
+            local _gates "MAXLag(string) MAXNone(string) MAXMulti(string) MAXTies(string) MAXStale(string)"
+            // An option typed with empty parentheses reads as omitted above,
+            // and its gate would be dropped; read again as a number it stops.
+            // (no * here: it would take the empty option and hide it.)
+            foreach _t in MAXLag MAXNone MAXMulti MAXTies MAXStale {
+                local _tl = lower("`_t'")
+                if `"``_tl''"' != "" continue
+                local _others : subinstr local _gates "`_t'(string)" ""
+                capture syntax [, EQUAL SUBSET SUPERSET ASOF(string) WINDOW(string) ///
+                    `_others' `_t'(real -1)]
+                if _rc {
+                    display as error "keyset(): `_tl'() is empty; give a number or leave the option out"
+                    exit 198
+                }
+                local `_tl' ""
             }
             // Negative values mark omitted options only after validation.
             local _u = -1

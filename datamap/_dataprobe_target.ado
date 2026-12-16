@@ -1,4 +1,4 @@
-*! _dataprobe_target Version 2.1.3  2026/12/16
+*! _dataprobe_target Version 2.1.4  2026/12/16
 *! Resolve and validate a dataprobe frame-or-file target before profiling
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

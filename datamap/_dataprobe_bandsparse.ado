@@ -1,4 +1,4 @@
-*! _dataprobe_bandsparse Version 2.1.3  2026/12/16
+*! _dataprobe_bandsparse Version 2.1.4  2026/12/16
 *! Parse the contents of dataprobe bands()
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -20,6 +20,13 @@ program define _dataprobe_bandsparse, rclass
         if _rc {
             display as error "bands() accepts only expectn(), stat(), inrange(), coverage(), groupstat(), heaping(), and complete()"
             exit 198
+        }
+        if "`expectn'" == "" {
+            // an omitted expectn() passes; expectn() with nothing in it stops
+            syntax [, EXPECTN(real 0) STAT(string asis) ///
+                INRANGE(string asis) COVERAGE(string asis) GROUPSTAT(string asis) ///
+                HEAPING(string asis) COMPLETE(string asis)]
+            local expectn ""
         }
     }
     local rc = _rc

@@ -38,7 +38,7 @@ The runner writes suite logs in the active `qa/` directory. Concurrent runs of t
 |------|--------|
 | `test_eplot_runner.do` | Long suite names and valid, missing, contradictory, malformed, misnamed, failed, empty, skipped and inconsistent suite results |
 | `test_eplot_data_review.do` | Caller-owned globals and dataset characteristics, explicit versus automatic frame options, long labels and hidden prediction intervals |
-| `test_eplot_estimates_review.do` | Repeated active models, coefficient and equation names with spaces, ambiguous identities and degrees-of-freedom alignment |
+| `test_eplot_estimates_review.do` | Repeated active models, coefficient and equation names with spaces, ambiguous identities and degrees-of-freedom alignment; the normal reference above 2e17 df (an `mi estimate` coefficient that does not vary across imputations); rows with a zero or missing `eform` limit kept and named, for one and two models, on linear and log axes |
 | `test_eplot_matrix_review.do` | Literal labels, equation boundaries, generated headers, long order lists, tied rows, more than 100 models, numeric range checks, extreme scores and zero-standard-error p-values across input modes |
 | `test_eplot_graph_review.do` | Opacity bounds, export preservation and scientific notation for large values |
 | `test_eplot.do` | Core data and estimates behavior, options, preservation, returns, and targeted-run reporting |

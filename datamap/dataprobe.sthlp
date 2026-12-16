@@ -172,6 +172,12 @@ modifies the user's data.
 {marker options}{...}
 {title:Options}
 
+{pstd}
+A numeric bound typed with nothing in its parentheses, as when a macro in it
+is unset, is an error (r(198)), both for the options below and inside gate
+entries such as {cmd:complete(x y, min())}. Only an option left out takes its
+default.
+
 {dlgtab:Input}
 
 {phang}

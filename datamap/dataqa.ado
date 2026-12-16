@@ -1,4 +1,4 @@
-*! dataqa Version 2.1.3  2026/12/16
+*! dataqa Version 2.1.4  2026/12/16
 *! Session defaults and a structured QA ledger over dataprobe gate calls
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -71,7 +71,18 @@ program define _dataqa_set, rclass
     // reads as dataqa set, agent
     syntax [, MASKrare MINcell(string) LEDger(string) WORKER(string) SHARDdir(string) RUN(string) PHASE(name) BANDWARN SIGnature COLLect REPLACE ///
         BASEline(string) BASELEDger(string) AGENT]
-    if `"`macval(mincell)'"' != "" {
+    if `"`macval(mincell)'"' == "" {
+        // an omitted mincell() passes; mincell() with nothing in it would
+        // leave the session at the default mask
+        // (no * here: it would take the empty option and hide it)
+        capture syntax [, MASKrare MINcell(integer -1) LEDger(string) WORKER(string) SHARDdir(string) RUN(string) PHASE(name) BANDWARN SIGnature COLLect REPLACE ///
+            BASEline(string) BASELEDger(string) AGENT]
+        if _rc {
+            display as error "dataqa set: mincell() is empty; give a non-negative integer or leave the option out"
+            exit 198
+        }
+    }
+    else {
         capture confirm integer number `macval(mincell)'
         if _rc | missing(real(`"`macval(mincell)'"')) | real(`"`macval(mincell)'"') < 0 {
             display as error "dataqa set: mincell() must be a non-negative integer"
@@ -79,7 +90,6 @@ program define _dataqa_set, rclass
         }
         local mincell = real(`"`macval(mincell)'"')
     }
-    else local mincell = -1
     // quotes removed in Mata: the text as typed is never re-expanded, so a
     // backtick or dollar sign stays one for the checks below (R1)
     mata: st_local("ledger", subinstr(st_local("ledger"), char(34), ""))

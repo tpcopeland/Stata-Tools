@@ -1,4 +1,4 @@
-*! _datamap_md_varrows Version 2.1.3  2026/12/16
+*! _datamap_md_varrows Version 2.1.4  2026/12/16
 *! The Markdown variable-table rows of one dataset, read from the collector frames
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

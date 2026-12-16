@@ -1,4 +1,4 @@
-*! _dataprobe_topvalues Version 2.1.3  2026/12/16
+*! _dataprobe_topvalues Version 2.1.4  2026/12/16
 *! dataprobe topvalues(): a disclosure-safe frequency view of a variable
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)

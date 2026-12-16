@@ -1,4 +1,4 @@
-*! kmplot Version 1.0.4  2026/12/15
+*! kmplot Version 1.0.5  2026/12/16
 *! Publication-ready Kaplan-Meier survival, cumulative failure and cumulative incidence plots
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -1025,7 +1025,8 @@ program define kmplot, rclass
         * Sum each weighted risk set directly. Subtracting a large earlier
         * censor from a running total can wipe out the entire remaining arm.
         * Compensate products for medians so that an exact half is a crossing
-        * even after thousands of small jumps, without a tolerance around .5.
+        * even after thousands of small jumps, without a tolerance around .5
+        * (float weights aside; see COMPUTE MEDIANS).
         local direct_km = !`has_compete' & ("`_st_wv'" != "" | "`median'" != "")
         tempvar km_f
         if `has_compete' | `direct_km' {
@@ -1182,16 +1183,74 @@ program define kmplot, rclass
         }
 
         if "`median'" != "" {
+            * A weight stored as float is not the decimal that was typed: .4 is
+            * .4000000059, enough to move S off an exact half. Where every
+            * weight of a group is whole or a decimal of at most six digits
+            * (a float holds those uniquely), repeat the sums with the weights
+            * times a power of ten, which are whole numbers, and compare
+            * exactly. Other fractions, such as 4/3, are known only to a
+            * relative error e = 2^-24. It can move S by at most
+            * 2*e*S*(-ln S), e*ln(2) at one half, so a curve that close is a
+            * tie. Whole-number and double weights keep the exact comparison.
+            local _med_s "`km_s'"
+            local _wt_float = 0
+            if `"`_st_wv'"' != "" {
+                if "`: type `_st_wv''" == "float" {
+                    quietly count if `_st_wv' != floor(`_st_wv')
+                    local _wt_float = (r(N) > 0)
+                }
+            }
+            if `_wt_float' {
+                tempvar _wint _wdig _med_f _med_sall
+                quietly gen double `_wint' = `_st_wv'
+                quietly gen byte `_wdig' = 0 if `_st_wv' == floor(`_st_wv')
+                forvalues k = 1/10 {
+                    quietly replace `_wint' = round(`_st_wv' * 10^`k') ///
+                        if missing(`_wdig') & abs(`_st_wv') * 10^`k' < 1e6 & ///
+                        float(round(`_st_wv' * 10^`k') / 10^`k') == `_st_wv'
+                    quietly replace `_wdig' = `k' ///
+                        if missing(`_wdig') & `_wint' != `_st_wv'
+                }
+            }
+            forvalues g = 1/`ngroups' {
+                tempname _half`g'
+                scalar `_half`g'' = 0.5
+                if `_wt_float' {
+                    quietly summarize `_wdig' if `grpid' == `g', meanonly
+                    local _wk = r(max)
+                    quietly count if `grpid' == `g' & missing(`_wdig')
+                    local _exact = (r(N) == 0)
+                    if `_exact' {
+                        quietly replace `_wint' = `_wint' * 10^(`_wk' - `_wdig') ///
+                            if `grpid' == `g'
+                        * Whole numbers add exactly in double up to 2^53.
+                        quietly summarize `_wint' if `grpid' == `g', meanonly
+                        local _exact = (`_wk' == 0 | ///
+                            r(N) * max(abs(r(min)), abs(r(max))) <= 2^53)
+                    }
+                    if !`_exact' {
+                        quietly replace `_wint' = `_st_wv' if `grpid' == `g'
+                        scalar `_half`g'' = 0.5 + ///
+                            cond("`failure'" != "", -1, 1) * 2^-24 * ln(2)
+                    }
+                }
+            }
+            if `_wt_float' {
+                _kmplot_cif, grpvar(`grpid') compvar(`km_comp') km ///
+                    generate(`_med_f') sall(`_med_sall') wvar(`_wint')
+                if "`failure'" != "" quietly replace `_med_sall' = 1 - `_med_sall'
+                local _med_s "`_med_sall'"
+            }
             forvalues g = 1/`ngroups' {
                 if "`failure'" != "" {
                     * Failure: first time where F(t) >= 0.5
                     quietly summarize _t if `grpid' == `g' & ///
-                        `km_s' >= 0.5 & !missing(`km_s') & _t > 0
+                        `_med_s' >= `_half`g'' & !missing(`_med_s') & _t > 0
                 }
                 else {
                     * Survival: first time where S(t) <= 0.5
                     quietly summarize _t if `grpid' == `g' & ///
-                        `km_s' <= 0.5 & !missing(`km_s') & _t > 0
+                        `_med_s' <= `_half`g'' & !missing(`_med_s') & _t > 0
                 }
                 if r(N) > 0 {
                     local median_`g' = strtrim(string(r(min), "%24.17g"))
@@ -1393,7 +1452,7 @@ program define kmplot, rclass
             * Kept for a second call: kmplot may redraw the risk panel with a
             * wider title margin once it has measured both panels.  Rows added
             * after this point (plot anchors, band rows) are not in the sample.
-            local _km_rt_args `"grpvar(`grpid') ngroups(`ngroups') colors(`colors') scheme(`scheme') xmax(`tmax') `tp_opt' graphname(`_kmplot_risk_graph') `macval(rt_xtitle_opt)' `macval(rt_xlabel_opt)' `macval(rt_ylabel_opt)' `rt_height_opt' `rt_flags' compvar(`km_comp') riskweight(`riskweight') `macval(rt_mask_opt)' regionopts(`macval(_km_region_only)') `rt_ylabhi_opt' callerversion("1.0.4") toptimeaxis"'
+            local _km_rt_args `"grpvar(`grpid') ngroups(`ngroups') colors(`colors') scheme(`scheme') xmax(`tmax') `tp_opt' graphname(`_kmplot_risk_graph') `macval(rt_xtitle_opt)' `macval(rt_xlabel_opt)' `macval(rt_ylabel_opt)' `rt_height_opt' `rt_flags' compvar(`km_comp') riskweight(`riskweight') `macval(rt_mask_opt)' regionopts(`macval(_km_region_only)') `rt_ylabhi_opt' callerversion("1.0.5") toptimeaxis"'
             tempvar _km_rt_row
             quietly gen byte `_km_rt_row' = 1
             _kmplot_risktable, `macval(_km_rt_args)'

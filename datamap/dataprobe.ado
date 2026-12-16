@@ -1,4 +1,4 @@
-*! dataprobe Version 2.1.3  2026/12/16
+*! dataprobe Version 2.1.4  2026/12/16
 *! Console QC and expectation-gate command for the datamap package
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -110,6 +110,20 @@ program define dataprobe, rclass
             if `_badpath' {
                 display as error "illegal characters in `_o'() path"
                 exit 198
+            }
+        }
+
+        // syntax leaves a bound typed with empty parentheses as empty as one
+        // not typed, so an unset macro would fall back to the default, or
+        // drop the gate, at rc 0.  _empty_opts holds the ones typed empty.
+        foreach _eo of local _empty_opts {
+            foreach _bd in maxcat:4 maxfreq:4 rare:4 outliers:3 mincell:3 expectn:7 tol:3 {
+                gettoken _bn _bl : _bd, parse(":")
+                local _bl = substr("`_bl'", 2, .)
+                if strlen("`_eo'") >= `_bl' & strpos("`_bn'", "`_eo'") == 1 {
+                    display as error "`_bn'() is empty; give a value or leave the option out"
+                    exit 198
+                }
             }
         }
 
@@ -4939,15 +4953,18 @@ void _dataprobe_valscalar(string scalar src, string scalar sc)
 	st_strscalar(sc, v)
 }
 
-// Identify top-level nomaskrare and minversion options, even when syntax
-// returns an empty local. Scanning the whole line read a variable
+// Identify top-level nomaskrare and minversion options, and the options typed
+// with nothing but blanks or quotes in their parentheses (_empty_opts), even
+// when syntax returns an empty local. Scanning the whole line read a variable
 // named nomask, or nomask inside an if condition or a suboption's text, as
 // the option, and switched a session's masking off (fail open).
 void _dataprobe_explicit_opts(string scalar s)
 {
-	real scalar i, n, depth, inq, cq, seen
-	string scalar ch, nx, top
+	real scalar i, j, n, depth, inq, cq, seen, st
+	string scalar ch, nx, top, nm, body, empty
 	n = strlen(s)
+	st = 0
+	nm = empty = ""
 	depth = 0
 	inq = 0
 	cq = 0
@@ -4977,8 +4994,22 @@ void _dataprobe_explicit_opts(string scalar s)
 			if (seen) top = top + " "
 			continue
 		}
-		if (ch == "(") depth++
-		else if (ch == ")" & depth > 0) depth--
+		if (ch == "(") {
+			depth++
+			if (depth == 1) {
+				st = i
+				nm = ""
+				if (seen & regexm(strlower(top), "([a-z0-9_]+)[ ]*$")) nm = regexs(1)
+			}
+		}
+		else if (ch == ")" & depth > 0) {
+			depth--
+			if (depth == 0 & nm != "") {
+				body = substr(s, st + 1, i - st - 1)
+				for (j = 1; j <= 5; j++) body = subinstr(body, char((32, 9, 34, 39, 96)[j]), "")
+				if (body == "") empty = empty + " " + nm
+			}
+		}
 		else if (ch == "," & depth == 0 & !seen) {
 			seen = 1
 			top = ","
@@ -4988,6 +5019,7 @@ void _dataprobe_explicit_opts(string scalar s)
 	}
 	top = " " + strlower(top) + " "
 	st_local("_nomask_explicit", strofreal(regexm(top, "[ ,]nomask(r|ra|rar|rare)?[ ,]")))
+	st_local("_empty_opts", strtrim(empty))
 	st_local("_minver_explicit", strofreal(regexm(top, "[ ,]minver(s|si|sio|sion)?[ ,]")))
 }
 

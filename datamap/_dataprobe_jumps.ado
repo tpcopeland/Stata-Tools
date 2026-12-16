@@ -1,4 +1,4 @@
-*! _dataprobe_jumps Version 2.1.3  2026/12/16
+*! _dataprobe_jumps Version 2.1.4  2026/12/16
 *! dataprobe jumps(): implausible jumps between consecutive repeated measures
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
