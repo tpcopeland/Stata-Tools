@@ -46,43 +46,48 @@ foreach gate in nodups byrule aggregate sort overlap gap events table audit link
             frame copy `c(frame)' `good'
         }
         quietly dataqa set ledger("`lg'") run(now) collect
-        foreach i in 1 2 {
-            local key : word `i' of y Y
-            local order : word `i' of t id
-            local threshold : word `i' of 1.00000000005 1.00000000015
-            local opts "gatesonly name(ds)"
-            if "`gate'" == "nodups" dataprobe `key', `opts' nodups
-            if "`gate'" == "byrule" dataprobe, `opts' byrule(`key': "one": _N == 1)
-            if "`gate'" == "aggregate" dataprobe, `opts' byrule(`key': "one": total(y) == 1)
-            if "`gate'" == "sort" dataprobe, `opts' byrule(y (`order'): "ordered": id == _n)
-            if "`gate'" == "overlap" dataprobe, `opts' intervals(y start stop, tol(`threshold'))
-            if "`gate'" == "gap" dataprobe, `opts' intervals(y start stop, contiguous tol(`threshold'))
-            if "`gate'" == "events" {
-                local bound : word `i' of 1.00000000005 1
-                dataprobe, `opts' events(freq: y, min(`bound'))
+        * collect-mode calls print their failing gates; silent here, the
+        * r() and ledger asserts below carry the test
+        capture {
+            foreach i in 1 2 {
+                local key : word `i' of y Y
+                local order : word `i' of t id
+                local threshold : word `i' of 1.00000000005 1.00000000015
+                local opts "gatesonly name(ds)"
+                if "`gate'" == "nodups" dataprobe `key', `opts' nodups
+                if "`gate'" == "byrule" dataprobe, `opts' byrule(`key': "one": _N == 1)
+                if "`gate'" == "aggregate" dataprobe, `opts' byrule(`key': "one": total(y) == 1)
+                if "`gate'" == "sort" dataprobe, `opts' byrule(y (`order'): "ordered": id == _n)
+                if "`gate'" == "overlap" dataprobe, `opts' intervals(y start stop, tol(`threshold'))
+                if "`gate'" == "gap" dataprobe, `opts' intervals(y start stop, contiguous tol(`threshold'))
+                if "`gate'" == "events" {
+                    local bound : word `i' of 1.00000000005 1
+                    dataprobe, `opts' events(freq: y, min(`bound'))
+                }
+                if "`gate'" == "table" {
+                    local var : word `i' of freq `first'
+                    dataprobe, `opts' smallcells(`first' `next' `var') mincell(2)
+                }
+                if "`gate'" == "audit" {
+                    local stratum : word `i' of Y y
+                    dataprobe, `opts' smallcells(`first' `next' y, by(`stratum')) mincell(2)
+                }
+                local ref = cond(`i' == 1, "`miss'", "`match'")
+                if "`gate'" == "link" dataprobe, `opts' keyset(id using "`ref'", asof(t t) maxnone(0))
+                if "`gate'" == "keyset" dataprobe, `opts' keyset(id using "`ref'")
+                if "`gate'" == "reconcile" dataprobe, `opts' reconcile("`ref'", n)
+                if "`gate'" == "compare" {
+                    local base = cond(`i' == 1, "`bad'", "`good'")
+                    dataprobe, `opts' compare(`base')
+                }
+                assert r(n_violations) == (`i' == 1)
             }
-            if "`gate'" == "table" {
-                local var : word `i' of freq `first'
-                dataprobe, `opts' smallcells(`first' `next' `var') mincell(2)
-            }
-            if "`gate'" == "audit" {
-                local stratum : word `i' of Y y
-                dataprobe, `opts' smallcells(`first' `next' y, by(`stratum')) mincell(2)
-            }
-            local ref = cond(`i' == 1, "`miss'", "`match'")
-            if "`gate'" == "link" dataprobe, `opts' keyset(id using "`ref'", asof(t t) maxnone(0))
-            if "`gate'" == "keyset" dataprobe, `opts' keyset(id using "`ref'")
-            if "`gate'" == "reconcile" dataprobe, `opts' reconcile("`ref'", n)
-            if "`gate'" == "compare" {
-                local base = cond(`i' == 1, "`bad'", "`good'")
-                dataprobe, `opts' compare(`base')
-            }
-            assert r(n_violations) == (`i' == 1)
         }
-        capture noisily dataqa assert
+        if _rc exit _rc
+        capture dataqa assert
         local rejected = _rc
         use "`lg'", clear
-        list seq family variable scope expected status, noobs
+        confirm variable seq family variable scope expected status
         quietly count if seq == 1 & status == "fail"
         assert r(N) == 1
         quietly count if seq == 2 & status == "pass"
@@ -177,7 +182,7 @@ foreach issue in status seq {
         restore
         quietly checksum "`lg'"
         local before = r(checksum)
-        capture noisily dataprobe, gatesonly expectn(2) ledger("`lg'")
+        capture dataprobe, gatesonly expectn(2) ledger("`lg'")
         local rejected = _rc
         quietly checksum "`lg'"
         assert `rejected' == 610 & r(checksum) == `before'
@@ -283,13 +288,18 @@ foreach gate in asof reconcile jumps lag tolerance {
             quietly replace x = 3 in 2
         }
         local low ".9999999999999999"
-        if "`gate'" == "asof" dataprobe, gatesonly keyset(id using "`ref'", asof(start start) maxlag(`low') maxstale(0)) warn ledger("`lg'")
-        if "`gate'" == "reconcile" dataprobe, gatesonly reconcile("`ref'", sum(x) by(g) tol(`low')) warn ledger("`lg'")
-        if "`gate'" == "lag" dataprobe, gatesonly keyset(id using "`ref'", asof(start start) maxlag(1.0000000000000002) maxstale(0)) warn ledger("`lg'")
-        if "`gate'" == "tolerance" dataprobe, gatesonly reconcile("`ref'", sum(x) by(g) tol(1.0000000000000004)) warn ledger("`lg'")
-        if "`gate'" == "jumps" dataprobe, gatesonly jumps(g id x, ratio(2.9999999999999996)) ledger("`lg'")
+        * warn-mode calls print the gates that warn; silent here, the ledger
+        * asserts below carry the test
+        capture {
+            if "`gate'" == "asof" dataprobe, gatesonly keyset(id using "`ref'", asof(start start) maxlag(`low') maxstale(0)) warn ledger("`lg'")
+            if "`gate'" == "reconcile" dataprobe, gatesonly reconcile("`ref'", sum(x) by(g) tol(`low')) warn ledger("`lg'")
+            if "`gate'" == "lag" dataprobe, gatesonly keyset(id using "`ref'", asof(start start) maxlag(1.0000000000000002) maxstale(0)) warn ledger("`lg'")
+            if "`gate'" == "tolerance" dataprobe, gatesonly reconcile("`ref'", sum(x) by(g) tol(1.0000000000000004)) warn ledger("`lg'")
+            if "`gate'" == "jumps" dataprobe, gatesonly jumps(g id x, ratio(2.9999999999999996)) ledger("`lg'")
+        }
+        if _rc exit _rc
         use "`lg'", clear
-        list expected observed observed_num, noobs
+        confirm variable expected observed observed_num
         if "`gate'" == "jumps" assert _N == 1 & observed_num == 1
         else if "`gate'" == "asof" assert _N == 2 & status[2] == "warn" & observed_num[2] == .5
         else if "`gate'" == "lag" assert _N == 2 & status[2] == "pass" & observed_num[2] == 0
@@ -449,11 +459,11 @@ foreach route in narrow different reordered restored {
         if "`route'" == "reordered" quietly recast double x
         dataprobe `second', gatesonly compare(`base') name(ds)
         assert r(n_violations) == 0
-        capture noisily dataqa assert
+        capture dataqa assert
         local rejected = _rc
         local same = inlist("`route'", "reordered", "restored")
         use "`lg'", clear
-        list variable scope status, noobs
+        confirm variable variable scope status
         assert _N == 2 & status[1] == "fail" & status[2] == "pass"
         assert `rejected' == cond(`same', 0, 9)
         assert (scope[1] == scope[2] & variable[1] == variable[2]) == `same'
@@ -485,39 +495,44 @@ foreach route in reconcile bysum lag intervals events jumps complete {
         tempfile lg ref
         quietly save "`ref'"
         quietly dataqa set ledger("`lg'") run(now) collect
-        foreach i in 1 2 {
-            quietly replace x = cond(`i' == 1, 3, 1) in 2
-            quietly replace start = (`i' == 1) in 2
-            local tol : word `i' of .1 0.10
-            local cut : word `i' of 1.0000000000000002 1.00000000000000020
-            if inlist("`route'", "reconcile", "bysum") {
-                local by = cond("`route'" == "bysum", "by(g)", "")
-                dataprobe, gatesonly reconcile("`ref'", sum(x) `by' tol(`tol')) name(ds)
+        * collect-mode calls print their failing gates; silent here, the
+        * r() and ledger asserts below carry the test
+        capture {
+            foreach i in 1 2 {
+                quietly replace x = cond(`i' == 1, 3, 1) in 2
+                quietly replace start = (`i' == 1) in 2
+                local tol : word `i' of .1 0.10
+                local cut : word `i' of 1.0000000000000002 1.00000000000000020
+                if inlist("`route'", "reconcile", "bysum") {
+                    local by = cond("`route'" == "bysum", "by(g)", "")
+                    dataprobe, gatesonly reconcile("`ref'", sum(x) `by' tol(`tol')) name(ds)
+                }
+                if "`route'" == "lag" dataprobe, gatesonly keyset(id using "`ref'", asof(start start) maxlag(`tol') maxstale(0)) name(ds)
+                if "`route'" == "intervals" {
+                    quietly replace start = cond(`i' == 1, 3, 1) in 2
+                    quietly replace stop = 4 in 2
+                    dataprobe, gatesonly intervals(g start stop, contiguous tol(`cut')) name(ds)
+                }
+                if "`route'" == "events" {
+                    quietly replace x = (`i' == 2)
+                    dataprobe, gatesonly events(x: g, min(`cut')) name(ds)
+                }
+                if "`route'" == "jumps" dataprobe, gatesonly jumps(g id x, ratio(`cut')) name(ds)
+                if "`route'" == "complete" {
+                    local lim : word `i' of .10000000000000002 0.100000000000000020
+                    quietly replace x = cond(`i' == 1, ., 1)
+                    dataprobe, gatesonly complete(x, min(`lim')) name(ds)
+                }
+                if "`route'" == "jumps" assert r(n_reviews) == 1
+                else assert r(n_violations) == (`i' == 1) * (1 + ("`route'" == "bysum"))
             }
-            if "`route'" == "lag" dataprobe, gatesonly keyset(id using "`ref'", asof(start start) maxlag(`tol') maxstale(0)) name(ds)
-            if "`route'" == "intervals" {
-                quietly replace start = cond(`i' == 1, 3, 1) in 2
-                quietly replace stop = 4 in 2
-                dataprobe, gatesonly intervals(g start stop, contiguous tol(`cut')) name(ds)
-            }
-            if "`route'" == "events" {
-                quietly replace x = (`i' == 2)
-                dataprobe, gatesonly events(x: g, min(`cut')) name(ds)
-            }
-            if "`route'" == "jumps" dataprobe, gatesonly jumps(g id x, ratio(`cut')) name(ds)
-            if "`route'" == "complete" {
-                local lim : word `i' of .10000000000000002 0.100000000000000020
-                quietly replace x = cond(`i' == 1, ., 1)
-                dataprobe, gatesonly complete(x, min(`lim')) name(ds)
-            }
-            if "`route'" == "jumps" assert r(n_reviews) == 1
-            else assert r(n_violations) == (`i' == 1) * (1 + ("`route'" == "bysum"))
         }
+        if _rc exit _rc
         capture noisily dataqa assert
         local rejected = _rc
         local removed = r(n_superseded)
         use "`lg'", clear
-        list seq expected status, noobs
+        confirm variable seq expected status
         assert `rejected' == 0
         assert `removed' == _N / 2
         assert expected == expected[_n + _N / 2] if seq == 1

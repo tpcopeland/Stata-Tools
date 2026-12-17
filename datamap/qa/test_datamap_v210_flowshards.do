@@ -1249,7 +1249,7 @@ capture noisily {
 }
 local _brc = _rc
 capture restore
-_ft `_brc' "W3 one worker's failure of a gate is not superseded by another worker's pass (both orders: report 1 failed, assert rc 9; compare reads the failed row); a worker's own rerun still supersedes"
+_ft `_brc' "W3 one worker's failure of a gate is not superseded by another worker's pass (both orders: report r(n_failed) is 1, assert rc 9; compare reads the failed row); a worker's own rerun still supersedes"
 
 capture noisily {
     * the flow gate of the same flow on two workers, one broken

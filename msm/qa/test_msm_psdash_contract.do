@@ -201,12 +201,13 @@ display as text _n "=== msm psdash-contract summary: " ///
     as result `pass_count' as text " passed, " ///
     as error `fail_count' as text " failed ==="
 
-capture log close _all
-
 do "`qa_dir'/_record_qa_result.do" test_msm_psdash_contract ///
     `test_count' `pass_count' `fail_count' 0
 display as text "RESULT: test_msm_psdash_contract tests=`test_count' pass=`pass_count' fail=`fail_count' skip=0"
+* The suite's own log closes only after its RESULT row, so the row is in it.
 if `fail_count' > 0 {
     display as error "Failed tests:`failed_tests'"
+    capture log close _all
     exit 9
 }
+capture log close _all

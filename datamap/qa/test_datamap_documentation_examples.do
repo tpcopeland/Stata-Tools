@@ -450,6 +450,14 @@ capture noisily {
 if _rc == 0 local ++pass_count
 else local ++fail_count
 
+* Each block runs from a wrapper do-file under a top-level capture noisily
+* block, as the help-file examples below run under capture noisily: the block
+* output still reaches blk.log, and the log reviewer reads it as captured
+* example output (a README example prints dataqa report's Failed column).
+tempname rdfh
+file open `rdfh' using "`rdwork'/run_block.do", write text replace
+file write `rdfh' "capture noisily {" _n `"    do "\$QA_RD_BLOCK""' _n "}" _n "global QA_RD_RC = _rc" _n
+file close `rdfh'
 forvalues i = 1/`rd_n' {
     local ++test_count
     local blk : display %03.0f `i'
@@ -461,8 +469,9 @@ forvalues i = 1/`rd_n' {
         set linesize 255
         capture log close _qa_rd
         quietly log using "`wd'/blk.log", text replace name(_qa_rd)
-        capture noisily do "`rdwork'/blk_`blk'.do"
-        local rc_blk = _rc
+        global QA_RD_BLOCK "`rdwork'/blk_`blk'.do"
+        do "`rdwork'/run_block.do"
+        local rc_blk = $QA_RD_RC
         capture quietly log close _qa_rd
         quietly cd "`qa_dir'"
         macro drop DATAMAP_DQ
@@ -554,6 +563,7 @@ forvalues i = 1/`rd_n' {
         local ++fail_count
     }
 }
+macro drop QA_RD_BLOCK QA_RD_RC
 
 * The four help files: every example line runs, in order, in a scratch folder
 * (the dataqa pipeline example names $working, $output and $dt; they are set here)

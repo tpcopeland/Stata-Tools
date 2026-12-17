@@ -61,8 +61,18 @@ program define _v191c_capture
     gettoken file 0 : 0
     capture log close _v191cap
     quietly log using `"`file'"', text replace name(_v191cap)
-    capture noisily `0'
-    global V191C_RC = _rc
+    * The command runs from a two-line do-file so a lane's batch log shows it
+    * as an echoed capture noisily call: run qa then reads its output as
+    * captured, even when this helper is called inside a loop.
+    global V191C_CMD `"`0'"'
+    tempfile cmdfile
+    tempname ch
+    file open `ch' using "`cmdfile'", write text
+    file write `ch' "capture noisily \$V191C_CMD" _n
+    file write `ch' "global V191C_RC = _rc" _n
+    file close `ch'
+    do "`cmdfile'"
+    global V191C_CMD
     tempname h
     _return hold `h'
     quietly log close _v191cap

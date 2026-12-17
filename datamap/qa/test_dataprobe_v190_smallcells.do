@@ -377,7 +377,7 @@ frame vio190: local vcheck = check[1]
 local vsev = ""
 frame vio190: local vsev = severity[1]
 capture frame drop vio190
-_cv `=!(`rcv' == 9 & `nviol' == 1 & `nfailed' == 1 & `nchk' == 1)' "verdict counts: 1 violation, 1 failed, 1 check (bandwarn does not soften it)"
+_cv `=!(`rcv' == 9 & `nviol' == 1 & `nfailed' == 1 & `nchk' == 1)' "verdict counts: r(n_violations), r(n_failed) and r(n_checks) are each 1 (bandwarn does not soften it)"
 _cv `=!(`vn' == 1 & "`vcheck'" == "smallcells" & "`vsev'" == "error")' "violations() frame: one row, check smallcells, severity error"
 * bare warn downgrades like every invariant
 capture quietly dataprobe, gatesonly smallcells(`SC') mincell(5) warn

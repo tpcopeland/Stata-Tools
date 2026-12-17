@@ -47,7 +47,7 @@ foreach route in rerun compressed order shortened missingcols wrongworker badseq
             dataqa assert
             assert r(N) == 2 & r(n_failed) == 0 & r(n_superseded) == 1
             qa_state_compare, tag(rerun)
-            dataqa report
+            quietly dataqa report
             assert r(N) == 2 & r(n_failed) == 0 & r(n_superseded) == 1
             dataqa export, saving("`release'")
             use "`release'", clear
@@ -120,16 +120,18 @@ foreach route in rerun compressed order shortened missingcols wrongworker badseq
             }
             erase "`prior'"
             if inlist("`route'", "order", "shortened") {
-                capture noisily dataqa assert using "`shard'"
+                capture dataqa assert using "`shard'"
                 assert _rc == 9 & r(n_failed) == 1
             }
             qa_state_snapshot, tag(`route')
-            capture noisily dataqa assert
+            capture dataqa assert
             local rejected = _rc
             local unmerged = r(n_unmerged)
             qa_state_compare, tag(`route')
             assert `rejected' == 9 & `unmerged' == 1
-            dataqa report
+            * the unmerged-shard WARNING prints even under quietly
+            capture dataqa report
+            if _rc exit _rc
             assert r(n_unmerged) == 1
             capture noisily dataqa export, saving("`release'")
             assert _rc == 459
@@ -138,7 +140,7 @@ foreach route in rerun compressed order shortened missingcols wrongworker badseq
                 clear
                 dataqa merge, into("`ledger'") replace
                 assert r(n_replaced) == 4 & r(n_added) == cond("`route'" == "order", 4, 2)
-                capture noisily dataqa assert
+                capture dataqa assert
                 assert _rc == 9 & r(n_failed) == 1 & r(n_unmerged) == 0
             }
         }
@@ -157,7 +159,7 @@ foreach route in rerun compressed order shortened missingcols wrongworker badseq
                 assert r(N) == 1 & r(n_failed) == 0
             }
             if "`route'" == "extra_report" {
-                dataqa report
+                quietly dataqa report
                 assert r(N) == 1 & r(n_datasets) == 1
             }
             if "`route'" == "extra_compare" {
@@ -207,7 +209,7 @@ foreach route in rerun compressed order shortened missingcols wrongworker badseq
             quietly checksum "`target'"
             local before = r(checksum)
             local cwd "`c(pwd)'"
-            capture noisily dataqa report, markdown("`alias'") replace
+            capture dataqa report, markdown("`alias'") replace
             local rejected = _rc
             quietly checksum "`target'"
             local intact = (r(checksum) == `before')

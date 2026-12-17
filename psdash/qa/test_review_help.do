@@ -28,11 +28,21 @@ program define _qa_sthlp_render, rclass
             continue
         }
 
-        tempfile rlog
+        tempfile rlog rcmd
         * Pause the enclosing QA log, render into a private named log, resume.
+        * The render runs from a two-line do-file so a lane's batch log shows
+        * it as an echoed type ..., smcl block closed by the comment line:
+        * run qa then reads the help prose as documentation, not as results.
         capture log off
         log using "`rlog'", replace text name(_qarender)
-        type "`f'", smcl
+        global PSDASH_QA_RENDER_FILE `"`f'"'
+        tempname ch
+        file open `ch' using "`rcmd'", write text
+        file write `ch' `"type "\$PSDASH_QA_RENDER_FILE", smcl"' _n
+        file write `ch' "* end of the rendered help file" _n
+        file close `ch'
+        do "`rcmd'"
+        global PSDASH_QA_RENDER_FILE
         log close _qarender
         capture log on
 

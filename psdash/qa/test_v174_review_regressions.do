@@ -46,7 +46,9 @@ foreach k in 2 3 {
                 assert r(n_vr_imbalanced) == 1
                 assert !missing(r(n_warnings))
                 assert r(n_warnings) > 0
-                psdash combined tr `score', `gpsopt' covariates(x) wvar(w) nooverlap noweights nosupport
+                * quietly: the asserted FAIL verdict would print as a failure
+                * marker; r(verdict) is the evidence.
+                quietly psdash combined tr `score', `gpsopt' covariates(x) wvar(w) nooverlap noweights nosupport
                 assert "`r(verdict)'" == "FAIL"
             }
             local rc = _rc

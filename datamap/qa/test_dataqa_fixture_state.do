@@ -33,16 +33,16 @@ foreach setting in off on {
                 assert r(n_flags)==0
             }
             else if "`route'"=="syntax" {
-                capture noisily dataqa compare using "`ledger'", run(fx) unexpected_option
+                capture dataqa compare using "`ledger'", run(fx) unexpected_option
                 assert _rc==198
             }
             else if "`route'"=="report" {
-                capture noisily dataqa report using "`ledger'", run(fx) markdown("`output'")
+                capture dataqa report using "`ledger'", run(fx) markdown("`output'")
                 assert _rc==602
                 python: assert __import__("pathlib").Path(__import__("sfi").Macro.getLocal("output")).read_text()=="CALLER_KEEP\n"
             }
             else {
-                capture noisily dataqa export using "`ledger'", run(fx) saving("`output'")
+                capture dataqa export using "`ledger'", run(fx) saving("`output'")
                 assert _rc==602
                 python: assert __import__("pathlib").Path(__import__("sfi").Macro.getLocal("output")).read_text()=="CALLER_KEEP\n"
             }

@@ -66,7 +66,7 @@ foreach route in empty compare_globals compare_error zero_base missing_tol ///
                 // grouping is already part of the gate expectation.
                 dataqa assert
                 assert r(n_failed) == 0 & r(n_superseded) == 2
-                dataqa report
+                quietly dataqa report
                 assert r(n_failed) == 0
             }
         }
@@ -77,16 +77,18 @@ foreach route in empty compare_globals compare_error zero_base missing_tol ///
             local ds = "A`t'rule`t'rule`t'B`t'B"
             local label = "rule`t'B`t'B"
             quietly dataqa set ledger("`release'") run(first) collect
-            quietly dataprobe, gatesonly name("`ds'") rule("B": id == 1)
+            * a collect-mode failing gate prints its violation even under quietly
+            capture dataprobe, gatesonly name("`ds'") rule("B": id == 1)
+            if _rc exit _rc
             assert r(n_violations) == 1
             quietly replace id = 1
             if "`route'" == "tabcompare" quietly dataqa set ledger("`release'") run(second)
             quietly dataprobe, gatesonly name(A) rule("`label'": id == 1)
             assert r(n_passed) == 1
             if "`route'" == "tabkeys" {
-                capture noisily dataqa assert
+                capture dataqa assert
                 assert _rc == 9 & r(n_failed) == 1 & r(n_superseded) == 0
-                dataqa report
+                quietly dataqa report
                 assert r(N) == 2 & r(n_failed) == 1 & r(n_datasets) == 2
                 // A genuine rerun of the original gate must still supersede it.
                 quietly dataprobe, gatesonly name("`ds'") rule("B": id == 1)
@@ -127,7 +129,7 @@ foreach route in empty compare_globals compare_error zero_base missing_tol ///
             if "`route'" == "caller_export" local cmd export, saving("`alias'") replace
             if "`route'" == "caller_flow" local cmd flow report, export("`alias'") replace
             if "`route'" == "caller_merge" local cmd merge, into("`alias'") replace
-            capture noisily dataqa `cmd'
+            capture dataqa `cmd'
             local rejected = _rc
             qa_state_compare, tag(`route')
             quietly checksum "`source'"
@@ -152,7 +154,7 @@ foreach route in empty compare_globals compare_error zero_base missing_tol ///
                 assert r(n_flags) == 0
             }
             else {
-                capture noisily dataqa compare, badoption
+                capture dataqa compare, badoption
                 assert _rc == 198
             }
             mata: assert((_dq_A, _dq_b, _dq_l, _dq_r, _dq_i) == (17, 21, 33, 45, 57))
@@ -176,7 +178,7 @@ foreach route in empty compare_globals compare_error zero_base missing_tol ///
             quietly checksum "`ledger'"
             local before = r(checksum)
             qa_state_snapshot, tag(markdown)
-            capture noisily dataqa report, markdown("`ledger'") replace
+            capture dataqa report, markdown("`ledger'") replace
             assert _rc == 602
             qa_state_compare, tag(markdown)
             quietly checksum "`ledger'"
@@ -199,7 +201,7 @@ foreach route in empty compare_globals compare_error zero_base missing_tol ///
             else quietly replace seq = . in 2
             quietly save "`ledger'", replace
             if "`route'" == "seq_report" {
-                dataqa report
+                quietly dataqa report
                 assert r(N) == 2 & r(n_failed) == 1 & r(n_superseded) == 0
             }
             else {
@@ -272,7 +274,7 @@ foreach route in empty compare_globals compare_error zero_base missing_tol ///
             quietly dataqa set ledger("`ledger'") run(now) baseline(base) baseledger("`release'")
             quietly checksum "`release'"
             local before = r(checksum)
-            capture noisily dataqa report, markdown("`release'") replace
+            capture dataqa report, markdown("`release'") replace
             assert _rc == 602
             quietly checksum "`release'"
             assert r(checksum) == `before'
@@ -315,7 +317,7 @@ foreach route in empty compare_globals compare_error zero_base missing_tol ///
                 local rc = _rc
             }
             else {
-                capture noisily dataqa report, markdown(`"`macval(alias)'"') replace
+                capture dataqa report, markdown(`"`macval(alias)'"') replace
                 local rc = _rc
             }
             assert `rc' == 198

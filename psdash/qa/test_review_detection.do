@@ -74,7 +74,9 @@ foreach dest in psout wout shared {
         if "`dest'" == "psout" local opts "psout(existing) wout(weighted)"
         if "`dest'" == "wout" local opts "psout(fitted) wout(existing)"
         if "`dest'" == "shared" local opts "psout(fitted) wout(fitted)"
-        capture noisily _psdash_detect, `opts' getwvar
+        * Silent capture: the expected r(110) message would read as an
+        * uncaptured error in a lane log, where the loop hides the capture.
+        capture _psdash_detect, `opts' getwvar
         local rc = _rc
         display "`dest' collision rc=`rc'"
         assert `rc' == 110

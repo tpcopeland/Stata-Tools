@@ -85,6 +85,14 @@ foreach f in "`L'" "`L2'" "`LG'" "`MD'" "`EX'" {
 
 * A good call, then four calls that exit with rc 198 / 111 under capture
 * noisily.  Each leaves exactly one error row; assert halts naming auto.
+* The halting assert runs from a two-line do-file: its output must reach the
+* _dql log the needle reads, and a top-level capture echo marks that output as
+* captured for the log reviewer (inside this loop it would read as uncaptured).
+tempfile r4do
+tempname r4fh
+file open `r4fh' using "`r4do'", write text replace
+file write `r4fh' "capture noisily \$V190_R4_CMD" _n "global V190_R4_RC = _rc" _n
+file close `r4fh'
 local k = 0
 foreach bad in `"rule("bad": x >>> 3)"' `"isdi(id)"' `"rule("e": nosuchvar > 3)"' `"notmissing(x) nonoption"' {
     local ++k
@@ -109,8 +117,9 @@ foreach bad in `"rule("bad": x >>> 3)"' `"isdi(id)"' `"rule("e": nosuchvar > 3)"
         * assert halts, and names the dataset and the rc
         capture log close _dql
         log using "`LG'", text replace name(_dql)
-        capture noisily dataqa assert, run(r`k')
-        local arc = _rc
+        global V190_R4_CMD dataqa assert, run(r`k')
+        do "`r4do'"
+        local arc = $V190_R4_RC
         local ne = r(n_errors)
         log close _dql
         assert `arc' == 9
@@ -122,6 +131,7 @@ foreach bad in `"rule("bad": x >>> 3)"' `"isdi(id)"' `"rule("e": nosuchvar > 3)"
     _dq `=_rc' "R4 case `k': a failed call leaves an error row with the original rc; assert exits 9 naming auto"
 }
 capture log close _dql
+macro drop V190_R4_CMD V190_R4_RC
 
 * the same call with no error row (a clean ledger) passes: the control
 capture noisily {
