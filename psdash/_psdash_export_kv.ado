@@ -1,4 +1,4 @@
-*! _psdash_export_kv Version 1.9.6  2026/12/16
+*! _psdash_export_kv Version 1.9.7  2026/12/17
 *! Write a two-column (Metric, Value) summary sheet to an Excel workbook
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper

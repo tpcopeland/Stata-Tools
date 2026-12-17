@@ -1,4 +1,4 @@
-*! _psdash_validate_path Version 1.9.6  2026/12/16
+*! _psdash_validate_path Version 1.9.7  2026/12/17
 *! Validate a user-supplied file path (extension + shell metacharacters)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

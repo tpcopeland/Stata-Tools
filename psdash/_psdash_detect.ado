@@ -1,4 +1,4 @@
-*! _psdash_detect Version 1.9.6  2026/12/16
+*! _psdash_detect Version 1.9.7  2026/12/17
 *! Auto-detect propensity score components from estimation context
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -460,6 +460,10 @@ program define _psdash_detect, nclass
 
             local _sv_levelsof ""
             if "`samplevar'" != "" local _sv_levelsof "if `samplevar'"
+            * R-PSD-1: cap the group count before listing the levels.
+            local _sv_card ""
+            if "`samplevar'" != "" local _sv_card "samplevar(`samplevar')"
+            _psdash_validate_levels, cardinality(`iivw_treat') `_sv_card'
             quietly levelsof `iivw_treat' `_sv_levelsof', local(_trt_levels)
             local _K : word count `_trt_levels'
             if `_K' < 2 {
@@ -870,6 +874,10 @@ program define _psdash_detect, nclass
 
         local _sv_levelsof ""
         if "`samplevar'" != "" local _sv_levelsof "if `samplevar'"
+        * R-PSD-1: cap the group count before listing the levels.
+        local _sv_card ""
+        if "`samplevar'" != "" local _sv_card "samplevar(`samplevar')"
+        _psdash_validate_levels, cardinality(`tmle_treatment') `_sv_card'
         quietly levelsof `tmle_treatment' `_sv_levelsof', local(_trt_levels)
         local _K : word count `_trt_levels'
         if `_K' < 2 {
@@ -1240,6 +1248,10 @@ program define _psdash_detect, nclass
             * --- Multi-group detection for teffects ---
             local _sv_levelsof ""
             if "`samplevar'" != "" local _sv_levelsof "if `samplevar'"
+            * R-PSD-1: cap the group count before listing the levels.
+            local _sv_card ""
+            if "`samplevar'" != "" local _sv_card "samplevar(`samplevar')"
+            _psdash_validate_levels, cardinality(`te_treatment') `_sv_card'
             quietly levelsof `te_treatment' `_sv_levelsof', local(_trt_levels)
             local _K : word count `_trt_levels'
 
@@ -1664,6 +1676,10 @@ program define _psdash_detect, nclass
         if "`arg_treatment'" != "" & "`arg_psvar'" != "" local _lg_trt "`arg_treatment'"
         local _sv_levelsof ""
         if "`samplevar'" != "" local _sv_levelsof "if `samplevar'"
+        * R-PSD-1: cap the group count before listing the levels.
+        local _sv_card ""
+        if "`samplevar'" != "" local _sv_card "samplevar(`samplevar')"
+        _psdash_validate_levels, cardinality(`_lg_trt') `_sv_card'
         quietly levelsof `_lg_trt' `_sv_levelsof', local(_lg_levels)
         foreach _lv of local _lg_levels {
             if !inlist("`_lv'", "0", "1") {
@@ -1754,6 +1770,10 @@ program define _psdash_detect, nclass
         if "`samplevar'" != "" local _sv_levelsof "if `samplevar'"
         local _trt_var "`est_treatment'"
         if "`arg_treatment'" != "" local _trt_var "`arg_treatment'"
+        * R-PSD-1: cap the group count before listing the levels.
+        local _sv_card ""
+        if "`samplevar'" != "" local _sv_card "samplevar(`samplevar')"
+        _psdash_validate_levels, cardinality(`_trt_var') `_sv_card'
         quietly levelsof `_trt_var' `_sv_levelsof', local(_trt_levels)
 
         _psdash_validate_levels, levels(`_trt_levels')

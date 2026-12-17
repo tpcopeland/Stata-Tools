@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.6  16dec2026}{...}
+{* *! version 1.9.7  17dec2026}{...}
 {vieweralsosee "[TE] teffects" "help teffects"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[TE] tebalance" "help tebalance"}{...}
@@ -32,8 +32,8 @@ subcommands.
 
 {pstd}
 For multi-group treatments (K > 2, or K = 2 with non-0/1 treatment levels),
-treatment levels must be nonnegative integers. Supply one PS variable per level
-via {opt psv:ars()}:
+treatment levels must be nonnegative integers, and there may be at most 100
+of them. Supply one PS variable per level via {opt psv:ars()}:
 
 {phang}
 {cmd:psdash} {it:subcommand} {it:treatment} [{it:{help if}}] [{it:{help in}}]
@@ -310,7 +310,10 @@ still lies in [0,1] and still sums to 1.
 Multi-group treatment values must be nonnegative integers because per-group
 stored results use the observed level values in result names, such as
 {cmd:r(N_group_2)}. Recode decimal or negative treatment values before running
-multi-group diagnostics.
+multi-group diagnostics. {cmd:psdash} diagnoses at most 100 treatment groups: a
+treatment with more distinct values in the analysis sample, such as an
+identifier given in its place, is refused with error 134 before its levels are
+listed.
 
 {phang}
 {opt reference(#)} specifies the reference treatment level for pairwise comparisons
@@ -1508,7 +1511,7 @@ and {cmd:r(n_excluded)} give the estimation-sample ledger after
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.9.6, 2026-12-16{p_end}
+{pstd}Version 1.9.7, 2026-12-17{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

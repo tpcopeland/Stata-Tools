@@ -1,4 +1,4 @@
-*! _psdash_balance_multigroup Version 1.9.6  2026/12/16
+*! _psdash_balance_multigroup Version 1.9.7  2026/12/17
 *! Multi-group covariate balance statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

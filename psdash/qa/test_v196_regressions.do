@@ -254,6 +254,9 @@ foreach name in __000040 __00004Zx __000ZZZ {
 
 **# A continuous variable in the treatment position is named in the error
 * 100,000 distinct values: the list of levels alone exceeds Stata's line limit.
+* 1.9.7 (R-PSD-2): after logit a lone non-integer variable is the propensity
+* score, so the one-variable cases run with no fit in memory, where it can
+* only be the treatment. test_v197_regressions.do covers them after logit.
 foreach case in nowvar wvar swapped {
     local ++tests
     capture noisily {
@@ -265,6 +268,7 @@ foreach case in nowvar wvar swapped {
         generate double p = (_n - 0.5) / 100000
         generate double w = 1
         quietly logit t x
+        if "`case'" != "swapped" ereturn clear
         if "`case'" == "nowvar" local cmd "psdash balance p, nowvar"
         else if "`case'" == "wvar" local cmd "psdash weights p, wvar(w)"
         else local cmd "psdash overlap p t, nograph"

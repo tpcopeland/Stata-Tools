@@ -2,9 +2,9 @@
 
 # psdash — Propensity-score diagnostics in one dashboard
 
-**Version 1.9.6** | 2026-12-16
+**Version 1.9.7** | 2026-12-17
 
-[![version](https://img.shields.io/badge/version-1.9.6-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.9.7-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -419,7 +419,7 @@ matrix list r(balance)
 - A failed combined run restores an existing report or removes a new partial workbook. Only a successful run returns `r(report)`.
 
 - A diagnostic PASS means the configured observed-data thresholds were not crossed; it is not a causal proof and does not establish exchangeability, correct model specification, or adequate study design.
-- Binary workflows require two observed treatment groups. Multi-group treatment values must be nonnegative integers, and psvars() must contain one generalized propensity score per level in ascending order; invalid ranges, sums, or missing levels fail rather than being guessed.
+- Binary workflows require two observed treatment groups. Multi-group treatment values must be nonnegative integers, with at most 100 groups, and psvars() must contain one generalized propensity score per level in ascending order; invalid ranges, sums, or missing levels fail rather than being guessed.
 - Exact propensity-score boundaries can make generated inverse-probability weights undefined. psdash rejects undefined generated weights instead of silently dropping them; inspect the model, support, and requested estimand before proceeding.
 - balance uses available complete cases separately by covariate, so a missing covariate can have a smaller effective sample and is reported in the returned missingness fields. Cross-sectional combined runs instead use one complete-case sample across the requested treatment, PS, covariates, and weight inputs and return its exclusion ledger; longitudinal combined runs use period-specific diagnostics.
 - For binary covariates, the variance ratio is not counted as a separate imbalance finding. Adjusted SMDs use a common unweighted pooled-SD scale, while adjusted continuous variance ratios use a scale-invariant unbiased weighted variance; multiplying all weights by a constant does not change these adjusted diagnostics.
@@ -444,6 +444,7 @@ QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
 
+- **v1.9.7** (17 Dec 2026): **`psdash balance ps, nowvar` after `logit` or `probit` runs again.** With `nowvar`, `noweights`, `wvar()` or `matched`, a single variable that is not the fitted treatment and holds non-integer values is read as the propensity score, as it is without those options; 1.9.6 took it for the treatment and refused it (1.9.5 failed with r(920) in large samples). `psdash weights ps, wvar(w)` after `logit` gets the same fix. **A treatment with more than 100 distinct values is refused with r(134)** before its levels are listed, on every route (manual, treatment-only, `teffects`, `logit`/`probit`, `mlogit`, `tmle`, `iivw`); an identifier given as the treatment used to run for a long time or fail with r(920).
 - **v1.9.6** (16 Dec 2026): **Verdicts after `tte_weight, save_ps` can change from FAIL to PASS.** Rows whose score `tte` set to exactly 0 or 1 without a model (for example continued treatment when treatment is absorbing) are reported as constant-action rows in `r(n_constant_action)`, not as positivity violations, and leave the overlap table; rows without a saved score, such as a per-protocol grace period, are outside the risk set and no longer counted as incomplete. **Balance after `tmle` assesses factor terms level by level**, as after the other models; it used the mean of the category codes, which could hide a large imbalance. A covariate the model omitted for collinearity is again part of the automatic covariate list after `logit`, `probit`, `mlogit` and `teffects` (1.9.5 dropped it without a note), and a factor in a model fitted with a wildcard, range or abbreviation keeps its first non-base level. `teffects psmatch` is refused with its own message even after a wildcard covariate list, columns such as `__MYFLAG1` no longer stop psdash, and a propensity score given where the treatment belongs is named in the error instead of failing with r(920) in large samples.
 
 - **v1.9.5** (14 Dec 2026) protects caller data and report workbooks on errors, checks fitted treatment levels and producer metadata, and keeps dashboard findings consistent with the panel that used each weight. Balance calculations are more stable under large shifts and unequal weights. Support, trimming and weight diagnostics preserve cutoff precision and handle extreme propensity scores without silently dropping rows.

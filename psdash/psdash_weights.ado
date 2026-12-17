@@ -1,4 +1,4 @@
-*! psdash_weights Version 1.9.6  2026/12/16
+*! psdash_weights Version 1.9.7  2026/12/17
 *! IPTW weight diagnostics - distribution, ESS, extreme weights, trimming
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -210,7 +210,20 @@ program define psdash_weights, rclass
     * treatment-only + wvar case ourselves before falling through to detect.
     local _manual_mg = 0
     local _n_pos_args : word count `anything'
-    if `_n_pos_args' == 1 & "`wvar'" != "" {
+    * R-PSD-2: after logit/probit, a lone variable that is not the fitted
+    * treatment and holds non-integer values is the user's predicted score,
+    * exactly as auto-detection reads it without these options. Hand it to
+    * detection; the treatment-only route would refuse it as a treatment.
+    local _one_is_ps = 0
+    if `_n_pos_args' == 1 & inlist("`e(cmd)'", "logit", "probit", "logistic") {
+        capture confirm numeric variable `anything', exact
+        if !_rc & "`anything'" != "`e(depvar)'" {
+            quietly count if `touse' & !missing(`anything') & ///
+                `anything' != floor(`anything')
+            local _one_is_ps = (r(N) > 0)
+        }
+    }
+    if `_n_pos_args' == 1 & !`_one_is_ps' & "`wvar'" != "" {
         local ref_manual_opt ""
         if "`reference'" != "" local ref_manual_opt "reference(`reference')"
         local estimand_manual_opt ""

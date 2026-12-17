@@ -57,7 +57,7 @@ local suites_quick validation_fixture_truth.do validation_fixture_routes.do test
     test_review_detection.do test_review_balance.do test_review_weights.do ///
     test_review_support.do test_review_combined.do test_review_surfaces.do ///
     test_review_runner.do test_review_external.do test_review_help.do test_review_titles.do ///
-    test_release_detect.do test_release_numeric.do test_release_combined.do test_v196_regressions.do ///
+    test_release_detect.do test_release_numeric.do test_release_combined.do test_v196_regressions.do test_v197_regressions.do ///
     test_producer_contracts.do ///
     test_real_producer_integrations.do ///
     test_excel_fidelity.do test_return_surface_remaining.do

@@ -1,4 +1,4 @@
-*! psdash_overlap Version 1.9.6  2026/12/16
+*! psdash_overlap Version 1.9.7  2026/12/17
 *! Propensity score overlap diagnostics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

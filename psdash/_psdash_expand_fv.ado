@@ -1,4 +1,4 @@
-*! _psdash_expand_fv Version 1.9.6  2026/12/16
+*! _psdash_expand_fv Version 1.9.7  2026/12/17
 *! Expand factor-variable / interaction covariate terms into design-column labels
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
