@@ -1,4 +1,4 @@
-*! _dataprobe_keyset Version 2.1.4  2026/12/16
+*! _dataprobe_keyset Version 2.1.5  2026/12/17
 *! dataprobe keyset(): the same distinct keys as a saved dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

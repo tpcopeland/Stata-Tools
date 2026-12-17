@@ -16,7 +16,7 @@ d - dataqa: Session defaults and a structured QA ledger over dataprobe
 d - datamvp: Missing-value pattern analysis (fork of mvpatterns)
 d
 d Requires: Stata version 16
-d Distribution-Date: 20261216
+d Distribution-Date: 20261217
 d License: MIT
 d
 d Author: Timothy P Copeland, Karolinska Institutet
@@ -59,6 +59,7 @@ f _datamap_md_varrows.ado
 f _datamap_validate_path.ado
 f _datamap_version.ado
 f _datamap_dqdefaults.ado
+f _datamap_emptyopt.ado
 f _datamap_missby.ado
 f _datamap_memshell.ado
 f _datamap_sumpolicy.ado

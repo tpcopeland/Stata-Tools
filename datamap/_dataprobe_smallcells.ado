@@ -1,4 +1,4 @@
-*! _dataprobe_smallcells Version 2.1.4  2026/12/16
+*! _dataprobe_smallcells Version 2.1.5  2026/12/17
 *! dataprobe smallcells(): no released count of 1 to m-1 in a results dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -150,6 +150,10 @@ program define _dataprobe_smallcells, rclass
                 if regexm(`"`macval(_t)'"', "^mar(g|gi|gin|gins)?$") local _t "margins(both)"
                 local _so `"`macval(_so)' `macval(_t)'"'
             }
+            // id(), by(), or margins() typed with nothing in them would read
+            // as omitted and change or drop the audit (2.1.5, R-DM-1); a
+            // bare margins is margins(both), above
+            _datamap_emptyopt "smallcells()" "id:2 by:2 margins:3" , `macval(_so)'
             local 0 `", `macval(_so)'"'
             capture noisily syntax , [ID(varname) BY(varlist) MARgins(string)]
             if _rc {

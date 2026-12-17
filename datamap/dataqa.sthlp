@@ -641,7 +641,9 @@ active worker shard, or their flow files (r(602)).
 
 {phang}
 {opt exp:ect(names)} ({cmd:assert}) lists the datasets that must have rows in
-the run.
+the run. Typed with nothing in it, as when a macro in it is unset, it is an
+error (r(198)), as is an empty {opt baseline()} or {opt baseledger()} on
+{cmd:assert} or {cmd:compare}; leave the option out instead.
 
 {phang}
 {opt bands} ({cmd:report}) prints, and with {opt markdown()} appends to the

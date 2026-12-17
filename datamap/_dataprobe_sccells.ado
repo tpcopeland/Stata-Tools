@@ -1,4 +1,4 @@
-*! _dataprobe_sccells Version 2.1.4  2026/12/16
+*! _dataprobe_sccells Version 2.1.5  2026/12/17
 *! smallcells() on microdata: cell counts in rows and distinct ids, and the margins audit
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)

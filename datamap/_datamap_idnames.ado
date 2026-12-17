@@ -1,4 +1,4 @@
-*! _datamap_idnames Version 2.1.4  2026/12/16
+*! _datamap_idnames Version 2.1.5  2026/12/17
 *! The likely-identifier name rule shared by datamap, dataprobe and datamvp
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

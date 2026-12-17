@@ -1,4 +1,4 @@
-*! _datamap_datefamily Version 2.1.4  2026/12/16
+*! _datamap_datefamily Version 2.1.5  2026/12/17
 *! The date family of a display format: "%td daily", "%tc datetime", ...
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

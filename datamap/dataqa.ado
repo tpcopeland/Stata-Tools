@@ -1,4 +1,4 @@
-*! dataqa Version 2.1.4  2026/12/16
+*! dataqa Version 2.1.5  2026/12/17
 *! Session defaults and a structured QA ledger over dataprobe gate calls
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -811,6 +811,10 @@ program define _dataqa_assert, rclass
     local _halt = 0
     tempname lf bf
     capture noisily {
+        // expect(), baseline(), or baseledger() typed with nothing in them
+        // read as omitted, and the check they ask for was dropped, or run
+        // against the current ledger, at rc 0 (2.1.5, R-DM-1)
+        _datamap_emptyopt "dataqa assert" "expect:3 baseline:4 baseledger:7" `macval(0)'
         syntax [using/] [, RUN(string) EXPect(string asis) BASEline(string) ///
             BASELEDger(string) OPTional(string asis) PENDing(namelist) PHASE(namelist)]
         // expect() and optional() are lists of dataset names; a name with a
@@ -1176,6 +1180,10 @@ program define _dataqa_compare, rclass
     local _bf_made = 0
     tempname lf bf
     capture noisily {
+        // baseline() typed with nothing in it read as omitted: the call
+        // reported a first run and compared nothing; an empty baseledger()
+        // compared against the current ledger instead (2.1.5, R-DM-1)
+        _datamap_emptyopt "dataqa compare" "baseline:4 baseledger:7" `macval(0)'
         syntax [using/] [, RUN(string) BASEline(string) BASELEDger(string) PHASE(namelist) ///
             NTOL(real 0.05) STATTOL(real 0.05) STRICT]
         if missing(`ntol', `stattol') | `ntol' < 0 | `stattol' < 0 {

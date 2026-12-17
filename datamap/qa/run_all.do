@@ -117,6 +117,7 @@ local core_suites ///
     test_review_2026_11_30_dataqa_dataprobe.do ///
     test_review_2026_11_30_followup.do ///
     test_datamap_v214_empty_bounds.do ///
+    test_datamap_v215_empty_options.do ///
     validation_datamap.do ///
     validation_datamvp.do
 

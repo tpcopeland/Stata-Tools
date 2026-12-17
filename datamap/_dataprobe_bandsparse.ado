@@ -1,4 +1,4 @@
-*! _dataprobe_bandsparse Version 2.1.4  2026/12/16
+*! _dataprobe_bandsparse Version 2.1.5  2026/12/17
 *! Parse the contents of dataprobe bands()
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -14,6 +14,9 @@ program define _dataprobe_bandsparse, rclass
     set varabbrev off
     capture noisily {
         local 0 `", `macval(0)'"'
+        // a band typed with nothing in it, stat() say, would read as
+        // omitted and the band would be dropped (2.1.5, R-DM-1)
+        _datamap_emptyopt "bands()" "stat:4 inrange:7 coverage:8 groupstat:9 heaping:7 complete:8" `macval(0)'
         capture syntax [, EXPECTN(numlist integer max=2) STAT(string asis) ///
             INRANGE(string asis) COVERAGE(string asis) GROUPSTAT(string asis) ///
             HEAPING(string asis) COMPLETE(string asis)]

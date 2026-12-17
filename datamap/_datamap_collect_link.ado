@@ -1,4 +1,4 @@
-*! _datamap_collect_link Version 2.1.4  2026/12/16
+*! _datamap_collect_link Version 2.1.5  2026/12/17
 *! The key flag of each variable and the value-label definitions of a dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

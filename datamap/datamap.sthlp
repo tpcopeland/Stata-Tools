@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.4  16dec2026}{...}
+{* *! version 2.1.5  17dec2026}{...}
 {vieweralsosee "[D] describe" "help describe"}{...}
 {vieweralsosee "[D] codebook" "help codebook"}{...}
 {vieweralsosee "[R] summarize" "help summarize"}{...}
@@ -165,7 +165,9 @@ memory. The trade-off is that a run that fails partway (a full disk, a bad
 With no input option, {cmd:datamap} documents the data in memory. The source
 reads {bf:data in memory}, and {opt separate} writes {bf:memory_map.md} in the
 current directory. At most one of {opt single()}, {opt directory()},
-{opt filelist()}, and {opt manifest()} may be given.
+{opt filelist()}, and {opt manifest()} may be given. Typed with nothing in
+it, as when a macro in it is unset, an input option is r(198) rather than a
+run on the data in memory; so is an empty {opt config()}.
 
 {phang}
 {opt single(filename)} documents one Stata dataset file. Include the path when
@@ -267,7 +269,9 @@ start a comment and a byte-order mark is ignored. Keys are
 {cmd:dateformat}, {cmd:maxfreq}, {cmd:maxcat}, {cmd:mincell}, {cmd:uniqcap},
 {cmd:samples}, {cmd:datesafe}, {cmd:nostats}, {cmd:nofreq}, {cmd:nolabels},
 {cmd:compact}, and {cmd:autodetect}. A command-line option overrides the file,
-and the numeric keys must be integers (r(198) otherwise). Values are read
+and the numeric keys must be integers (r(198) otherwise); a numeric key or
+{cmd:detect} with no value is r(198) unless the command line gives that
+option. Values are read
 literally: a path key holding {cmd:$} or a backtick is refused like the
 option, and so is a variable-name or token key ({cmd:exclude},
 {cmd:continuous}, {cmd:categorical}, {cmd:datevars}, {cmd:detect},
@@ -531,7 +535,9 @@ appears only through {opt placeholders()}.
 {phang}
 {opt place:holders(numlist)} declares numeric values to list as candidates in every
 numeric variable that is not a date, such as {cmd:placeholders(9 99 999)}. It
-requires {opt quality} (r(198) otherwise) and does not apply to dates. If two codes
+requires {opt quality} (r(198) otherwise) and does not apply to dates. Typed
+with nothing in it, as when a macro in it is unset, {opt placeholders()} is
+r(198), as are an empty {opt detect()} and {cmd:quality()}. If two codes
 coincide at the storage precision of a variable, the first spelling appears
 once with the count for that value.
 
@@ -986,7 +992,7 @@ without the {bf:_recursive} form: {bf:memory}, {bf:single}, {bf:filelist},
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 2.1.4, 2026-12-16{p_end}
+{pstd}Version 2.1.5, 2026-12-17{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

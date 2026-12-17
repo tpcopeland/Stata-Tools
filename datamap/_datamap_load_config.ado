@@ -1,4 +1,4 @@
-*! _datamap_load_config Version 2.1.4  2026/12/16
+*! _datamap_load_config Version 2.1.5  2026/12/17
 *! Shared key=value project config parser for datamap commands
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -18,6 +18,10 @@ program define _datamap_load_config, rclass
         local _cfg_bare ""
         local _cfg_badval ""
         local _cfg_nodd = 0
+        // keys typed with no value (2.1.5, R-DM-1): a blank numeric key or
+        // detect read as omitted and dropped what was asked for; each
+        // caller refuses the blank keys it reads (r(blank))
+        local _cfg_blank ""
 
         tempname fh
         file open `fh' using `"`config'"', read text
@@ -46,6 +50,11 @@ program define _datamap_load_config, rclass
                     local key = subinstr(`"`macval(key)'"', "-", "", .)
                     local val = strtrim(substr(`"`macval(raw)'"', `splitpos' + 1, .))
 
+                    if inlist(`"`macval(key)'"', "maxcat", "maxfreq", "mincell", "rare", "uniqcap") | ///
+                        inlist(`"`macval(key)'"', "outliers", "samples", "detect") {
+                        if `"`macval(val)'"' == "" local _cfg_blank : list _cfg_blank | key
+                        else local _cfg_blank : list _cfg_blank - key
+                    }
                     if inlist(`"`macval(key)'"', "classdate", "datevars", "datevariables") {
                         return local datevars `"`macval(val)'"'
                     }
@@ -108,6 +117,7 @@ program define _datamap_load_config, rclass
         }
         file close `fh'
         local _fh_open = 0
+        return local blank `"`_cfg_blank'"'
         foreach _l in _cfg_unknown _cfg_removed _cfg_bare _cfg_badval {
             local `_l' : list uniq `_l'
         }

@@ -1,4 +1,4 @@
-*! _dataprobe_spec2do Version 2.1.4  2026/12/16
+*! _dataprobe_spec2do Version 2.1.5  2026/12/17
 *! dataprobe makespec(file.do): the starter spec as one dataprobe command
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

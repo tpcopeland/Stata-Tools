@@ -1,4 +1,4 @@
-*! _dataprobe_events Version 2.1.4  2026/12/16
+*! _dataprobe_events Version 2.1.5  2026/12/17
 *! dataprobe events(): every level of a covariate carries enough events
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

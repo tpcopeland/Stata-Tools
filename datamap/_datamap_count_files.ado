@@ -1,4 +1,4 @@
-*! _datamap_count_files Version 2.1.4  2026/12/16
+*! _datamap_count_files Version 2.1.5  2026/12/17
 *! Count file paths in a datamap/datadict filelist
 *! Author: Timothy P Copeland, Karolinska Institutet
 

@@ -1,4 +1,4 @@
-*! _dataprobe_reconcile Version 2.1.4  2026/12/16
+*! _dataprobe_reconcile Version 2.1.5  2026/12/17
 *! dataprobe reconcile(): row, id and total conservation against a saved file
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)
@@ -74,6 +74,9 @@ program define _dataprobe_reconcile, rclass
             display as error `"`usage': `spec'"'
             exit 198
         }
+        // ids(), sum(), or by() typed with nothing in them would read as
+        // omitted and drop the comparison asked for (2.1.5, R-DM-1)
+        _datamap_emptyopt "reconcile()" "ids:2 sum:3 by:2" , `macval(opts)'
         local 0 `", `opts'"'
         capture syntax [, N IDs(string) SUM(string) BY(string) EXPect(string) TOL(string)]
         if _rc {

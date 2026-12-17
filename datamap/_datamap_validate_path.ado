@@ -1,4 +1,4 @@
-*! _datamap_validate_path Version 2.1.4  2026/12/16
+*! _datamap_validate_path Version 2.1.5  2026/12/17
 *! Shared path guard for datamap package file options
 *! Author: Timothy P Copeland, Karolinska Institutet
 

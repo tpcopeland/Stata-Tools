@@ -1,4 +1,4 @@
-*! _dataprobe_intervals Version 2.1.4  2026/12/16
+*! _dataprobe_intervals Version 2.1.5  2026/12/17
 *! dataprobe intervals(): interval-file structure checked on its own sort
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -57,6 +57,9 @@ program define _dataprobe_intervals, rclass
                 exit 109
             }
         }
+        // event() typed with nothing in it would drop intervals(event_last)
+        // (2.1.5, R-DM-1); omit it for a recurrent outcome
+        _datamap_emptyopt "intervals()" "event:2" , `macval(opts)'
         local 0 `", `opts'"'
         syntax [, CONTiguous EVent(varname numeric) TOL(string)]
         if "`tol'" == "" {

@@ -1,4 +1,4 @@
-*! _dataprobe_statval Version 2.1.4  2026/12/16
+*! _dataprobe_statval Version 2.1.5  2026/12/17
 *! One summary statistic of a variable over a condition, raw and masked
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

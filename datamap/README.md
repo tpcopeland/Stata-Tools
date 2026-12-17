@@ -2,9 +2,9 @@
 
 # datamap — Describe and check data you can't share
 
-**Version 2.1.4** | 2026-12-16
+**Version 2.1.5** | 2026-12-17
 
-[![version](https://img.shields.io/badge/version-2.1.4-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-2.1.5-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Migrating from 1.x](#migrating-from-1x)** · **[Using datamap with a coding agent](#using-datamap-with-a-coding-agent)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -547,6 +547,11 @@ The help files document the complete stored-result contracts. The following tabl
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+### 2.1.5 (2026-12-17)
+
+- An option that asks for a check now stops with `r(198)` when it is typed with empty parentheses, usually an unset macro; leaving the option out works as before. `dataprobe x, isid(`v')` with `v` unset used to report that every gate passed. This covers the `dataprobe` gate, band and review options (`isid()`, `require()`, `notmissing()`, `inrange()`, `allowed()`, `forbid()`, `regex()`, `notvalues()`, `rule()`, `byrule()`, `stat()`, `binary()`, `events()`, `intervals()`, `keyset()`, `reconcile()`, `constant()`, `sets()`, `smallcells()`, `bands()`, `coverage()`, `review()`, `heaping()`, `groupstat()`, `complete()`, `jumps()`), `by()`, `over()`, `checks()`, `compare()` and `diff()`; `reconcile()` `ids()`, `sum()` and `by()`; `intervals()` `event()`; `sets()` `index()`; `smallcells()` `id()`, `by()` and `margins()`; each entry of `bands()`; `dataqa assert` and `dataqa compare` `baseline()` and `baseledger()`, and `dataqa assert` `expect()`; `dataprobe` `config()` and `single()`; and `datamap` `placeholders()`, `detect()`, `quality()`, `config()`, `single()`, `directory()`, `filelist()` and `manifest()`. An empty `baseledger()` used to compare against the current ledger, an empty `config()` left the file's `exclude` list unapplied, and an empty input option documented the data in memory instead. Options whose omission has a documented meaning, such as `id()`, `exclude()` and `topvalues()` `id()`, are unchanged.
+- A `config()` file line that gives a numeric key (`maxcat`, `maxfreq`, `mincell`, `rare`, `outliers`, `uniqcap`, `samples`), or `datamap`'s `detect`, no value now stops with `r(198)`, unless the command line sets that option. A blank `rare` or `outliers` line used to turn the flag off.
 
 ### 2.1.4 (2026-12-16)
 

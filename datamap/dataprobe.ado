@@ -1,4 +1,4 @@
-*! dataprobe Version 2.1.4  2026/12/16
+*! dataprobe Version 2.1.5  2026/12/17
 *! Console QC and expectation-gate command for the datamap package
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -116,8 +116,23 @@ program define dataprobe, rclass
         // syntax leaves a bound typed with empty parentheses as empty as one
         // not typed, so an unset macro would fall back to the default, or
         // drop the gate, at rc 0.  _empty_opts holds the ones typed empty.
+        // 2.1.5 (R-DM-1): the same holds for the string and varlist options
+        // that request a check -- the gate, band, and review families, by()
+        // and over() (the per-group checks), and checks(), compare(), and
+        // diff().  config() and single() typed empty read as no config file
+        // (its exclude list and thresholds silently unapplied) and as the
+        // data in memory in place of the named file.  Options whose omission
+        // is a documented choice (id(), exclude(), the classification lists,
+        // the outputs) are not listed.
+        local _emptyck "maxcat:4 maxfreq:4 rare:4 outliers:3 mincell:3 expectn:7 tol:3"
+        local _emptyck "`_emptyck' isid:4 require:3 notmissing:7 inrange:7 allowed:3 forbid:3"
+        local _emptyck "`_emptyck' regex:5 notvalues:4 rule:4 byrule:6 stat:4 binary:3"
+        local _emptyck "`_emptyck' events:6 intervals:9 keyset:6 reconcile:5 constant:8 sets:4"
+        local _emptyck "`_emptyck' smallcells:5 bands:5 coverage:8 review:6 heaping:7"
+        local _emptyck "`_emptyck' groupstat:9 complete:8 jumps:5 by:2 over:4"
+        local _emptyck "`_emptyck' checks:5 compare:4 diff:4 config:4 single:4"
         foreach _eo of local _empty_opts {
-            foreach _bd in maxcat:4 maxfreq:4 rare:4 outliers:3 mincell:3 expectn:7 tol:3 {
+            foreach _bd of local _emptyck {
                 gettoken _bn _bl : _bd, parse(":")
                 local _bl = substr("`_bl'", 2, .)
                 if strlen("`_eo'") >= `_bl' & strpos("`_bn'", "`_eo'") == 1 {
@@ -216,6 +231,16 @@ program define dataprobe, rclass
             _dataprobe_pathok `"`config'"'
             confirm file `"`config'"'
             _datamap_load_config, config(`"`config'"')
+            // a numeric key with no value read as omitted: a blank rare or
+            // outliers turned the flag off (2.1.5, R-DM-1).  A key the
+            // command line or the session already sets is not read.
+            local _cfgblank `"`r(blank)'"'
+            foreach opt in maxcat maxfreq rare mincell outliers {
+                if ``opt'' == -999999999 & `: list opt in _cfgblank' {
+                    display as error "config(): `opt' has no value; give a number or delete the line"
+                    exit 198
+                }
+            }
             foreach opt in exclude continuous categorical show {
                 local cfgval `"`r(`opt')'"'
                 if `"``opt''"' == "" & `"`cfgval'"' != "" {

@@ -1,4 +1,4 @@
-*! _datamap_stage Version 2.1.4  2026/12/16
+*! _datamap_stage Version 2.1.5  2026/12/17
 *! Staged report output: check the destination, copy the stage on success
 *! Author: Timothy P Copeland, Karolinska Institutet
 

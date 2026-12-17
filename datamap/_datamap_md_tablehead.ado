@@ -1,4 +1,4 @@
-*! _datamap_md_tablehead Version 2.1.4  2026/12/16
+*! _datamap_md_tablehead Version 2.1.5  2026/12/17
 *! The header and divider lines of datamap's Markdown variable table
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

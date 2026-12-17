@@ -1,4 +1,4 @@
-*! _datamap_collect_cands Version 2.1.4  2026/12/16
+*! _datamap_collect_cands Version 2.1.5  2026/12/17
 *! Placeholder candidates of each variable, for datamap's quality section
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

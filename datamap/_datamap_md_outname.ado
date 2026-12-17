@@ -1,4 +1,4 @@
-*! _datamap_md_outname Version 2.1.4  2026/12/16
+*! _datamap_md_outname Version 2.1.5  2026/12/17
 *! The file a dataset is written to under datamap's separate option
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

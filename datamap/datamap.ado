@@ -1,4 +1,4 @@
-*! datamap Version 2.1.4  2026/12/16
+*! datamap Version 2.1.5  2026/12/17
 *! Generate privacy-safe LLM-readable dataset documentation
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -130,6 +130,20 @@ program define datamap, rclass
 					exit 198
 				}
 			}
+			// 2.1.5 (R-DM-1): these read as omitted when typed empty, and
+			// the quality section, the declared candidates, or the
+			// detectors asked for were dropped at rc 0; an empty config()
+			// left its exclude list and settings unapplied, and an empty
+			// input option documented the data in memory instead
+			foreach _ck in quality2:2 placeholders:5 detect:3 config:4 directory:3 filelist:4 single:6 manifest:3 {
+				gettoken _cn _cl : _ck, parse(":")
+				local _cl = substr("`_cl'", 2, .)
+				if strlen("`_eo'") >= `_cl' & strpos("`_cn'", lower("`_eo'")) == 1 {
+					local _cn = cond("`_cn'" == "quality2", "quality", "`_cn'")
+					noisily di as error "`_cn'() is empty; give a value or leave the option out"
+					exit 198
+				}
+			}
 		}
 		// Only an omitted option is eligible for a default. No integer,
 		// including the former sentinel -999999999, denotes omission.
@@ -184,6 +198,18 @@ program define datamap, rclass
 			_datamap_load_config, config(`"`config'"')
 			// read through Mata: a config value is data, and `r(...)' would
 			// expand a $name or `name' inside it
+			// a numeric key or detect with no value read as omitted and
+			// dropped what was asked for (2.1.5, R-DM-1); a key the
+			// command line sets is not read
+			mata: st_local("_cfgblank", st_global("r(blank)"))
+			foreach opt in maxfreq maxcat mincell samples uniqcap detect {
+				if "`opt'" == "detect" & "`autodetect'" != "" continue
+				if `"`macval(`opt')'"' == "" & `: list opt in _cfgblank' {
+					local _what = cond("`opt'" == "detect", "a detector", "a number")
+					noisily di as error "config(): `opt' has no value; give `_what' or delete the line"
+					exit 198
+				}
+			}
 			mata: st_local("_cfgfmt", st_global("r(format)"))
 			if `"`_cfgfmt'"' != "" {
 				noisily di as error "config(): the format key was removed in 2.0.0: datamap writes Markdown; use saving() for a machine-readable table"
@@ -1406,7 +1432,9 @@ string scalar _datamap_emptyopts(string scalar s)
 		}
 		if (c == ")") {
 			if (pd == 1 & ns != "") {
-				if (strtrim(substr(s, st + 1, i - st - 1)) == "") out = out + " " + ns
+				// blanks and quote characters only: detect("") is as
+				// empty as detect() (2.1.5, R-DM-1)
+				if (strtrim(subinstr(subinstr(subinstr(subinstr(substr(s, st + 1, i - st - 1), char(9), ""), char(34), ""), char(39), ""), char(96), "")) == "") out = out + " " + ns
 			}
 			if (pd > 0) pd--
 			nm = ""

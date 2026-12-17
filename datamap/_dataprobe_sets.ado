@@ -1,4 +1,4 @@
-*! _dataprobe_sets Version 2.1.4  2026/12/16
+*! _dataprobe_sets Version 2.1.5  2026/12/17
 *! dataprobe sets(): matched-set structure
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -41,6 +41,8 @@ program define _dataprobe_sets, rclass
             display as error "sets(): `ex' is not numeric"
             exit 109
         }
+        // index() typed with nothing in it would drop sets(index) (2.1.5)
+        _datamap_emptyopt "sets()" "index:5" , `macval(opts)'
         local 0 `", `opts'"'
         // A second default distinguishes explicit zero from omission
         // while keeping Stata's integer parser (including 2.0 and 2e0).

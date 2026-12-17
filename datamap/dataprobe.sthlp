@@ -176,7 +176,20 @@ modifies the user's data.
 A numeric bound typed with nothing in its parentheses, as when a macro in it
 is unset, is an error (r(198)), both for the options below and inside gate
 entries such as {cmd:complete(x y, min())}. Only an option left out takes its
-default.
+default. The same holds for an option that asks for a check: every gate, band,
+and review option, {opt by()}, {opt over()}, {opt checks()},
+{opt compare()}, and {opt diff()}, and inside entries {cmd:reconcile()}
+{cmd:ids()}, {cmd:sum()}, and {cmd:by()}, {cmd:intervals()} {cmd:event()},
+{cmd:sets()} {cmd:index()}, {cmd:smallcells()} {cmd:id()}, {cmd:by()}, and
+{cmd:margins()}, and each entry of {opt bands()}. Typed empty, they are
+r(198) rather than a check silently dropped. So are an empty {opt config()},
+which would leave the file's exclude list and settings unapplied, and an empty
+{opt single()}, which would profile the data in memory instead. Options whose omission has a
+documented meaning, such as {opt id()}, {opt exclude()}, and the
+classification lists, may still be typed empty. A {opt config()} line that
+gives {cmd:maxcat}, {cmd:maxfreq}, {cmd:rare}, {cmd:mincell}, or
+{cmd:outliers} no value is r(198) unless the command line or
+{cmd:dataqa set} supplies that option.
 
 {dlgtab:Input}
 

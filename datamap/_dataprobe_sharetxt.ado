@@ -1,4 +1,4 @@
-*! _dataprobe_sharetxt Version 2.1.4  2026/12/16
+*! _dataprobe_sharetxt Version 2.1.5  2026/12/17
 *! Display a gate's threshold without rounding away its identity
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)

@@ -1,4 +1,4 @@
-*! _dataprobe_gtext Version 2.1.4  2026/12/16
+*! _dataprobe_gtext Version 2.1.5  2026/12/17
 *! Group-value text for a by() group or one row: the ledger form and the display form
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (internal helper)

@@ -1,4 +1,4 @@
-*! _datamap_version Version 2.1.4  2026/12/16
+*! _datamap_version Version 2.1.5  2026/12/17
 *! Read a datamap command's version from its installed .ado header
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
