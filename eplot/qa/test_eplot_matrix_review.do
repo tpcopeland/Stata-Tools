@@ -110,7 +110,7 @@ else {
     local ++fail
 }
 
-**## Finite input cannot lose its upper limit during exponentiation
+**## Finite input whose upper limit overflows under eform is kept and named
 local ++tests
 capture noisily {
     clear
@@ -121,10 +121,25 @@ capture noisily {
     frame create target
     frame target: set obs 1
     frame target: generate byte sentinel = 7
+    * Since 1.1.3 data and frame modes keep such a row, as estimates and
+    * matrix modes do, with the open-limit note (1.1.2 refused with 198).
+    capture noisily eplot estimate ll ul, eform export(target, replace) nodraw
+    assert _rc == 0
+    matrix E = r(table)
+    assert !missing(E[2,2]) & abs(E[2,2] / exp(1) - 1) < 1e-12 & missing(E[2,3])
+    frame target: assert _N == 2 & missing(ul[2]) & !missing(ul[1])
+    assert _N == 2 & ul[2] == 800
+    * An estimate that overflows is still refused, before the export frame
+    * is replaced.
+    frame drop target
+    frame create target
+    frame target: set obs 1
+    frame target: generate byte sentinel = 7
+    quietly replace estimate = 800 in 2
     capture noisily eplot estimate ll ul, eform export(target, replace) nodraw
     assert _rc == 198
     frame target: assert sentinel == 7
-    assert _N == 2 & ul[2] == 800
+    quietly replace estimate = 2 in 2
     frame drop target
     eplot estimate ll ul, eform keep("Row 1") nodraw
     assert r(k) == 1 & r(table)[1,3] == exp(2)

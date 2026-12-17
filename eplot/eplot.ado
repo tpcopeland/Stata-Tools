@@ -1,4 +1,4 @@
-*! eplot Version 1.1.2  2026/12/16
+*! eplot Version 1.1.3  2026/12/17
 *! Unified effect plotting command for forest plots and coefficient plots
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -650,14 +650,16 @@ program define _eplot_data, rclass
             exit 198
         }
     }
-    // Effect rows (no type(), or type 1, 3, 5) need an estimate and both
-    // limits.  Limits come in pairs, as pi() limits do: a row with exactly
-    // one limit is refused.  A row with no estimate or no interval is left
-    // out of the plot, and a note names it so a study never vanishes from
-    // a forest plot unannounced.
+    // Effect rows (no type(), or type 1, 3, 5) need an estimate and a lower
+    // limit.  A missing upper limit with a lower one is read as unbounded,
+    // as in Stata's table for a category with no events (and in a frame
+    // that export() wrote under eform): the row is kept and named in a
+    // note.  A missing lower limit with an upper one is refused.  A row
+    // with no estimate or no interval is left out of the plot, and a note
+    // names it so a study never vanishes from a forest plot unannounced.
     tempvar _excl
     quietly gen byte `_excl' = `ifin_ok' & ///
-        (missing(`es_var') | missing(`lci_var') | missing(`uci_var'))
+        (missing(`es_var') | missing(`lci_var'))
     if "`type'" != "" {
         capture confirm numeric variable `type'
         if _rc == 0 {
@@ -668,9 +670,9 @@ program define _eplot_data, rclass
                 if inlist(lower(strtrim(`type')), "header", "section", "missing", "reference", "hetinfo", "blank")
         }
     }
-    quietly count if `_excl' & missing(`lci_var') != missing(`uci_var')
+    quietly count if `_excl' & missing(`lci_var') & !missing(`uci_var')
     if r(N) > 0 {
-        _eplot_excluded_list `_excl' & missing(`lci_var') != missing(`uci_var'), ///
+        _eplot_excluded_list `_excl' & missing(`lci_var') & !missing(`uci_var'), ///
             labels(`labels') error
         exit 198
     }
@@ -678,7 +680,7 @@ program define _eplot_data, rclass
     if r(N) > 0 {
         _eplot_excluded_list `_excl', labels(`labels')
     }
-    markout `touse' `es_var' `lci_var' `uci_var'
+    markout `touse' `es_var' `lci_var'
 
     // An estimate outside its own interval is drawn as given but named: it is
     // usually a variable passed in the wrong position.
@@ -971,9 +973,28 @@ program define _eplot_data, rclass
         quietly replace `id' = _n
     }
 
-    // Check transformations only on rows retained for display.
+    // Check transformations only on rows retained for display.  As in
+    // estimates and matrix modes, a limit that exponentiates to zero or
+    // past the largest number is kept and named; so is a supplied missing
+    // upper limit (open).
+    tempvar _rlo _rhi
     _eplot_transform `es' `lci' `uci' if inlist(`rowtype', 1, 3, 5), ///
-        rescale(`rescale') `eform' label(`label_str')
+        rescale(`rescale') `eform' label(`label_str') ///
+        range(`_rlo' `_rhi') open `logscale' `noci'
+    // A diamond is drawn from both limits, so a pooled row with an open
+    // interval cannot be drawn as one.
+    if "`nodiamonds'" == "" & "`noci'" == "" {
+        tempvar _dopen
+        quietly gen byte `_dopen' = inlist(`rowtype', 3, 5) & ///
+            !missing(`es') & (missing(`uci') | ///
+            ("`logscale'" != "" & (`lci' == 0 | `uci' == 0)))
+        quietly count if `_dopen'
+        if r(N) > 0 {
+            _eplot_excluded_list `_dopen', labels(`label_str') diamond `logscale'
+            restore
+            exit 198
+        }
+    }
 
     // Weighted markers must map every plotted effect row to a usable box
     // size; a missing or nonpositive weight silently omits that row's marker
@@ -1163,8 +1184,8 @@ program define _eplot_data, rclass
     if `"`favors'"' != "" & "`horizontal'" != "" & "`nonull'" == "" {
         local _rng_incl "include(`null')"
     }
-    local _rng_lo `lci'
-    local _rng_hi `uci'
+    local _rng_lo `_rlo'
+    local _rng_hi `_rhi'
     if "`noci'" != "" {
         local _rng_lo `es'
         local _rng_hi `es'
@@ -1585,8 +1606,19 @@ program define _eplot_data, rclass
 
     // Execute graph.  Keep the analytical payload available when an optional
     // graph/save side effect fails; the public wrapper propagates both.
+    // twoway turns a zero on a log axis into the smallest positive double and
+    // stretches the axis to it, so a zero limit is left out of the graph only.
+    tempvar _lci_full _uci_full
+    quietly gen double `_lci_full' = `lci'
+    quietly gen double `_uci_full' = `uci'
+    if "`logscale'" != "" {
+        quietly replace `lci' = . if `lci' == 0
+        quietly replace `uci' = . if `uci' == 0
+    }
     capture noisily `graphcmd'
     local _side_rc = _rc
+    quietly replace `lci' = `_lci_full'
+    quietly replace `uci' = `_uci_full'
     if `_wanchor_layers' {
         quietly drop if `wanchor' == 1
     }
@@ -3204,12 +3236,17 @@ program define _eplot_estimates, rclass
     // effect fails; the public wrapper propagates both.
     // twoway turns a zero on a log axis into the smallest positive double and
     // stretches the axis to it, so the interval is left out of the graph only.
-    tempvar _lci_full
+    tempvar _lci_full _uci_full
     quietly gen double `_lci_full' = lci
-    if "`eform'" != "" & "`logscale'" != "" quietly replace lci = . if lci == 0
+    quietly gen double `_uci_full' = uci
+    if "`eform'" != "" & "`logscale'" != "" {
+        quietly replace lci = . if lci == 0
+        quietly replace uci = . if uci == 0
+    }
     capture noisily `graphcmd'
     local _side_rc = _rc
     quietly replace lci = `_lci_full'
+    quietly replace uci = `_uci_full'
 
     // ====== Return results ======
     if `n_models' == 1 {
@@ -3966,12 +4003,17 @@ program define _eplot_matrix, rclass
     // graph/save side effect fails; the public wrapper propagates both.
     // twoway turns a zero on a log axis into the smallest positive double and
     // stretches the axis to it, so the interval is left out of the graph only.
-    tempvar _lci_full
+    tempvar _lci_full _uci_full
     quietly gen double `_lci_full' = lci
-    if "`eform'" != "" & "`logscale'" != "" quietly replace lci = . if lci == 0
+    quietly gen double `_uci_full' = uci
+    if "`eform'" != "" & "`logscale'" != "" {
+        quietly replace lci = . if lci == 0
+        quietly replace uci = . if uci == 0
+    }
     capture noisily `graphcmd'
     local _side_rc = _rc
     quietly replace lci = `_lci_full'
+    quietly replace uci = `_uci_full'
 
     // Return
     // Build r(table) matrix
@@ -4491,12 +4533,14 @@ end
 // and prediction limits. The last two variables are always the endpoints.
 // A value the checks refuse is named from label().
 //
-// range(lo hi), used where eplot plots a model or a matrix, creates the two
-// endpoints for the axis range.  With it and eform, a lower limit that
-// exponentiates to zero and an upper limit that exponentiates past the largest
-// number are kept, as in Stata's own table (a category with no events), and
-// named in a note.  Such a limit cannot set the axis: the estimate stands in
-// for a missing one and, under logscale, for a zero one.
+// range(lo hi) creates the two endpoints for the axis range.  With it and
+// eform, a lower limit that exponentiates to zero and an upper limit that
+// exponentiates past the largest number are kept, as in Stata's own table (a
+// category with no events), and named in a note.  open (data and frame modes)
+// also keeps a supplied missing upper limit, read as unbounded, so a frame
+// written by export() under eform replots without eform.  Such a limit cannot
+// set the axis: the estimate stands in for a missing one and, under
+// logscale, for a zero one (an upper limit of zero included).
 capture program drop _eplot_transform
 program define _eplot_transform, nclass
     version 16.0
@@ -4505,11 +4549,18 @@ program define _eplot_transform, nclass
     capture noisily {
         syntax varlist(numeric min=2 max=3) [if], REScale(real) ///
             [EFORM LABel(varname string) RANGE(namelist min=2 max=2) ///
-            LOGScale NOCI]
+            LOGScale NOCI OPEN]
         marksample touse, novarlist
-        local _open = ("`range'" != "" & "`eform'" != "")
+        local _open = ("`range'" != "" & ("`eform'" != "" | "`open'" != ""))
+        local _xopen = (`_open' & "`eform'" != "")
         local _named ""
         if "`label'" != "" local _named "labels(`label')"
+        gettoken lo hi : varlist
+        if `: word count `hi'' == 2 gettoken lo hi : hi
+        local hi = strtrim("`hi'")
+        // A supplied missing upper limit (only open lets one through).
+        tempvar _hin
+        quietly gen byte `_hin' = `_open' & `touse' & missing(`hi')
         foreach v of local varlist {
             if `rescale' != 1 {
                 quietly count if `touse' & `v' != 0 & `v' * `rescale' == 0
@@ -4517,7 +4568,7 @@ program define _eplot_transform, nclass
                     display as error "rescale() rounds a nonzero estimate or limit to zero"
                     exit 198
                 }
-                if `_open' {
+                if `_xopen' {
                     // Keep the direction of an overflow for exp() below.
                     quietly replace `v' = cond(missing(`v' * `rescale'), ///
                         sign(`v') * sign(`rescale') * c(maxdouble), `v' * `rescale') ///
@@ -4530,20 +4581,28 @@ program define _eplot_transform, nclass
             }
         }
         // Negative scaling reverses the endpoints. Exponentiation preserves order.
-        gettoken lo hi : varlist
-        if `: word count `hi'' == 2 gettoken lo hi : hi
-        local hi = strtrim("`hi'")
         if `rescale' < 0 {
             tempvar oldlo
             quietly gen double `oldlo' = `lo' if `touse'
             quietly replace `lo' = `hi' if `touse'
             quietly replace `hi' = `oldlo' if `touse'
+            // An unbounded upper limit becomes an unbounded lower one: zero
+            // after exponentiation, and not representable without it.
+            if "`eform'" != "" quietly replace `lo' = 0 if `_hin'
         }
         tempvar bad
         quietly gen byte `bad' = 0
         foreach v of local varlist {
-            if `_open' & "`v'" == "`hi'" continue
-            local _zero = ("`eform'" != "" & !(`_open' & "`v'" == "`lo'"))
+            if `_open' & "`v'" == "`hi'" {
+                // Without eform only a supplied missing upper limit is kept;
+                // one that rescale() overflows is refused.
+                if !`_xopen' {
+                    quietly replace `bad' = 1 if `touse' & missing(`v') & ///
+                        !(`_hin' & `rescale' > 0)
+                }
+                continue
+            }
+            local _zero = ("`eform'" != "" & !(`_xopen' & "`v'" == "`lo'"))
             quietly replace `bad' = 1 if `touse' & ///
                 (missing(`v') | (`_zero' & `v' == 0))
         }
@@ -4563,11 +4622,16 @@ program define _eplot_transform, nclass
                 quietly replace `_hi' = `es' if `touse' & missing(`hi')
                 if "`logscale'" != "" {
                     quietly replace `_lo' = `es' if `touse' & `lo' == 0
+                    quietly replace `_hi' = `es' if `touse' & `hi' == 0
                 }
-                quietly replace `bad' = `touse' & (missing(`hi') | `lo' == 0)
+                // Without eform a zero lower limit is an ordinary value on
+                // a linear axis and is not named.
+                local _zl = ("`eform'" != "" | "`logscale'" != "")
+                quietly replace `bad' = `touse' & ///
+                    (missing(`hi') | (`_zl' & `lo' == 0))
                 quietly count if `bad'
                 if r(N) & "`noci'" == "" {
-                    _eplot_excluded_list `bad', `_named' open `logscale'
+                    _eplot_excluded_list `bad', `_named' open `logscale' `eform'
                 }
             }
         }
@@ -4608,10 +4672,13 @@ program define _eplot_rowstripe, nclass
             if !`sel'[`i'] continue
             local ++k
             mata: st_local("nm", _st_sdata(`i', st_varindex("`namevar'")))
+            // Tested in Mata: a name ending in ` would open a compound
+            // quote inside a Stata string literal (r(132)).
+            mata: st_local("_nm_empty", strofreal(_st_sdata(`i', st_varindex("`namevar'")) == ""))
             // Assigning a bare name preserves a previous equation on the matrix.
             matrix `one' = J(1, 1, .)
             capture matrix rownames `one' = `"`macval(nm)'"'
-            if _rc | `"`macval(nm)'"' == "" matrix rownames `one' = row`k'
+            if _rc | `_nm_empty' matrix rownames `one' = row`k'
             mata: st_sstore(`i', st_varindex("`req'"), st_matrixrowstripe("`one'")[1, 1])
             mata: st_sstore(`i', st_varindex("`rnm'"), st_matrixrowstripe("`one'")[1, 2])
         }
@@ -4632,57 +4699,72 @@ capture program drop _eplot_excluded_list
 program define _eplot_excluded_list, nclass
     // Name the rows an expression selects: the labels() text, else the
     // observation number; at most five, then a count of the rest.  Labels
-    // are user text, so they are read in Mata and carried with macval(),
-    // never re-expanded (a lone ` or a $name must print as typed).
+    // are user text: the list is built and printed in Mata and never enters
+    // a Stata string literal, where a trailing ` or a `" would open a
+    // compound quote (r(132)) and a $name would expand.
+    // Refusal lines use errprintf(), which like display as error is
+    // shown under quietly; the notes use printf() and stay quiet.
     version 16.0
-    syntax anything(name=cond everything) [, LABels(string) ERRor OUTside ///
-        REFuse OPEN LOGScale]
-    tempvar _sel
-    quietly gen byte `_sel' = (`cond')
-    quietly count if `_sel'
-    local N = r(N)
-    local list ""
-    local shown 0
-    forvalues i = 1/`=_N' {
-        if !`_sel'[`i'] continue
-        if `shown' == 5 continue, break
-        local item ""
-        if "`labels'" != "" {
-            mata: st_local("item", strtrim(_st_sdata(`i', st_varindex("`labels'"))))
+    local _orig_varabbrev = c(varabbrev)
+    set varabbrev off
+    tempname _ml
+    local _ml_made 0
+    capture noisily {
+        syntax anything(name=cond everything) [, LABels(string) ERRor ///
+            OUTside REFuse OPEN LOGScale EFORM DIAMond]
+        tempvar _sel
+        quietly gen byte `_sel' = (`cond')
+        quietly count if `_sel'
+        local N = r(N)
+        mata: `_ml' = ""
+        local _ml_made 1
+        local shown 0
+        forvalues i = 1/`=_N' {
+            if !`_sel'[`i'] continue
+            if `shown' == 5 continue, break
+            if `shown' mata: `_ml' = `_ml' + ", "
+            if "`labels'" != "" {
+                mata: `_ml' = `_ml' + ((strtrim(_st_sdata(`i', st_varindex("`labels'"))) != "") ? strtrim(_st_sdata(`i', st_varindex("`labels'"))) : "obs `i'")
+            }
+            else {
+                mata: `_ml' = `_ml' + "obs `i'"
+            }
+            local ++shown
         }
-        if `"`macval(item)'"' == "" local item "obs `i'"
-        // Braced: a one-line if re-expands its command after macval().
-        if `shown' {
-            local list `"`macval(list)', `macval(item)'"'
+        if `N' > `shown' {
+            mata: `_ml' = `_ml' + ", and `=`N' - `shown'' more"
+        }
+        if "`error'" != "" {
+            display as error "a lower confidence limit may be missing only where the upper limit is also missing;"
+            mata: errprintf("%s\n", "`N' effect row(s) have a missing lower limit: " + `_ml')
+        }
+        else if "`refuse'" != "" {
+            mata: errprintf("%s\n", "  `N' row(s) affected: " + `_ml' + "; drop() leaves a row out")
+        }
+        else if "`diamond'" != "" {
+            local _where = cond("`logscale'" != "", " above zero", "")
+            display as error "a pooled row drawn as a diamond needs both confidence limits`_where';"
+            mata: errprintf("%s\n", "  `N' row(s) affected: " + `_ml' + "; nodiamonds draws them as markers, drop() leaves a row out")
+        }
+        else if "`open'" != "" {
+            local _after = cond("`eform'" != "", " after exponentiation", "")
+            local _where = cond("`logscale'" != "", " or, on a log axis, zero", "")
+            mata: printf("{txt}%s\n", "(note: `N' row(s) have a zero or missing confidence limit`_after': " + `_ml' + ";")
+            display as text "  no interval is drawn where a limit is missing`_where'; drop() leaves a row out)"
+        }
+        else if "`outside'" != "" {
+            mata: printf("{txt}%s\n", "(note: `N' row(s) have an estimate outside their own interval: " + `_ml' + ";")
+            display as text "  check the order of esvar, lcivar, and ucivar)"
         }
         else {
-            local list `"`macval(item)'"'
+            mata: printf("{txt}%s\n", "(note: `N' row(s) not plotted because the estimate or the interval is missing: " + `_ml' + ";")
+            display as text "  give them type() code 2 to show them as labelled rows, with vmissing() text)"
         }
-        local ++shown
     }
-    if `N' > `shown' {
-        local list `"`macval(list)', and `=`N' - `shown'' more"'
-    }
-    if "`error'" != "" {
-        display as error "confidence limits must be supplied as complete lower/upper pairs;"
-        display as error `"`N' effect row(s) have exactly one missing limit: `macval(list)'"'
-    }
-    else if "`refuse'" != "" {
-        display as error `"  `N' row(s) affected: `macval(list)'; drop() leaves a row out"'
-    }
-    else if "`open'" != "" {
-        local _where = cond("`logscale'" != "", " or, on a log axis, zero", "")
-        display as text `"(note: `N' row(s) have a zero or missing confidence limit after exponentiation: `macval(list)';"'
-        display as text "  no interval is drawn where a limit is missing`_where'; drop() leaves a row out)"
-    }
-    else if "`outside'" != "" {
-        display as text `"(note: `N' row(s) have an estimate outside their own interval: `macval(list)';"'
-        display as text "  check the order of esvar, lcivar, and ucivar)"
-    }
-    else {
-        display as text `"(note: `N' row(s) not plotted because the estimate or the interval is missing: `macval(list)';"'
-        display as text "  give them type() code 2 to show them as labelled rows, with vmissing() text)"
-    }
+    local rc = _rc
+    if `_ml_made' capture mata: mata drop `_ml'
+    set varabbrev `_orig_varabbrev'
+    if `rc' exit `rc'
 end
 
 capture program drop _eplot_matrix_coefnames

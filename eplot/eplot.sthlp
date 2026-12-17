@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.1.2  16dec2026}{...}
+{* *! version 1.1.3  17dec2026}{...}
 {vieweralsosee "[G] graph twoway" "help twoway"}{...}
 {vieweralsosee "estimates store" "help estimates store"}{...}
 {viewerjumpto "Syntax" "eplot##syntax"}{...}
@@ -187,13 +187,18 @@ from the arguments you supply:
 {bf:1. Data mode} — you supply three numeric variables ({it:esvar lcivar ucivar}). {cmd:eplot}
 treats them as point estimates and confidence limits. This is the mode for
 meta-analysis results, pre-computed estimates, or any tabular effect data that
-already lives in your dataset. An effect row needs an estimate and both
-limits. A row with no estimate, or with neither limit, is left out of the plot, and
+already lives in your dataset. An effect row needs an estimate and a lower
+limit. A row with no estimate, or with neither limit, is left out of the plot, and
 {cmd:eplot} prints a note naming each such row (by its {opt labels()} text, or
 by observation number); to keep it in the plot as a labelled row, give it
-{opt type()} code 2 (see {opt vmissing()}). Limits come in pairs: a row with
-exactly one missing limit exits with {cmd:r(198)}, as an incomplete
-{opt pi()} pair does. An estimate that lies outside its own interval is drawn
+{opt type()} code 2 (see {opt vmissing()}). A missing upper limit with a lower
+one is read as unbounded, as in Stata's own table for a category with no
+events (and in a frame that {opt export()} wrote under {opt eform}): the row is
+kept, its marker drawn without an interval, and a note names it. A missing
+lower limit with an upper one exits with {cmd:r(198)}. A pooled row (type 3
+or 5) drawn as a diamond needs both limits, and, under {opt logscale}, limits
+above zero; otherwise {cmd:eplot} exits with {cmd:r(198)} naming the row
+({opt nodiamonds} draws it as a marker). An estimate that lies outside its own interval is drawn
 as given, with a note naming the row (usually a variable given in the wrong
 position). Frame mode applies the same rules. Each row label travels in the
 graph command, so the number of rows is bounded by Stata's macro length
@@ -338,7 +343,8 @@ optional string {cmd:label}, numeric or string {cmd:rowtype} or {cmd:type},
 numeric {cmd:pvalue}, and numeric {cmd:weight} or {cmd:weights}. The active dataset and active graph
 scheme are left unchanged unless the user supplies normal graph options such as
 {opt scheme()}. Rows with a missing estimate or interval are handled as in data
-mode: noted and left out, or refused when exactly one limit is missing.
+mode: noted and left out, kept as unbounded when only the upper limit is
+missing, or refused when only the lower limit is missing.
 
 {phang}
 {opt labels(varname)} {bf:[D,F]} specifies a string variable containing labels for each
@@ -532,10 +538,15 @@ omitted under {opt eform}.
 
 {pmore}
 A category with no events has a confidence interval from 0 to missing in
-Stata's own table. In estimates and matrix modes {cmd:eplot} keeps such a row,
-stores the same 0 and missing in {cmd:r(table)}, and names the row in a
-note. Its marker is drawn; its interval is not drawn where a limit is missing
-or, under {opt logscale}, zero. Use {opt drop()} to leave the row out.
+Stata's own table. In every mode {cmd:eplot} keeps a row whose limit
+exponentiates to zero or past the largest number, stores the same 0 and
+missing in {cmd:r(table)} and {opt export()}, and names the row in a note.
+Its marker is drawn; its interval is not drawn where a limit is missing or,
+under {opt logscale}, zero (lower or upper), and such a limit never sets the
+axis range. Use {opt drop()} to leave the row out. A frame that
+{opt export()} wrote from such a plot replots with
+{cmd:eplot, frame(}{it:framename}{cmd:) null(1)}, the missing upper limit read
+as unbounded and, under {opt logscale}, the zero lower limit left undrawn.
 
 {phang}
 {opt logscale} draws the effect axis on a logarithmic scale, which is the
@@ -550,7 +561,10 @@ default ticks are instead {it:null}*{it:r}^{it:k} for the smallest {it:r} of
 for data from 0.8 to 2), which
 are symmetric about the null on the log axis. Every plotted value, including a point estimate that lies outside its own
 interval, must be strictly positive; {cmd:eplot} exits with {cmd:r(198)}
-otherwise, as it does for a nonpositive {opt xlabel()} tick. The null line defaults to {cmd:1} under {opt logscale}
+otherwise, as it does for a nonpositive {opt xlabel()} tick. The exception is
+a confidence limit of exactly zero, under {opt eform} (a limit that
+exponentiates to zero) or in data and frame modes: the row is kept and named
+in a note, and that limit is neither drawn nor used for the axis range. The null line defaults to {cmd:1} under {opt logscale}
 even without {opt eform}, and {opt null()} and {opt xline()} positions must be
 positive.
 
@@ -564,7 +578,7 @@ to the upper limit. The factor must be nonmissing and nonzero. If
 a computed estimate or limit overflows, or if scaling a nonzero value or
 exponentiating a value yields zero, {cmd:eplot} names the row and exits with
 {cmd:r(198)} before replacing an export frame. The exception is a confidence
-limit under {opt eform} in estimates and matrix modes; see {opt eform}.
+limit under {opt eform}; see {opt eform}.
 
 {dlgtab:Reference lines}
 
@@ -1436,7 +1450,7 @@ alone.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.1.2, 2026-12-16{p_end}
+{pstd}Version 1.1.3, 2026-12-17{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

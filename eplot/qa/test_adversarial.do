@@ -1,6 +1,6 @@
 *! test_adversarial.do - qa-lib adversarial axes for eplot
 *! Session fingerprint on the error path (unknown option, the data-mode
-*! one-limit refusal, the multi-model msymbol() count refusal); lifecycle of
+*! missing-lower-limit refusal, the multi-model msymbol() count refusal); lifecycle of
 *! eplot . against an overwritten and restored estimation result; parity of
 *! the estimate and limits across r(table), the export() frame and its values
 *! text, against Stata's own regress r(table); hostile label strings carried
@@ -53,7 +53,7 @@ program define _adv_label_check
 end
 
 **# Fingerprint: error paths leave the caller's state untouched
-**## 1. unknown option, data-mode one-limit refusal, msymbol() count refusal
+**## 1. unknown option, data-mode missing-lower-limit refusal, msymbol() count refusal
 local ++test_count
 capture noisily {
     sysuse auto, clear
@@ -67,7 +67,10 @@ capture noisily {
     scalar es = 42
     gen double lci = price - 1000
     gen double uci = price + 1000
-    replace uci = . in 3
+    * A missing lower limit with an upper one is refused.  (Since 1.1.3 a
+    * missing upper limit alone is kept as unbounded, so this case, which
+    * emptied uci through 1.1.2, now empties lci.)
+    replace lci = . in 3
     qa_state_snapshot, tag(adv_err1)
     capture eplot price lci uci in 1/5, nosuchoption nodraw
     assert _rc == 198

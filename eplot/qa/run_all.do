@@ -44,7 +44,7 @@ local core_suites `quick_suites' ///
     test_eplot_v162 test_eplot_v170 test_eplot_v171 test_eplot_v172 test_eplot_vsep test_eplot_varcomp test_eplot_margins test_eplot_quiet test_adversarial ///
     test_eplot_review_2026_10_20 ///
     test_eplot_data_review test_eplot_estimates_review ///
-    test_eplot_matrix_review test_eplot_graph_review
+    test_eplot_matrix_review test_eplot_graph_review test_eplot_open_limits
 
 * Canonical release QA: core plus known-answer validation.
 local full_suites `core_suites' validation_eplot_precision validation_eplot test_examples validation_eplot_fixture_contract test_help_examples

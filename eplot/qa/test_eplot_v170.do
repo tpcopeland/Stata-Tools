@@ -1,8 +1,10 @@
 *! test_eplot_v170.do - Regression tests for eplot 1.7.0
 *! Data and frame modes: a row with no estimate or no interval is left out
 *! with a note naming it (labels() text or observation number, at most five
-*! then a count), type() structural rows are never named, and a row with
-*! exactly one missing limit exits 198 naming it, inside if/in only.
+*! then a count), type() structural rows are never named, and a row with a
+*! missing lower limit and an upper one exits 198 naming it, inside if/in
+*! only (since eplot 1.1.3 a missing upper limit alone is kept as unbounded;
+*! see test_eplot_open_limits.do).
 *! Multi-model msymbol(): one symbol per model in model order, one symbol for
 *! all, and a count mismatch refused.  Hostile label text (` $ ' and quotes,
 *! from labels(), variable labels and value labels) drawn exactly and kept
@@ -205,7 +207,7 @@ else {
     local failed_tests "`failed_tests' `test_count'"
 }
 
-**## 4. exactly one missing limit: r(198) naming the row, data and frame modes
+**## 4. a missing lower limit: r(198) naming the row, data and frame modes
 local ++test_count
 capture noisily {
     clear
@@ -218,11 +220,14 @@ capture noisily {
     _v170_capture `"eplot es lci uci, labels(study) type(t) nodraw"'
     assert r(rc) == 198
     local f `"`r(file)'"'
-    global V170_NEEDLE "confidence limits must be supplied as complete lower/upper pairs;"
+    global V170_NEEDLE "a lower confidence limit may be missing only where the upper limit is also missing;"
     _v170_count `"`f'"'
     assert r(n) == 1
-    * The type-0 row with one limit is structural and not named.
-    global V170_NEEDLE "2 effect row(s) have exactly one missing limit: Half lo, Half hi"
+    * The type-0 row with one limit is structural and not named.  Since
+    * 1.1.3 only "Half lo" (lower limit missing) is refused: "Half hi" has no
+    * estimate, so it is left out with the missing-row note, and a lone
+    * missing upper limit is read as unbounded (test_eplot_open_limits.do).
+    global V170_NEEDLE "1 effect row(s) have a missing lower limit: Half lo"
     _v170_count `"`f'"'
     assert r(n) == 1
     * Outside if/in the half row is not consulted.
@@ -260,12 +265,14 @@ capture noisily {
     mata: st_global("V170_NEEDLE", "missing: Bad" + char(96) + "x" + char(39) + " " + char(36) + "QA_HS_GLB, Lone " + char(96) + "tick, Plain;")
     _v170_count `"`r(file)'"'
     assert r(n) == 1
-    * The refusal path lists its rows the same way.
-    replace hi = . in 1/2
+    * The refusal path lists its rows the same way.  Since 1.1.3 a missing
+    * upper limit alone is kept, so the refusal is driven by a missing lower
+    * limit (the case formerly emptied hi).
+    replace lo = . in 1/2
     replace es = 1 in 1/2
     _v170_capture `"eplot es lo hi, labels(lab) nodraw"'
     assert r(rc) == 198
-    mata: st_global("V170_NEEDLE", "exactly one missing limit: Bad" + char(96) + "x" + char(39) + " " + char(36) + "QA_HS_GLB, Lone " + char(96) + "tick")
+    mata: st_global("V170_NEEDLE", "missing lower limit: Bad" + char(96) + "x" + char(39) + " " + char(36) + "QA_HS_GLB, Lone " + char(96) + "tick")
     _v170_count `"`r(file)'"'
     assert r(n) == 1
 }
