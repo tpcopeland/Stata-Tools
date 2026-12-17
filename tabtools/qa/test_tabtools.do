@@ -29,7 +29,7 @@ local summary_tool "`tools_dir'/summarize_xlsx.py"
 * the Stata shell never sets _rc, so the python3 probe here and its python
 * fallback could not fire and python_cmd was always python3. python3 is a
 * required QA dependency, so it is named directly rather than
-* pretend-detected. See _devkit/automation/scan_shell_rc.py.
+* pretend-detected.
 local python_cmd "python3"
 
 capture ado uninstall tabtools
@@ -943,7 +943,7 @@ else {
         * not even exist -- so the rc displayed here was always 0 and told the
         * reader nothing. Everything after && runs only on exit 0, so the sentinel
         * file IS the exit status. The two confirm lines below were already the real
-        * checks. See _devkit/automation/scan_shell_rc.py.
+        * checks.
         tempfile _child_ok
         capture erase "`_child_ok'"
         * Explicit /bin/sh keeps && portable when the user's login shell is fish.

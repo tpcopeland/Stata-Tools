@@ -44,7 +44,7 @@ capture noisily {
     * This --verify verdict was discarded entirely: no rc read, no confirm, no
     * assert, so the dense-workbook hash check was a no-op that could not fail.
     * Everything after && runs only on exit 0, so the sentinel file IS the exit
-    * status. See _devkit/automation/scan_shell_rc.py.
+    * status.
     tempfile dense_verify_ok
     capture erase "`dense_verify_ok'"
     quietly shell python3 "`workbook_tool'" "`dense'" dense ///
@@ -89,7 +89,7 @@ foreach mode in sparse far-right formatted-tail numeric {
     * not fail: the workbook hash was never actually verified. Everything after
     * && runs only on exit 0, so the sentinel file IS the exit status, and
     * confirm leaves _rc 0 when present / 601 when not, which the existing
-    * assert reads unchanged. See _devkit/automation/scan_shell_rc.py.
+    * assert reads unchanged.
     capture erase "`verify_ok'"
     quietly shell python3 "`workbook_tool'" "`wb'" `mode' ///
         --verify "`sig'" --status-file "`verify_ok'"

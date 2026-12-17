@@ -29,7 +29,7 @@ local summary_tool "`tools_dir'/summarize_xlsx.py"
 * the Stata shell never sets _rc, so the python3 probe here and its python
 * fallback could not fire and python_cmd was always python3. python3 is a
 * required QA dependency, so it is named directly rather than
-* pretend-detected. See _devkit/automation/scan_shell_rc.py.
+* pretend-detected.
 local python_cmd "python3"
 
 capture ado uninstall tabtools
@@ -883,7 +883,7 @@ if _rc {
 * the Stata shell never sets _rc, so the python3 probe here and its python
 * fallback could not fire and python_cmd was always python3. python3 is a
 * required QA dependency, so it is named directly rather than
-* pretend-detected. See _devkit/automation/scan_shell_rc.py.
+* pretend-detected.
 local python_cmd "python3"
 capture program drop _mb_assert_xlsx
 program define _mb_assert_xlsx
@@ -1607,7 +1607,7 @@ if _rc {
 * the Stata shell never sets _rc, so the python3 probe here and its python
 * fallback could not fire and python_cmd was always python3. python3 is a
 * required QA dependency, so it is named directly rather than
-* pretend-detected. See _devkit/automation/scan_shell_rc.py.
+* pretend-detected.
 local python_cmd "python3"
 capture program drop _wx_assert
 program define _wx_assert
