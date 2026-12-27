@@ -1,4 +1,4 @@
-*! regtab Version 1.2.5  2026/12/16
+*! regtab Version 1.2.6  2026/12/27
 *! Author: Timothy P Copeland, Karolinska Institutet
 
 /*
@@ -75,7 +75,7 @@ capture noisily {
 	* Auto-load shared helper programs
 	capture _tabtools_helpers_ready
 	if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
 	* (a session can hold an older _tabtools_common.ado's programs: run,
 	* so discard keeps them; this release's Mata must be there too)
 	if _rc {
@@ -83,7 +83,7 @@ capture noisily {
 		if _rc == 0 {
 			run "`r(fn)'"
 			capture _tabtools_helpers_ready
-			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
 			if _rc {
 				display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 				exit 111
@@ -177,35 +177,36 @@ if `"`macval(sheet)'"' != "" {
 
 * stats() e(name) items and statlabels(): see _regtab_statspec
 _regtab_statspec `"`macval(stats)'"' `"`macval(statlabels)'"' `"`macval(exposurelabel)'"'
-local _user_coef_spec = ("`coef'" != "")
+local _user_coef_spec = (`"`macval(coef)'"' != "")
 local _user_noint_spec = ("`nointercept'" != "")
+local _user_digits_spec = (`digits' != -1)
 
 * Default reference category label
-if `"`refcat'"' == "" local refcat "Reference"
+if `"`macval(refcat)'"' == "" local refcat "Reference"
 * Labels for coefficients the model constrained but did not estimate. A base
 * category, a level dropped for collinearity, and a level that identifies no
 * observations all arrive as a zero (a one after eform) with an empty interval;
 * they are different facts and are labelled differently.
-if `"`omitlabel'"' == "" local omitlabel "Omitted"
+if `"`macval(omitlabel)'"' == "" local omitlabel "Omitted"
 * mincount() masks a level by the same label as an empty cell; its default is
 * then a dash (U+2013), the convention for a value that is not shown.
-local _user_emptylabel = (`"`emptylabel'"' != "")
-if `"`emptylabel'"' == "" & `mincount' != -1 local emptylabel = uchar(8211)
-if `"`emptylabel'"' == "" local emptylabel "Empty"
+local _user_emptylabel = (`"`macval(emptylabel)'"' != "")
+if `"`macval(emptylabel)'"' == "" & `mincount' != -1 local emptylabel = uchar(8211)
+if `"`macval(emptylabel)'"' == "" local emptylabel "Empty"
 * notestlabel(): a level the model holds but could not estimate (a zero or
 * missing variance, an empty cell, or, under mincount(), a level omitted or
 * absent from the model). Its default is emptylabel(), the label such cells
 * carried before notestlabel() existed, so tables without it are unchanged.
-if `"`notestlabel'"' == "" {
+if `"`macval(notestlabel)'"' == "" {
 	local notestlabel : copy local emptylabel
 }
-if `"`refcat'"' == `"`omitlabel'"' | `"`refcat'"' == `"`emptylabel'"' ///
-	| `"`omitlabel'"' == `"`emptylabel'"' {
+if `"`macval(refcat)'"' == `"`macval(omitlabel)'"' | `"`macval(refcat)'"' == `"`macval(emptylabel)'"' ///
+	| `"`macval(omitlabel)'"' == `"`macval(emptylabel)'"' {
 	display as error ///
 		"refcat(), omitlabel(), and emptylabel() must differ from each other"
 	exit 198
 }
-if `"`notestlabel'"' == `"`refcat'"' | `"`notestlabel'"' == `"`omitlabel'"' {
+if `"`macval(notestlabel)'"' == `"`macval(refcat)'"' | `"`macval(notestlabel)'"' == `"`macval(omitlabel)'"' {
 	display as error "notestlabel() must differ from refcat() and omitlabel()"
 	exit 198
 }
@@ -347,7 +348,7 @@ if `"`markdown'"' != "" {
 * regtab cannot exponentiate the collected values, so the label must name the
 * scale Stata displayed: a ratio family shown as coefficients is "Coef.".
 local _amb_ratio 0
-if "`coef'" == "" {
+if `"`macval(coef)'"' == "" {
 	local _ecmd `"`e(cmd)'"'
 	* stata-dev-ignore: identity-fold — lowered copy is parsed only for the command word and display options; no identity is stored or compared
 	local _ecmdline = lower(`"`e(cmdline)'"')
@@ -384,16 +385,16 @@ if "`coef'" == "" {
 * Auto-detect nointercept for exponentiated models (U4)
 * OR/HR/IRR/RRR models rarely report intercept; suppress unless user forces it
 if "`nointercept'" == "" & "`keepintercept'" == "" {
-	if inlist("`coef'", "OR", "HR", "IRR", "RRR", "SHR", "TR", "AF", "RR", "exp(b)") {
+	if inlist(`"`macval(coef)'"', "OR", "HR", "IRR", "RRR", "SHR", "TR", "AF", "RR", "exp(b)") {
 		local nointercept "nointercept"
 	}
 }
 
 * CDISC mode overrides (C4)
 if "`cdisc'" != "" {
-	if `digits' == 2 local digits 4
+	if !`_user_digits_spec' & "$TABTOOLS_DIGITS" == "" local digits 4
 	if !`_user_coef_spec' local coef "Estimate"
-	if "`stats'" == "" local stats "n"
+	if "`stats'" == "" & `_cst_n' == 0 local stats "n"
 }
 
 * Parse starslevels (O5): default 0.05 0.01 0.001
@@ -815,7 +816,10 @@ quietly{
                         }
                         else local model_icc_undef_`m' 1
                     }
-                    else if !inlist("`_meglm_family'", "", "gaussian", "normal") {
+                    else if inlist("`_meglm_family'", "", "gaussian", "normal") {
+                        if !inlist("`_meglm_link'", "", "identity") local model_icc_undef_`m' 1
+                    }
+                    else {
                         local model_icc_undef_`m' 1
                     }
                 }
@@ -1144,7 +1148,8 @@ mata: `_rt_state' = _regtab_save_locals()
 noisily _regtab_remeta `_rt_state'
 mata: _regtab_load_locals(`_rt_state', 1)
 
-collect label levels result _r_b `"`macval(coef)'"', modify
+capture collect label levels result _r_b `"`macval(coef)'"', modify
+if _rc collect label levels result _r_b "Coef.", modify
 collect label levels result _r_ci "`_ci_level'% CI", modify
 collect label levels result _r_p "p-value", modify
 collect style cell result[_r_b], warn nformat(%4.2fc) halign(center) valign(center)
@@ -1972,7 +1977,7 @@ local _model_ix = 0
 forvalues i = 2(3)`=`last'+1' {
     local _model_ix = `_model_ix' + 1
     local _needs_eform = 0
-    local _null = cond(inlist("`coef'", "OR", "HR", "IRR", "RRR", "SHR", "TR", "AF", "RR", "exp(b)"), 1, 0)
+    local _null = cond(inlist(`"`macval(coef)'"', "OR", "HR", "IRR", "RRR", "SHR", "TR", "AF", "RR", "exp(b)"), 1, 0)
     if `_model_ix' <= `_meta_models' {
         local _needs_eform = `model_eform_`_model_ix''
         local _null = `model_null_`_model_ix''
@@ -2773,7 +2778,7 @@ forvalues _mw = 1/`_n_blocks' {
     capture confirm variable c`_c_first'
     if !_rc {
         _tabtools_colwidth c`_c_first', scale(1) pad(-0.5) minwidth(`_est_min') ///
-            headerrow(2) exclude(`"`refcat'"' `"`omitlabel'"' `"`emptylabel'"' `"`notestlabel'"')
+            headerrow(2) exclude(`"`macval(refcat)'"' `"`macval(omitlabel)'"' `"`macval(emptylabel)'"' `"`macval(notestlabel)'"')
         local _est_width_`_mw' = r(width)
         local _m_hdr_len = r(hlen)
     }
@@ -4974,7 +4979,7 @@ program define _regtab_frameopts, nclass
 	        exit 198
 	    }
 	    capture confirm name `_eplotframe_name'
-	    if _rc {
+	    if _rc | wordcount(`"`_eplotframe_name'"') != 1 {
 	        noisily display as error "eplotframe() must start with a valid Stata frame name"
 	        exit 198
 	    }
@@ -5001,7 +5006,7 @@ program define _regtab_frameopts, nclass
 			local _fr_rest : subinstr local _fr_rest "," "", all
 			local _fr_rest = lower(strtrim(`"`_fr_rest'"'))
 			capture confirm name `_displayframe_name'
-			if _rc {
+			if _rc | wordcount(`"`_displayframe_name'"') != 1 {
 				noisily display as error "frame() must start with a valid Stata frame name"
 				exit 198
 			}
@@ -6295,7 +6300,8 @@ quietly {
                 foreach _icl of local _icc_levels {
                     if `"`_icl'"' == "var(_cons)" | ///
                         regexm(`"`_icl'"', "^var\(_cons\[.*\]\)$") | ///
-                        inlist(`"`_icl'"', "var(e)", "var(Residual)") {
+                        inlist(`"`_icl'"', "var(e)", "var(Residual)") | ///
+                        regexm(`"`_icl'"', "^var\(e\.[^()]+\)$") {
                         local _icc_collevels `"`_icc_collevels' `_icl'"'
                     }
                 }
@@ -6335,7 +6341,8 @@ quietly {
                             regexm("`hdr'", "^var\(_cons\[.*\]\)$") {
                             local icc_cols_re "`icc_cols_re' `v'"
                         }
-                        if inlist("`hdr'", "var(e)", "var(Residual)") ///
+                        if inlist("`hdr'", "var(e)", "var(Residual)") | ///
+                            regexm("`hdr'", "^var\(e\.[^()]+\)$") ///
                             local icc_cols_resid "`icc_cols_resid' `v'"
                     }
 
@@ -6609,11 +6616,18 @@ program define _regtab_prefopts, nclass
 		gettoken _rp_text 0 : 0
 		local _rp_e 0
 		local _rp_l = -1
-		local 0 `", `_rp_text'"'
+		local _rp_clean `"`_rp_text'"'
+		* eform(string) (e.g. mi estimate, eform(OR):) clashes with a no-arg
+		* EFORM flag in -syntax-, causing _rc == 198 and silently dropping
+		* both eform and level(). Detect and strip eform(...) first.
+		if ustrregexm(`" `_rp_clean'"', "(?i)(^|[ ,])eform[ ]*\([^)]*\)") {
+			local _rp_e 1
+			local _rp_clean = ustrregexra(`" `_rp_clean'"', "(?i)(^|[ ,])eform[ ]*\([^)]*\)", "$1")
+		}
+		local 0 `", `_rp_clean'"'
 		capture syntax [, OR HR SHR IRR RRR TR EFORM Level(string) *]
 		if _rc == 0 {
 			if "`or'`hr'`shr'`irr'`rrr'`tr'`eform'" != "" local _rp_e 1
-			if regexm(lower(`" `options'"'), "[ ]eform[(]") local _rp_e 1
 			if `"`level'"' != "" {
 				local _rp_l = real(`"`level'"')
 				if missing(`_rp_l') local _rp_l = -1
@@ -6726,7 +6740,10 @@ if "`relabel'" != "" {
             replace A = `"`macval(_glbl)' SD (Intercept)"' if _is_re & A == "sd(_cons[`_gvar'])"
             foreach revar of local re_vars {
                 if "`revar'" != "_cons" {
-                    local slope_lbl : copy local lbl_`revar'
+                    local slope_lbl "`revar'"
+                    forvalues _rli = 1/`_rel_n' {
+                        if "`_rel_nm_`_rli''" == "`revar'" local slope_lbl : copy local _rel_lb_`_rli'
+                    }
                     replace A = `"`macval(_glbl)' SD (`macval(slope_lbl)')"' if _is_re & A == "sd(`revar'[`_gvar'])"
                 }
             }
@@ -6766,16 +6783,19 @@ if "`relabel'" != "" {
 
         foreach revar of local re_vars {
             if "`revar'" != "_cons" {
-                local slope_lbl : copy local lbl_`revar'
+                local slope_lbl "`revar'"
+                forvalues _rli = 1/`_rel_n' {
+                    if "`_rel_nm_`_rli''" == "`revar'" local slope_lbl : copy local _rel_lb_`_rli'
+                }
                 replace A = `"Variance: `macval(re_grouplbl)' (`macval(slope_lbl)')"' if _is_re & A == "var(`revar')"
             }
         }
 
         * Covariances without brackets (single-level mixed)
-        count if _is_re & strpos(A, "cov(") > 0
+        count if _is_re & strpos(A, "cov(") > 0 & strpos(A, "[") == 0
         if r(N) > 0 {
             gen _temp_row = _n
-            levelsof _temp_row if _is_re & strpos(A, "cov(") > 0, local(cov_rows)
+            levelsof _temp_row if _is_re & strpos(A, "cov(") > 0 & strpos(A, "[") == 0, local(cov_rows)
             foreach row of local cov_rows {
                 local cov_str = A[`row']
                 local cov_inner = subinstr("`cov_str'", "cov(", "", 1)
@@ -6784,10 +6804,15 @@ if "`relabel'" != "" {
                 local cov_v2 = subinstr("`cov_v2'", ",", "", 1)
                 local cov_v1 = strtrim("`cov_v1'")
                 local cov_v2 = strtrim("`cov_v2'")
-                local cov_lbl1 : copy local lbl_`cov_v1'
-                if `"`macval(cov_lbl1)'"' == "" local cov_lbl1 "`cov_v1'"
-                local cov_lbl2 : copy local lbl_`cov_v2'
-                if `"`macval(cov_lbl2)'"' == "" local cov_lbl2 "`cov_v2'"
+                forvalues _cvk = 1/2 {
+                    local cov_lbl`_cvk' "`cov_v`_cvk''"
+                    if "`cov_v`_cvk''" == "_cons" local cov_lbl`_cvk' "Intercept"
+                    forvalues _rli = 1/`_rel_n' {
+                        if "`_rel_nm_`_rli''" == "`cov_v`_cvk''" {
+                            local cov_lbl`_cvk' : copy local _rel_lb_`_rli'
+                        }
+                    }
+                }
                 replace A = `"Covariance: `macval(re_grouplbl)' (`macval(cov_lbl1)', `macval(cov_lbl2)')"' in `row'
             }
             drop _temp_row
@@ -6800,7 +6825,10 @@ if "`relabel'" != "" {
         replace A = `"`macval(re_grouplbl)' SD (Intercept)"' if _is_re & A == "sd(_cons)"
         foreach revar of local re_vars {
             if "`revar'" != "_cons" {
-                local slope_lbl : copy local lbl_`revar'
+                local slope_lbl "`revar'"
+                forvalues _rli = 1/`_rel_n' {
+                    if "`_rel_nm_`_rli''" == "`revar'" local slope_lbl : copy local _rel_lb_`_rli'
+                }
                 replace A = `"`macval(re_grouplbl)' SD (`macval(slope_lbl)')"' if _is_re & A == "sd(`revar')"
             }
         }
@@ -7026,6 +7054,21 @@ quietly {
                     if `"`macval(_rel_lb_`_rel_n')'"' == "" local _rel_lb_`_rel_n' "`_rn'"
                 }
             }
+        }
+        * Also ensure every random-effect slope in re_vars is recorded in the
+        * indexed _rel_nm_# / _rel_lb_# table (no 31-char local-name collision).
+        foreach _rn of local re_vars {
+            if inlist("`_rn'", "_cons", "e") continue
+            local _rel_seen = 0
+            forvalues _rli = 1/`_rel_n' {
+                if "`_rel_nm_`_rli''" == "`_rn'" local _rel_seen = 1
+            }
+            if `_rel_seen' continue
+            local ++_rel_n
+            local _rel_nm_`_rel_n' "`_rn'"
+            capture local _rel_lb_`_rel_n' : variable label `_rn'
+            if _rc local _rel_lb_`_rel_n' ""
+            if `"`macval(_rel_lb_`_rel_n')'"' == "" local _rel_lb_`_rel_n' "`_rn'"
         }
     }
 
@@ -7489,7 +7532,15 @@ program define _regtab_scale, nclass
 				local _i 1
 			}
 		}
-		else if !inlist("`_rs_word'", "regress", "mixed", "xtreg") {
+		else if inlist("`_rs_word'", "regress", "mixed", "xtreg") {
+			if `_rs_peform' {
+				local _c "exp(b)"
+				local _e 0
+				local _n 1
+				local _i 1
+			}
+		}
+		else {
 			* No dedicated rule. The collection holds _r_b as the command
 			* displayed it ([R] table: "coefficients or transformed
 			* coefficients reported by command"), so an eform display option

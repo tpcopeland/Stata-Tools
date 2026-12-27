@@ -182,6 +182,7 @@ capture noisily {
     end
     quietly ranksum s, by(g)
     local p_ref = r(p)
+    * hand derivation: ranks {1,2,3,5} vs {4,6,7,8} have W=11; 2 of C(8,4)=70 splits are <=11, so two-sided exact p = 2*2/70 = 2/35
     assert abs(r(p_exact) - 0.0571428571428571) < 1e-12
     capture frame drop _f3
     desctab, by(g) vars(s conts) test statistic pdp(4) frame(_f3, replace)

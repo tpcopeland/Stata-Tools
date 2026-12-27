@@ -1,4 +1,4 @@
-*! _tabtools_csv_write Version 1.2.5  2026/12/16
+*! _tabtools_csv_write Version 1.2.6  2026/12/27
 *! Write visible table columns as CSV without Stata variable names
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -7,19 +7,21 @@ program define _tabtools_csv_write, nclass
     version 17.0
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
+    tempname _rhold
+    _return hold `_rhold'
     local _restore_needed = 0
     capture noisily {
         syntax using/ [, LABELVar(name) TITLE(string) FOOTnote(string) RESERVEDRow]
 
         capture program list _tabtools_validate_path
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -104,51 +106,50 @@ program define _tabtools_csv_write, nclass
         local _tt_first : word 1 of `_vars'
         capture confirm string variable `_tt_first'
         if !_rc & _N > 0 {
-            * macval(): the text is data, never macro syntax, so a quoted
-            * local-macro reference or a $word in it is written as typed.
-            if `"`macval(title)'"' != "" {
+            * Read title and footnote inside Mata so "' or unbalanced
+            * quotes/macros are never parsed as Stata syntax.
+            mata: _tt_csv_has_title_fn()
+            if `_tt_has_title' {
                 quietly insobs 1, before(1)
-                quietly replace `_tt_first' = `"`macval(title)'"' in 1
+                quietly recast strL `_tt_first'
+                mata: st_sstore(1, st_local("_tt_first"), st_local("title"))
             }
-            * One row per footnote paragraph (" \ " separates them); a
-            * footnote without the token is one row, written as typed.
-            if `"`macval(footnote)'"' != "" {
-                mata: _tt_csv_fn_rows(st_local("footnote"))
+            if `_tt_fn_n' > 0 {
+                quietly recast strL `_tt_first'
                 forvalues _tt_j = 1/`_tt_fn_n' {
                     quietly insobs 1
-                    quietly replace `_tt_first' = `"`macval(_tt_fn_p`_tt_j')'"' in `=_N'
+                    mata: st_sstore(st_nobs(), st_local("_tt_first"), st_local("_tt_fn_p`_tt_j'"))
                 }
             }
         }
 
-        * quietly: export delimited announces "(file X not found)" and "file X
-        * saved" from its own replace handling. Each caller prints its own
-        * "CSV exported to ..." line, so that is internal chatter.
-        * export delimited quotes a cell holding the delimiter or a double
-        * quote (RFC 4180) but wrote a CR or LF raw, so a cell with a line
-        * break split its CSV row in two. Each CR/LF is hidden behind a
-        * token that starts with a comma, which makes export delimited quote
-        * that field; the tokens are turned back into the original bytes
-        * inside the quoted field after the export. A cell without a line
-        * break is written exactly as before.
+        * Stage export and line-break restoration in a tempfile with explicit
+        * .csv suffix, then copy atomically to target on success.
         local _tt_csv_hasbrk 0
         mata: _tt_csv_hide_breaks(st_local("_vars"))
-        quietly export delimited `_vars' using `"`using'"', replace novarnames
+        tempfile _tt_csv_stage
+        local _tt_csv_stage_file "`_tt_csv_stage'.csv"
+        quietly export delimited `_vars' using `"`_tt_csv_stage_file'"', replace novarnames
         if `_tt_csv_hasbrk' {
-            mata: _tt_csv_show_breaks(st_local("using"), st_local("_tt_csv_mark"))
+            mata: _tt_csv_show_breaks(st_local("_tt_csv_stage_file"), st_local("_tt_csv_mark"))
         }
-
-        * nclass: the row-trim above runs count/summarize, whose r() would
-        * otherwise survive into the caller and read as the caller's own.
-        quietly version
+        local _tt_csv_dest `"`using'"'
+        mata: st_local("_tt_csv_dest", _tt_csv_ensure_ext(st_local("_tt_csv_dest")))
+        quietly copy `"`_tt_csv_stage_file'"' `"`_tt_csv_dest'"', replace
+        capture erase `"`_tt_csv_stage_file'"'
     }
     local rc = _rc
+    if `"`_tt_csv_stage_file'"' != "" capture erase `"`_tt_csv_stage_file'"'
     if `_restore_needed' capture restore
+    capture _return restore `_rhold'
+    local _rhold_rc = _rc
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
 end
 
 version 17.0
+capture mata: mata drop _tt_csv_has_title_fn()
+capture mata: mata drop _tt_csv_ensure_ext()
 capture mata: mata drop _tt_csv_fn_rows()
 capture mata: mata drop _tt_csv_fn_paras()
 capture mata: mata drop _tt_csv_hide_breaks()
@@ -161,15 +162,15 @@ mata:
 mata set matastrict on
 
 // Split footnote text into paragraphs on the literal token " \ " (space,
-// backslash, space). Text without the token is returned unchanged; otherwise
-// each piece is trimmed and empty pieces are dropped. Same rule in every
-// tabtools writer.
+// backslash, space). Text without the token is returned unchanged when
+// non-blank; otherwise each piece is trimmed and empty pieces are dropped.
 string colvector _tt_csv_fn_paras(string scalar s)
 {
     string colvector out
     string scalar rest, piece
     real scalar pos
 
+    if (strtrim(s) == "") return(J(0, 1, ""))
     if (!strpos(s, " " + char(92) + " ")) return(s)
     out = J(0, 1, "")
     rest = s
@@ -180,8 +181,31 @@ string colvector _tt_csv_fn_paras(string scalar s)
     }
     piece = strtrim(rest)
     if (piece != "") out = out \ piece
-    if (rows(out) == 0) out = ""
     return(out)
+}
+
+void _tt_csv_has_title_fn()
+{
+    string colvector paras
+    real scalar j
+
+    st_local("_tt_has_title", strofreal(st_local("title") != ""))
+    paras = _tt_csv_fn_paras(st_local("footnote"))
+    for (j = 1; j <= rows(paras); j++) st_local("_tt_fn_p" + strofreal(j), paras[j])
+    st_local("_tt_fn_n", strofreal(rows(paras)))
+}
+
+string scalar _tt_csv_ensure_ext(string scalar p)
+{
+    string scalar base
+    real scalar sl, bs, sep
+
+    sl = strrpos(p, "/")
+    bs = strrpos(p, char(92))
+    sep = (sl > bs ? sl : bs)
+    base = (sep > 0 ? substr(p, sep + 1, .) : p)
+    if (strpos(base, ".") == 0) return(p + ".csv")
+    return(p)
 }
 
 // Footnote paragraphs into locals _tt_fn_n and _tt_fn_p1, _tt_fn_p2, ...;

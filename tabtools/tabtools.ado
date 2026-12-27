@@ -1,4 +1,4 @@
-*! tabtools Version 1.2.5  2026/12/16
+*! tabtools Version 1.2.6  2026/12/27
 *! Suite of table export commands for publication-ready Excel and Markdown output
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -45,13 +45,13 @@ program define tabtools, rclass
         capture noisily {
             capture _tabtools_helpers_ready
             if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
             if _rc {
                 capture findfile _tabtools_common.ado
                 if _rc == 0 {
                     run "`r(fn)'"
                     capture _tabtools_helpers_ready
-                    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                     if _rc {
                         display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                         exit 111
@@ -1362,11 +1362,13 @@ program define _tabtools_set, rclass
                 gettoken _val : _val
                 _tabtools_validate_path `"`macval(_val)'"' "tabtools set `_key'"
             }
-            if `"`_val'"' == "" {
+            mata: st_local("_val_empty", strofreal(st_local("_val") == ""))
+            mata: st_local("_val_clear", strofreal(strlower(st_local("_val")) == "clear"))
+            if `_val_empty' {
                 display as error "tabtools set `_key' requires a value, or clear to remove it"
                 exit 198
             }
-            if lower(`"`_val'"') == "clear" {
+            if `_val_clear' {
                 if !inlist("`_key'", "workbook", "markdown", "latex", "texopts", "headershade", "smallcells") {
                     display as error `"Unknown session setting "`_key'". Valid: workbook, markdown, latex, texopts, headershade, smallcells"'
                     exit 198

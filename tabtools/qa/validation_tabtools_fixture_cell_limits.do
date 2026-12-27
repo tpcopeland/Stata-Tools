@@ -5,9 +5,9 @@ clear all
 set more off
 set varabbrev off
 capture log close _all
-log using "validation_tabtools_fixture_cell_limits.log", text replace
+log using "validation_tabtools_fixture_cell_limits.log", text replace name(_cell_limits)
 if substr("`c(pwd)'", -3, .) != "/qa" {
-    log close
+    log close _cell_limits
     exit 198
 }
 local pkg_dir = substr("`c(pwd)'", 1, strlen("`c(pwd)'") - 3)
@@ -180,5 +180,5 @@ capture frame drop `table'
 
 **# Summary
 display "RESULT: validation_tabtools_fixture_cell_limits tests=`tests' pass=`pass' fail=`fail'"
-log close
+log close _cell_limits
 if `fail' exit 1

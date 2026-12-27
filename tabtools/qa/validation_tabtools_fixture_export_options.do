@@ -5,9 +5,9 @@ clear all
 set more off
 set varabbrev off
 capture log close _all
-log using validation_tabtools_fixture_export_options.log, text replace
+log using validation_tabtools_fixture_export_options.log, text replace name(_export_options)
 if substr("`c(pwd)'", -3, .) != "/qa" {
-    log close
+    log close _export_options
     exit 198
 }
 local pkg_dir = substr("`c(pwd)'", 1, strlen("`c(pwd)'") - 3)
@@ -221,5 +221,5 @@ foreach sink in workbook markdown latex headershade {
 
 **# Summary
 display "RESULT: validation_tabtools_fixture_export_options tests=`tests' pass=`pass' fail=`fail'"
-log close
+log close _export_options
 if `fail' exit 1

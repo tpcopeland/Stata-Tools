@@ -1,4 +1,4 @@
-*! _tabtools_check_sinks Version 1.2.5  2026/12/16
+*! _tabtools_check_sinks Version 1.2.6  2026/12/27
 *! Refuse output options that name the same file, before anything is written
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

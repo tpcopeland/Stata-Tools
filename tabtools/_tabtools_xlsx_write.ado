@@ -1,4 +1,4 @@
-*! _tabtools_xlsx_write Version 1.2.5  2026/12/16
+*! _tabtools_xlsx_write Version 1.2.6  2026/12/27
 *! Write the current dataset to an Excel sheet through Mata xl()
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -23,17 +23,6 @@ program define _tabtools_xlsx_write, rclass
         }
 
         if "`book'" == "" tempname book
-
-        * A fresh export never inherits cell-style rules queued by an earlier
-        * export that stopped before _tabtools_xlsx_compact_styles ran.
-        mata: (void) rmexternal("_tt_xp_rules")
-        mata: (void) rmexternal("_tt_xp_meta")
-
-        * A closed xl() object left in Mata under this name is not reset by
-        * assigning a fresh one over it: the next create_book() on that name
-        * fails with r(16111). Public callers supply process-unique tempnames,
-        * so this cleanup can never target a caller-owned Mata object.
-        capture mata: mata drop `book'
 
         quietly ds
         local _vars `r(varlist)'
@@ -92,12 +81,28 @@ program define _tabtools_xlsx_write, rclass
             return scalar n_cols = `: word count `_vars'' + `addcols'
         }
         else {
+            * Validate sheet name before erasing any session workbook or
+            * touching Mata state.
+            mata: st_local("_tt_sh_bad", strofreal(_tt_xlsx_bad_sheet(st_local("sheet"))))
+            if `_tt_sh_bad' {
+                noisily display as error "sheet() must be 1 to 31 characters and contain none of \\ / ? * [ ] :"
+                exit 198
+            }
+
+            * A fresh export never inherits cell-style rules queued by an earlier
+            * export that stopped before _tabtools_xlsx_compact_styles ran.
+            mata: (void) rmexternal("_tt_xp_rules")
+            mata: (void) rmexternal("_tt_xp_meta")
+            capture mata: mata drop `book'
+
             * tabtools set workbook: the first write to the session workbook,
             * from any command and however the path was given, starts it over.
             _tabtools_set_sinks xlsxstart, path(`"`using'"')
 
             local _tt_sheet_used `"`macval(sheet)'"'
-            mata: `book' = _tt_xlsx_write_mata(`"`using'"', `"`macval(sheet)'"', `"`_vars'"')
+            mata: `book' = xl()
+            mata: _tt_xlsx_write_mata(`book', st_local("using"), st_local("sheet"), st_local("_vars"))
+            _tabtools_set_sinks xlsxdone, path(`"`using'"')
 
             return scalar n_rows = _N
             return scalar n_cols = `: word count `_vars''
@@ -114,14 +119,19 @@ program define _tabtools_xlsx_write, rclass
         * stata-dev-ignore: capture-rc — error-path cleanup after local rc = _rc; a failed close must not mask the export error, which exit rc raises below
         capture mata: `book'.close_book()
         capture mata: mata drop `book'
-        if inlist(`rc', 603, 608, 610, 16106) {
-            capture noisily _tabtools_export_hint `"`using'"'
+        if inlist(`rc', 603, 608, 610, 16106) & "`preflight'" == "" {
+            capture program list _tabtools_export_hint
+            if !_rc {
+                capture noisily _tabtools_export_hint `"`using'"'
+                local _hint_rc = _rc
+            }
         }
         exit `rc'
     }
 end
 
 version 17.0
+capture mata: mata drop _tt_xlsx_bad_sheet()
 capture mata: mata drop _tt_xlsx_write_mata()
 capture mata: mata drop _tt_cur_strmat()
 capture mata: mata drop _tt_xlsx_limits()
@@ -133,17 +143,22 @@ local _tt_ms0 = c(matastrict)
 mata:
 mata set matastrict on
 
-class xl scalar _tt_xlsx_write_mata(
+real scalar _tt_xlsx_bad_sheet(string scalar s)
+{
+    if (ustrlen(s) < 1 | ustrlen(s) > 31) return(1)
+    if (ustrregexm(s, "[\x5c/?*\[\]:]")) return(1)
+    return(0)
+}
+
+void _tt_xlsx_write_mata(
+    class xl scalar b,
     string scalar filepath,
     string scalar sheet,
     string scalar varlist)
 {
-    class xl scalar b
     string rowvector sheets
     string matrix table
     real scalar i, found
-
-    b = xl()
 
     if (!fileexists(filepath)) {
         b.create_book(filepath, sheet, "xlsx")
@@ -172,8 +187,6 @@ class xl scalar _tt_xlsx_write_mata(
     b.set_mode("open")
     table = _tt_cur_strmat(varlist)
     b.put_string(1, 1, table)
-
-    return(b)
 }
 
 // Refuse a table that exceeds an Excel worksheet: 1,048,576 rows, 16,384
@@ -255,12 +268,11 @@ string matrix _tt_cur_strmat(string scalar varlist)
             fmt = st_varformat(vars[j])
             // negative-zero cleanup ("-0.00" -> "0.00") is for numbers only:
             // on a date/time display it strips a separator ("12-00" -> "1200")
-            isdate = regexm(fmt, "^%-?t")
+            isdate = regexm(fmt, "^%-?[td]")
             for (i = 1; i <= N; i++) {
                 if (ncol[i] < .) {
-                    scol[i] = strofreal(ncol[i], fmt)
-                    if (!isdate) scol[i] = ustrregexra(scol[i], "-(?=[0.,]+\z)", "")
-                    scol[i] = strtrim(scol[i])
+                    scol[i] = strtrim(strofreal(ncol[i], fmt))
+                    if (!isdate) scol[i] = ustrregexra(scol[i], "^-(?=[0.,]+\z)", "")
                 }
             }
             out[, j] = scol

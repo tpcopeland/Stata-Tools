@@ -1,4 +1,4 @@
-*! tabcell Version 1.2.5  2026/12/16
+*! tabcell Version 1.2.6  2026/12/27
 *! One formatter for publication cells: estimate (CI), p, n, n (%), e/n (%), median (IQR), rate (CI)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -86,13 +86,13 @@ program define tabcell, rclass
         * held across the loader and restored before the source is captured.
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -253,13 +253,20 @@ program define tabcell, rclass
                 scalar `_sse' = r(se)
                 local _rlevel = r(level)
                 local _rdf = r(df)
+                if !(`_sse' > 0) | missing(`_sse') {
+                    scalar `_sb' = .
+                    scalar `_sse' = .
+                    scalar `_sll' = .
+                    scalar `_sul' = .
+                }
                 * lincom, eform (or, irr, hr, ...) stores exp(b), the delta-method
                 * se exp(b)*se_b and exponentiated limits: the interval is then
                 * geometric, not arithmetic, about the estimate
                 local _lexp 0
-                if !missing(r(lb)) & !missing(r(ub)) & `_sb' > 0 & r(ub) > r(lb) {
-                    if reldif((r(lb) + r(ub)) / 2, `_sb') > 1e-8 & ///
-                        reldif(sqrt(r(lb) * r(ub)), `_sb') < 1e-8 local _lexp 1
+                if !missing(`_sb') & !missing(r(lb)) & !missing(r(ub)) & `_sb' > 0 & r(ub) > r(lb) {
+                    local _lspan = r(ub) - r(lb)
+                    if abs((r(lb) + r(ub)) / 2 - `_sb') / `_lspan' > 1e-8 & ///
+                        abs(sqrt(r(lb) * r(ub)) - `_sb') / `_lspan' < 1e-8 local _lexp 1
                 }
                 if `_lexp' & "`eform'" != "" {
                     display as error "tabcell est, lincom: the last lincom is already exponentiated (eform, or, irr, ...); drop eform"
@@ -268,7 +275,10 @@ program define tabcell, rclass
                 if !`_level_given' {
                     local level = cond(missing(`_rlevel'), c(level), `_rlevel')
                 }
-                if !missing(`_rlevel') & abs(`level' - `_rlevel') < 1e-8 & ///
+                if missing(`_sse') {
+                    * omitted / base / constrained term: leave _sb/_sll/_sul missing
+                }
+                else if !missing(`_rlevel') & abs(`level' - `_rlevel') < 1e-8 & ///
                     !missing(r(lb)) & !missing(r(ub)) {
                     scalar `_sll' = r(lb)
                     scalar `_sul' = r(ub)
@@ -297,7 +307,7 @@ program define tabcell, rclass
                     exit 301
                 }
                 matrix `_M' = r(b)
-                local _rdf = r(df)
+                local _rdf = cond(!missing(r(df_r)), r(df_r), r(df))
                 local _j = 1
                 if `"`coef'"' != "" {
                     local _j = colnumb(`_M', `"`coef'"')
@@ -1139,6 +1149,7 @@ program define _tabcell_render, rclass
                     * prose form: "p = 0.012", "p < 0.001", "p > 0.99";
                     * pfootnote writes the letter as a capital: "P = 0.012"
                     local _pl = cond("`pstyle'" == "pfootnote", "P", "p")
+                    * stata-dev-ignore: unchecked-commit — generate() is the caller's tempvar; empty samples and bad rows are refused above unless missing() was given
                     replace `generate' = cond(inlist(substr(`ptxt', 1, 1), "<", ">"), ///
                         "`_pl' " + substr(`ptxt', 1, 1) + " " + substr(`ptxt', 2, .), ///
                         "`_pl' = " + `ptxt') if `touse' & !`bad'
@@ -1153,7 +1164,6 @@ program define _tabcell_render, rclass
             }
             else if "`form'" == "np" & !`_ci' & "`nocount'" != "" {
                 * pct alone (the zero denominator is a bad row above)
-                * stata-dev-ignore: unchecked-commit — generate() is the caller's tempvar; the caller refuses an empty sample and this program refuses bad (zero-denominator or missing) rows above, unless missing() is given
                 replace `generate' = `_ptx' if `touse' & !`bad'
                 if `mincell' > 0 {
                     replace `generate' = "`_dash'" if `touse' & !`bad' & ///

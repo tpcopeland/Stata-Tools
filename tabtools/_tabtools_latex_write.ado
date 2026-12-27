@@ -1,4 +1,4 @@
-*! _tabtools_latex_write Version 1.2.5  2026/12/16
+*! _tabtools_latex_write Version 1.2.6  2026/12/27
 *! Write the current dataset as a LaTeX table float (booktabs rules)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -68,13 +68,13 @@ program define _tabtools_latex_write, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -164,7 +164,8 @@ program define _tabtools_latex_write, rclass
         }
         * captionleft, captionbelow and label() act on the caption: with no
         * title there is none, and the caption package is not needed.
-        if strtrim(`"`macval(title)'"') == "" {
+        mata: st_local("_tt_title_blank", strofreal(strtrim(st_local("title")) == ""))
+        if `_tt_title_blank' {
             local _capk "caption"
             local _tx_packages : list _tx_packages - _capk
         }
@@ -455,9 +456,9 @@ string scalar _tt_tex_cell(real scalar j, real scalar i)
     if (st_isstrvar(j)) return(st_sdata(i, j))
     x = st_data(i, j)
     if (x >= .) return("")
-    // A trailing -00 in a time display is a separator and minutes.
-    if (regexm(st_varformat(j), "^%-?t")) return(strtrim(strofreal(x, st_varformat(j))))
-    return(strtrim(ustrregexra(strofreal(x, st_varformat(j)), "-(?=[0.,]+\z)", "")))
+    // A trailing -00 in a time/date display is a separator and minutes/year.
+    if (regexm(st_varformat(j), "^%-?[td]")) return(strtrim(strofreal(x, st_varformat(j))))
+    return(ustrregexra(strtrim(strofreal(x, st_varformat(j))), "^-(?=[0.,]+\z)", ""))
 }
 
 // A tabular row that begins with "[" or "*" would be read as the optional
@@ -759,10 +760,26 @@ void _tt_tex_append(string scalar stage, string scalar target)
     fclose(fh)
 }
 
-// A line without its comment: from the first % not escaped as \%.
+// A line without its comment: from the first % preceded by an even number of backslashes.
 string scalar _tt_tex_code(string scalar line)
 {
-    return(ustrregexra(line, "(?<!" + char(92) + char(92) + ")%.*$", ""))
+    real scalar i, n, bs
+
+    n = strlen(line)
+    bs = 0
+    for (i = 1; i <= n; i++) {
+        if (substr(line, i, 1) == char(92)) {
+            bs++
+        }
+        else if (substr(line, i, 1) == "%") {
+            if (mod(bs, 2) == 0) return(substr(line, 1, i - 1))
+            bs = 0
+        }
+        else {
+            bs = 0
+        }
+    }
+    return(line)
 }
 
 // Line number of the last line of target that is \end{document} (blanks

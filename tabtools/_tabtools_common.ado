@@ -1,4 +1,4 @@
-*! _tabtools_common Version 1.2.5  2026/12/16
+*! _tabtools_common Version 1.2.6  2026/12/27
 *! Shared utility programs for tabtools package
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -816,7 +816,7 @@ program _tabtools_strip_outer_quotes, rclass
     capture noisily {
     syntax , TEXT(string asis)
     mata: st_local("_out", _tt_strip_outer_quotes(st_local("text")))
-    return local text `"`_out'"'
+    return local text `"`macval(_out)'"'
     }
     local _rc_outer = _rc
     set varabbrev `_orig_varabbrev'
@@ -974,8 +974,8 @@ program define _tabtools_levels, nclass
                 local text = strtrim(string(`code', "%31.0f"))
             }
             if real("`text'") != `code' & !(`isfloat' & float(real("`text'")) == `code') {
-                local text = strtrim(string(`code', "%24.17g"))
-                if real("`text'") != `code' local text = strtrim(string(`code', "%25.16e"))
+                local text = subinstr(strtrim(string(`code', "%24.17g")), ",", ".", 1)
+                if real("`text'") != `code' local text = subinstr(strtrim(string(`code', "%25.16e")), ",", ".", 1)
                 if real("`text'") != `code' local text "`code'"
             }
             local levels "`levels' `text'"
@@ -1767,7 +1767,7 @@ program define _tabtools_smallcells_opt, nclass
         while `: length local _chkrest' {
             gettoken _tok _chkrest : _chkrest, parse(" ,") bind quotes
             local _onm ""
-            mata: st_local("_onm", regexm(st_local("_tok"), "^([a-z]+)[(][ ]*[)]$") ? regexs(1) : "")
+            mata: st_local("_onm", regexm(st_local("_tok"), `"^([a-z]+)[(][ ]*(""|`""')?[ ]*[)]$"') ? regexs(1) : "")
             if "`_onm'" != "" {
                 if strlen("`_onm'") >= 6 & strpos("smallcells", "`_onm'") == 1 {
                     display as error "smallcells() is empty; it must hold an integer of 3 or more (smallcells(#) or smallcells(#, primary)); use nosmallcells for no masking"
@@ -1997,9 +1997,17 @@ program define _tabtools_texopts, rclass
         local _src = _rc
         * syntax files a no-prefixed option under its bare name (nocentering
         * in local centering, none in local ne) and also accepts that bare
-        * name, recording nothing: read both words from the text instead.
-        local _bad = ustrregexm(`"`macval(_spec)'"', "(^|[ ,])(centering|ne)([ ,]|$)")
-        local none = cond(ustrregexm(`"`macval(_spec)'"', "(^|[ ,])none([ ,]|$)"), "none", "")
+        * name, recording nothing: scan top-level tokens outside parens.
+        local _bad 0
+        local none ""
+        local _rem : copy local _spec
+        while `: length local _rem' {
+            gettoken _tok _rem : _rem, parse(" ,") bind quotes
+            if inlist(`"`macval(_tok)'"', ",", "") continue
+            local _tl = lower(`"`macval(_tok)'"')
+            if inlist(`"`macval(_tl)'"', "centering", "ne") local _bad 1
+            if `"`macval(_tl)'"' == "none" local none "none"
+        }
         if `_src' | `_bad' {
             noisily display as error `"texopts(): unknown or malformed sub-option in "`macval(_spec)'""'
             noisily display as error "valid sub-options: `_valid'"
@@ -2421,7 +2429,7 @@ string scalar _tt_sep_optarg(string scalar name, string scalar s)
 // and Mata pass the other checks) loads this one again.
 string scalar _tt_bundle_build()
 {
-    return("1.2.5")
+    return("1.2.6")
 }
 
 end

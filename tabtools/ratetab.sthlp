@@ -232,12 +232,11 @@ type, display format, variable label, and value label: on the rows of that
 grouping variable it holds the level's value, and on the rows of the other
 grouping variables it is missing. So {cmd:ratetab drug} saves a numeric
 {cmd:drug} with its value labels, and {cmd:use rates, clear} followed by
-{cmd:list drug rate if groupvar == "drug"} shows the labelled levels.
-The file name may not hold a dollar sign or a left quote, which Stata would
-expand as a macro. A
-grouping variable listed twice has one column, filled on the rows of both
-listings. A grouping variable that has the name of one of the fixed columns
-(for example {cmd:group} or {cmd:level}) is saved as {cmd:g_}{it:name}
+{cmd:list drug rate if groupvar == "drug"} shows the labelled levels. The
+file name may not hold a dollar sign or a left quote, which Stata would
+expand as a macro. A grouping variable listed twice has one column, filled on
+the rows of both listings. A grouping variable that has the name of one of the
+fixed columns (for example {cmd:group} or {cmd:level}) is saved as {cmd:g_}{it:name}
 (or {cmd:g2_}{it:name}, {cmd:g3_}{it:name}, ... if that name is taken), so the
 fixed columns keep their meaning; a note says so, the column's
 characteristic {cmd:ratetab_groupvar} and the dataset characteristic

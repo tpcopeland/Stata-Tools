@@ -1,4 +1,4 @@
-*! stratetab Version 1.2.5  2026/12/16
+*! stratetab Version 1.2.6  2026/12/27
 *! Author: Timothy P Copeland, Karolinska Institutet
 
 /*
@@ -59,7 +59,7 @@ capture putexcel close
 * Auto-load shared helper programs if not already in memory
 capture _tabtools_helpers_ready
 if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
 * (a session can hold an older _tabtools_common.ado's programs: run,
 * so discard keeps them; this release's Mata must be there too)
 if _rc {
@@ -67,7 +67,7 @@ if _rc {
 	if _rc == 0 {
 		run "`r(fn)'"
 		capture _tabtools_helpers_ready
-		if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+		if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
 		if _rc {
 			noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 			exit 111
@@ -81,7 +81,7 @@ if _rc {
 _tabtools_require_helpers
 
 syntax, using(string asis) [xlsx(string) excel(string)] outcomes(integer) ///
-	[sheet(string) title(string) outlabels(string) OUTCOMEIDs(string asis) explabels(string) ///
+	[sheet(string) title(string) outlabels(string asis) OUTCOMEIDs(string asis) explabels(string asis) ///
 	digits(string) eventdigits(integer 0) pydigits(integer 0) ///
 	unitlabel(string) PTUnit(string) pyscale(real 1) ratescale(real 1000) ///
 	rateratio RATIOdigits(integer 2) FOOTnote(string) open zebra ///
@@ -343,22 +343,19 @@ foreach file of local using {
     _tabtools_validate_path `"`macval(file)'"' "using()"
 }
 
-* Parse outcome labels
+* Parse outcome labels (literal backslash split in Mata, no 100-item cap,
+* rejects leading/trailing/consecutive empty segments).
 if `"`macval(outlabels)'"' != "" {
-	local outlabels = subinstr(`"`macval(outlabels)'"', " \ ", "\", .)
-	local outlabels = subinstr(`"`macval(outlabels)'"', "\  ", "\", .)
-	local outlabels = subinstr(`"`macval(outlabels)'"', "  \", "\", .)
-	tokenize `"`macval(outlabels)'"', parse("\")
-	local n_outlabs = 0
-	forvalues i = 1/100 {
-		local j = (`i'-1)*2 + 1
-		if `"`macval(`j')'"' == "" continue, break
-		local n_outlabs = `n_outlabs' + 1
-		local outlab`i' = strtrim(`"`macval(`j')'"')
-	}
+	mata: _st_split_bs("outlabels", "outlab", "n_outlabs")
 	if `n_outlabs' != `outcomes' {
 		di as err "Number of outcome labels (`n_outlabs') must match outcomes (`outcomes')"
 		exit 198
+	}
+	forvalues i = 1/`n_outlabs' {
+		if `"`macval(outlab`i')'"' == "" {
+			di as err "outlabels() contains an empty label"
+			exit 198
+		}
 	}
 }
 else {
@@ -370,24 +367,7 @@ else {
 * Machine-readable outcome identities default to the outcome labels, but can
 * be supplied separately when presentation text is not a stable identifier.
 if `"`macval(outcomeids)'"' != "" {
-	* outcomeids() is string asis: when the whole list is one quoted string,
-	* "a \ b", drop that layer so it is split like the unquoted a \ b. Items
-	* quoted one by one ("a" \ "b") are left for tokenize.
-	gettoken _oid_first _oid_rest : outcomeids, qed(_oid_quoted)
-	if `_oid_quoted' & strtrim(`"`macval(_oid_rest)'"') == "" {
-		local outcomeids `"`macval(_oid_first)'"'
-	}
-	local outcomeids : subinstr local outcomeids " \ " "\", all
-	local outcomeids : subinstr local outcomeids "\  " "\", all
-	local outcomeids : subinstr local outcomeids "  \" "\", all
-	tokenize `"`macval(outcomeids)'"', parse("\")
-	local _n_outcome_ids = 0
-	forvalues i = 1/100 {
-		local j = (`i' - 1) * 2 + 1
-		if `"`macval(`j')'"' == "" continue, break
-		local ++_n_outcome_ids
-		local outcome_id_`i' = strtrim(`"`macval(`j')'"')
-	}
+	mata: _st_split_bs("outcomeids", "outcome_id_", "_n_outcome_ids")
 	if `_n_outcome_ids' != `outcomes' {
 		di as err "Number of outcome IDs (`_n_outcome_ids') must match outcomes (`outcomes')"
 		exit 198
@@ -421,7 +401,7 @@ local _matrix_cnames ""
 local _used_cnames ""
 forvalues i = 1/`outcomes' {
 	mata: st_local("_cname", subinstr(subinstr(subinstr(subinstr(strtoname(st_local("outcome_id_`i'")), char(96), "_"), char(39), "_"), char(36), "_"), char(34), "_"))
-	local _cname = substr(`"`_cname'"', 1, 32)
+	local _cname = ustrfix(substr(`"`_cname'"', 1, 32), "")
 	if `"`_cname'"' == "" | strtrim(subinstr(`"`_cname'"', "_", "", .)) == "" {
 		local _cname "outcome`i'"
 	}
@@ -431,7 +411,7 @@ forvalues i = 1/`outcomes' {
 		local ++_cname_i
 		local _suffix "_`_cname_i'"
 		local _stem_len = 32 - strlen("`_suffix'")
-		local _cname = substr(`"`_base_cname'"', 1, `_stem_len')
+		local _cname = ustrfix(substr(`"`_base_cname'"', 1, `_stem_len'), "")
 		local _cname `"`_cname'`_suffix'"'
 	}
 	local _used_cnames `"`_used_cnames' `_cname'"'
@@ -440,20 +420,16 @@ forvalues i = 1/`outcomes' {
 
 * Parse exposure labels
 if `"`macval(explabels)'"' != "" {
-	local explabels = subinstr(`"`macval(explabels)'"', " \ ", "\", .)
-	local explabels = subinstr(`"`macval(explabels)'"', "\  ", "\", .)
-	local explabels = subinstr(`"`macval(explabels)'"', "  \", "\", .)
-	tokenize `"`macval(explabels)'"', parse("\")
-	local n_explabs = 0
-	forvalues i = 1/100 {
-		local j = (`i'-1)*2 + 1
-		if `"`macval(`j')'"' == "" continue, break
-		local n_explabs = `n_explabs' + 1
-		local explab`i' = strtrim(`"`macval(`j')'"')
-	}
+	mata: _st_split_bs("explabels", "explab", "n_explabs")
 	if `n_explabs' != `n_exposures' {
 		di as err "Number of exposure labels (`n_explabs') must match number of exposure groups (`n_exposures')"
 		exit 198
+	}
+	forvalues i = 1/`n_explabs' {
+		if `"`macval(explab`i')'"' == "" {
+			di as err "explabels() contains an empty label"
+			exit 198
+		}
 	}
 }
 else {
@@ -594,9 +570,9 @@ forvalues e = 1/`n_exposures' {
 					* Require a defined label for every eligible value. Fractional
 					* and out-of-range codes cannot carry Stata value labels.
 					forvalues _row = 1/`=_N' {
-						if !missing(`catvar'[`_row']) & ///
+						if `catvar'[`_row'] == . | (!missing(`catvar'[`_row']) & ///
 							(!inrange(`catvar'[`_row'], minlong(), maxlong()) | ///
-							`catvar'[`_row'] != floor(`catvar'[`_row'])) continue
+							`catvar'[`_row'] != floor(`catvar'[`_row']))) continue
 						local _code = `catvar_str'[`_row']
 						local _label : label (`catvar') `_code', strict
 						replace `catvar_str' = `"`macval(_label)'"' in `_row'
@@ -1268,8 +1244,7 @@ if `"`_frame_name'"' != "" {
 			local _xlsx_widths "1 18"
 			forvalues col = 3/`_total_cols' {
 				local _data_col = `col' - 1
-				local _hdr = c`_data_col'[3]
-				local _hdrlen = strlen("`_hdr'")
+				local _hdrlen = udstrlen(c`_data_col'[3])
 				local _cw = max(8, `_hdrlen' + 2)
 				local _xlsx_widths `"`_xlsx_widths' `_cw'"'
 			}
@@ -1404,7 +1379,11 @@ if `"`_frame_name'"' != "" {
 				capture mata: `_xlsx_book'.close_book()  // stata-dev-ignore: capture-rc — error-path teardown of the workbook handle; an already-closed handle is the expected failure
 				capture mata: mata drop `_xlsx_book'
 				noi di as err "Excel formatting failed with error `saved_rc'"
-				capture noisily _tabtools_export_hint `"`macval(xlsx)'"'
+				capture program list _tabtools_export_hint
+				if !_rc {
+					capture noisily _tabtools_export_hint `"`macval(xlsx)'"'
+					local _hint_rc = _rc
+				}
 				local _fatal_rc = `saved_rc'
 				exit `saved_rc'
 			}
@@ -1499,3 +1478,94 @@ program define _stratetab_fn_check, nclass
 	set varabbrev `_orig_varabbrev'
 	if `rc' exit `rc'
 end
+
+version 17.0
+capture mata: mata drop _st_split_bs()
+local _tt_ms0 = c(matastrict)
+mata:
+mata set matastrict on
+
+// Split backslash-delimited label lists in Mata: peels one balanced outer
+// quote layer around the whole string if present, then splits on every
+// literal "\" (no 100-item cap; empty segments stay empty so callers reject
+// leading, trailing, or consecutive backslashes).
+void _st_split_bs(string scalar src_local, string scalar out_prefix,
+    string scalar count_local)
+{
+    string scalar s, rest, piece
+    real scalar n, i, depth, pos, k, pl, whole
+
+    s = strtrim(st_local(src_local))
+    n = strlen(s)
+    // Peel one balanced outer quote layer only when it wraps the entire string
+    if (n >= 4 & substr(s, 1, 2) == char(96) + char(34) & substr(s, n - 1, 2) == char(34) + char(39)) {
+        depth = 0
+        whole = 1
+        for (i = 1; i <= n - 1; i++) {
+            if (substr(s, i, 2) == char(96) + char(34)) {
+                depth++
+                i++
+            }
+            else if (substr(s, i, 2) == char(34) + char(39)) {
+                depth--
+                if (depth == 0 & i + 1 < n) {
+                    whole = 0
+                    break
+                }
+                i++
+            }
+        }
+        if (whole & depth == 0) s = substr(s, 3, n - 4)
+    }
+    else if (n >= 2 & substr(s, 1, 1) == char(34) & substr(s, n, 1) == char(34)) {
+        whole = 1
+        for (i = 2; i <= n - 1; i++) {
+            if (substr(s, i, 1) == char(34)) {
+                whole = 0
+                break
+            }
+        }
+        if (whole) s = substr(s, 2, n - 2)
+    }
+
+    rest = s
+    k = 0
+    while (1) {
+        pos = strpos(rest, char(92))
+        if (pos == 0) {
+            piece = strtrim(rest)
+            pl = strlen(piece)
+            if (pl >= 2 & substr(piece, 1, 1) == char(34) & substr(piece, pl, 1) == char(34)) {
+                whole = 1
+                for (i = 2; i <= pl - 1; i++) {
+                    if (substr(piece, i, 1) == char(34)) {
+                        whole = 0
+                        break
+                    }
+                }
+                if (whole) piece = substr(piece, 2, pl - 2)
+            }
+            k++
+            st_local(out_prefix + strofreal(k), piece)
+            break
+        }
+        piece = strtrim(substr(rest, 1, pos - 1))
+        pl = strlen(piece)
+        if (pl >= 2 & substr(piece, 1, 1) == char(34) & substr(piece, pl, 1) == char(34)) {
+            whole = 1
+            for (i = 2; i <= pl - 1; i++) {
+                if (substr(piece, i, 1) == char(34)) {
+                    whole = 0
+                    break
+                }
+            }
+            if (whole) piece = substr(piece, 2, pl - 2)
+        }
+        k++
+        st_local(out_prefix + strofreal(k), piece)
+        rest = substr(rest, pos + 1, .)
+    }
+    st_local(count_local, strofreal(k))
+}
+end
+mata: mata set matastrict `_tt_ms0'

@@ -1,4 +1,4 @@
-*! desctab Version 1.2.5  2026/12/16 - Consolidated descriptive Table 1 engine
+*! desctab Version 1.2.6  2026/12/27 - Consolidated descriptive Table 1 engine
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Fork of -table1_mc- version 3.5 (2024-12-19) by Mark Chatfield
 *! This program generates descriptive statistics tables with formatting options
@@ -20,13 +20,13 @@ program define desctab, rclass
     * Auto-load shared helper programs if not already in memory
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -151,6 +151,8 @@ program define desctab, rclass
     * varlist(default=none) tells this case apart from an explicit varlist.
     if "`vars'" == "" & "`varlist'" == "" {
         capture unab varlist : _all
+        local _unab_rc = _rc
+        if `_unab_rc' & !inlist(`_unab_rc', 102, 111) exit `_unab_rc'
         if "`by'" != "" local varlist : list varlist - by
         * the weight variables are not data rows either
         if "`wt'" != "" local varlist : list varlist - wt
@@ -275,8 +277,9 @@ program define desctab, rclass
         display as error "sheet() is only available when using excel()"
         exit 498
     }
-    if !`has_excel' & !`has_markdown' & !`has_latex' & `has_title' {
-        display as error "title() is only available when using excel(), markdown() or latex()"
+    local has_csv = `"`macval(csv)'"' != ""
+    if !`has_excel' & !`has_markdown' & !`has_latex' & !`has_csv' & `has_title' {
+        display as error "title() is only available when using excel(), csv(), markdown() or latex()"
         exit 498
     }
     if `has_open' & !`has_excel' {
@@ -510,14 +513,18 @@ program define desctab, rclass
     if `"`percformat'"' == "" local percformat "%5.0f"    // Default format for percentages
     local percsign = subinstr(strtrim(`"`percsign'"'), char(34), "", .)  // strip quotes from asis
     if `"`iqrmiddle'"' == "" local iqrmiddle `"", ""'     // Default separator for IQR
-    local iqrmiddle_clean = substr(`"`iqrmiddle'"', 2, length(`"`iqrmiddle'"') - 2)
+    mata: st_local("iqrmiddle_clean", _tt_strip_outer_quotes(st_local("iqrmiddle")))
     if `"`sdleft'"' == "" local sdleft `""±""'            // Default symbol before SD
     if `"`sdright'"' == "" local sdright `""""'           // Default symbol after SD (none)
-    local meanSD : display "mean"`sdleft'"SD"`sdright'    // Create mean±SD format string
+    mata: st_local("sdleft_clean", _tt_strip_outer_quotes(st_local("sdleft")))
+    mata: st_local("sdright_clean", _tt_strip_outer_quotes(st_local("sdright")))
+    local meanSD `"mean`macval(sdleft_clean)'SD`macval(sdright_clean)'"'
 
     if `"`gsdleft'"' == "" local gsdleft `"" (×/""'       // Default format before GSD
     if `"`gsdright'"' == "" local gsdright `"")""'        // Default format after GSD
-    local gmeanSD : display "geometric mean"`gsdleft'"GSD"`gsdright'  // Create geometric mean×/GSD format string
+    mata: st_local("gsdleft_clean", _tt_strip_outer_quotes(st_local("gsdleft")))
+    mata: st_local("gsdright_clean", _tt_strip_outer_quotes(st_local("gsdright")))
+    local gmeanSD `"geometric mean`macval(gsdleft_clean)'GSD`macval(gsdright_clean)'"'
 
     /* Configure display formats for different variable types */
     local n "No."  // Column header for count (updated from just "n")
@@ -608,7 +615,10 @@ program define desctab, rclass
             if "`_cv_vl'" != "" label values `groupnum' `_cv_vl'
             mata: st_varlabel("`groupnum'", st_varlabel("`by'"))
         }
-        else qui encode `by', gen(`groupnum')  // If by() is string, encode to numeric
+        else {
+            qui encode `by', gen(`groupnum')  // If by() is string, encode to numeric
+            local _enc_labels "`_enc_labels' `groupnum'"
+        }
         * Test the stored numbers. Rounded level text can turn a fraction
         * into an integer that no observation in the group actually has.
         quietly count if `touse' & !missing(`groupnum') & `groupnum' != int(`groupnum')
@@ -685,9 +695,10 @@ program define desctab, rclass
     * names frame() and clear hand back. Refuse up front a by() name too long
     * to carry them, rather than failing r(198) on an internal rename.
     if "`by'" != "" {
-        local _by_maxlen = strlen("`by'") + 2 * ("`total'" != "")
+        local _by_plen = cond(`has_wtcompare', max(strlen("`by'"), 2), strlen("`by'"))
+        local _by_maxlen = `_by_plen' + 2 * ("`total'" != "")
         foreach _bl of local levels {
-            local _by_maxlen = max(`_by_maxlen', strlen("`by'") + 1 + strlen("`_bl'"))
+            local _by_maxlen = max(`_by_maxlen', `_by_plen' + 1 + strlen("`_bl'"))
         }
         if `_by_maxlen' > 32 {
             display as error "by() variable name `by' is too long for the output column names"
@@ -714,24 +725,24 @@ program define desctab, rclass
     * unless the suboption values or labels says which reading to use.
     * Quotes only group a label with spaces; they do not select labels.
     local _smdpair_codes ""
-    if `has_smd' & `"`smdpair'"' != "" {
+    if `has_smd' & `"`macval(smdpair)'"' != "" {
         capture confirm numeric variable `by'
         local _sp_numby = !_rc
-        local _sp_all `"`smdpair'"'
+        local _sp_all : copy local smdpair
         local _sp_mode ""
-        if strpos(`"`macval(_sp_all)'"', ",") {
-            _parse comma _sp_lhs _sp_rhs : _sp_all
-            local _sp_mode = strlower(strtrim(substr(`"`_sp_rhs'"', 2, .)))
+        _parse comma _sp_lhs _sp_rhs : _sp_all
+        if `"`macval(_sp_rhs)'"' != "" {
+            local _sp_mode = strlower(strtrim(substr(`"`macval(_sp_rhs)'"', 2, .)))
             if !inlist("`_sp_mode'", "values", "labels") {
                 display as error "smdpair(): the suboption must be values or labels"
                 exit 198
             }
-            local _sp_all `"`_sp_lhs'"'
+            local _sp_all : copy local _sp_lhs
         }
-        local _sp_rest `"`_sp_all'"'
+        local _sp_rest : copy local _sp_all
         local _sp_codes ""
         local _sp_n 0
-        while `"`_sp_rest'"' != "" {
+        while `"`macval(_sp_rest)'"' != "" {
             gettoken _sp_tok _sp_rest : _sp_rest
             if `"`macval(_sp_tok)'"' == "" continue
             local ++_sp_n
@@ -900,8 +911,32 @@ program define desctab, rclass
         local _used_fisher = r(used_fisher)
     }
     else {
+        * Resolve auto variable types once on touse so both crude and weighted
+        * passes tabulate the exact same type for every variable.
+        local _wtc_vars ""
+        local _wtc_rest : copy local vars
+        gettoken _wtc_arg _wtc_rest : _wtc_rest, parse("\")
+        while `"`_wtc_arg'"' != "" {
+            if `"`_wtc_arg'"' != "\" {
+                local _wv : word 1 of `_wtc_arg'
+                local _wt : word 2 of `_wtc_arg'
+                local _wf1 : word 3 of `_wtc_arg'
+                local _wf2 : word 4 of `_wtc_arg'
+                if "`_wv'" != "" {
+                    confirm variable `_wv'
+                    if "`_wt'" == "" | "`_wt'" == "auto" {
+                        _tabtools_detect_vartype `_wv' if `touse'
+                        local _wt `"`result'"'
+                    }
+                    if `"`_wtc_vars'"' != "" local _wtc_vars `"`_wtc_vars' \ "'
+                    local _wtc_vars `"`_wtc_vars'`_wv' `_wt' `_wf1' `_wf2'"'
+                }
+            }
+            gettoken _wtc_arg _wtc_rest : _wtc_rest, parse("\")
+        }
+
         _desctab_collect if `_cr_touse', ///
-            by(`groupnum') vars(`vars') frame(`_wtc_crude_table') ///
+            by(`groupnum') vars(`_wtc_vars') frame(`_wtc_crude_table') ///
             `_fast_common_opts' nopvalue
 
         local _fast_weighted_opts `"`_fast_common_opts' `_fast_analysis_opts' wt(`wt') wtcompare"'
@@ -910,7 +945,7 @@ program define desctab, rclass
            crude pass above always keeps n (%). */
         if !`_show_wtn' local _fast_weighted_opts `"`_fast_weighted_opts' percent"'
         _desctab_collect if `touse', ///
-            by(`groupnum') vars(`vars') frame(`_result_frame') ///
+            by(`groupnum') vars(`_wtc_vars') frame(`_result_frame') ///
             `_fast_weighted_opts'
 
         local _processed_varlist = strtrim("`r(varlist)'")
@@ -948,7 +983,12 @@ program define desctab, rclass
             if !_rc rename _sc_derived _cr_sc_derived
             capture confirm variable sort2
             if _rc gen sort2 = 0
-            keep sort1 sort2 _cr_*
+            rename sort2 _cr_sort2
+            rename factor _cr_factor
+            rename factor_sep _cr_factor_sep
+            rename cat_not_top_row _cr_cat_not_top
+            rename _tt_rowkind _cr_rowkind
+            keep sort1 _tt_lvlkey _cr_*
             * Stata 17 frget omits underscore-prefixed variables and cannot
             * copy strL. Use a temporary legal prefix and bounded strings.
             rename _cr_* crtmp_*
@@ -961,10 +1001,46 @@ program define desctab, rclass
         frame `_result_frame' {
             capture confirm variable sort2
             if _rc gen sort2 = 0
-            quietly frlink 1:1 sort1 sort2, frame(`_wtc_crude_table') generate(_wtc_link)
+            quietly frlink 1:1 sort1 _tt_lvlkey, frame(`_wtc_crude_table') generate(_wtc_link)
             quietly frget crtmp_*, from(_wtc_link)
+            drop crtmp_sort2 crtmp_factor crtmp_factor_sep crtmp_cat_not_top crtmp_rowkind
+            * Append any crude-only category rows (e.g. a level whose wt == 0
+            * for every observation) so they appear on their own row instead of
+            * shifting into another category.
+            local _wtc_unmatched 0
+            frame `_wtc_crude_table' {
+                quietly frlink 1:1 sort1 _tt_lvlkey, frame(`_result_frame') generate(_wtc_back)
+                quietly count if missing(_wtc_back)
+                local _wtc_unmatched = r(N)
+                if `_wtc_unmatched' > 0 {
+                    tempfile _wtc_extra
+                    preserve
+                    quietly keep if missing(_wtc_back)
+                    drop _wtc_back
+                    rename crtmp_sort2 sort2
+                    rename crtmp_factor factor
+                    rename crtmp_factor_sep factor_sep
+                    rename crtmp_cat_not_top cat_not_top_row
+                    rename crtmp_rowkind _tt_rowkind
+                    quietly save `"`_wtc_extra'"', replace
+                    restore
+                }
+                drop _wtc_back
+            }
+            if `_wtc_unmatched' > 0 {
+                local _wtc_preN = _N
+                quietly append using `"`_wtc_extra'"'
+                foreach lv of local _wtc_merge_levels {
+                    capture confirm string variable `groupnum'`lv'
+                    if !_rc {
+                        local _wt_zero = cond(!`_show_wtn', "0`percsign'", "0 (0`percsign')")
+                        quietly replace `groupnum'`lv' = `"`_wt_zero'"' if _n > `_wtc_preN' & `groupnum'`lv' == ""
+                    }
+                }
+            }
             rename crtmp_* _cr_*
             drop _wtc_link
+            sort sort1 sort2
         }
     }
 
@@ -1053,6 +1129,15 @@ program define desctab, rclass
         local _max_n_`i' = r(max)
         qui gen m_`i' = `_max_n_`i'' - N_`i'  // Calculate missing as max - observed
         label var m_`i' "`i' m"  // Label missing count columns
+        if `has_wtcompare' {
+            capture confirm variable _cr_N_`i'
+            if !_rc {
+                qui recode _cr_N_`i' .=0 if cat_not_top_row != 1
+                qui su _cr_N_`i'
+                local _cr_max_n_`i' = r(max)
+                qui gen _cr_m_`i' = `_cr_max_n_`i'' - _cr_N_`i'
+            }
+        }
     }
 
     /* Add missing data summary rows when missingsummary specified */
@@ -1064,9 +1149,17 @@ program define desctab, rclass
         * to protect, so such a column prints the count alone.
         foreach _lv of local levels {
             local _sc_nhidden_`_lv' 0
+            local _cr_sc_nhidden_`_lv' 0
             if "`smallcells'" != "" {
-                quietly count if factor == "N" & _scmask_`_lv' > 0 & !missing(_scmask_`_lv')
+                quietly count if _tt_rowkind == 1 & _scmask_`_lv' > 0 & !missing(_scmask_`_lv')
                 if r(N) > 0 local _sc_nhidden_`_lv' 1
+                if `has_wtcompare' {
+                    capture confirm variable _cr_scmask_`_lv'
+                    if !_rc {
+                        quietly count if _tt_rowkind == 1 & _cr_scmask_`_lv' > 0 & !missing(_cr_scmask_`_lv')
+                        if r(N) > 0 local _cr_sc_nhidden_`_lv' 1
+                    }
+                }
             }
         }
         * The Missing row follows the cell format of the level rows above it:
@@ -1078,14 +1171,19 @@ program define desctab, rclass
         local _ms_cr_pctonly = "`percent'" != ""
         local _ms_pctfirst = "`percent_n'" != ""
         forvalues _obs = 1/`_nobs_before' {
-            * Compare the cell itself: a label holding a double quote must
-            * never pass through a macro inside simple quotes.
-            if inlist(factor[`_obs'], " ", "", "N", "Effective sample size") continue
-            * Check if any group has missing values for this variable
+            if _tt_rowkind[`_obs'] != 3 continue
+            * Check if any group (weighted or crude) has missing values for this variable
             local _any_miss 0
             foreach _lv of local levels {
                 local _mval = m_`_lv'[`_obs']
                 if !missing(`_mval') & `_mval' > 0 local _any_miss 1
+                if `has_wtcompare' {
+                    capture confirm variable _cr_m_`_lv'
+                    if !_rc {
+                        local _crmval = _cr_m_`_lv'[`_obs']
+                        if !missing(`_crmval') & `_crmval' > 0 local _any_miss 1
+                    }
+                }
             }
             if `_any_miss' {
                 local _new = _N + 1
@@ -1095,6 +1193,7 @@ program define desctab, rclass
                 * A sub-row of its variable, like a category level: r(table)
                 * carries one row per variable, never these.
                 qui replace cat_not_top_row = 1 in `_new'
+                qui replace _tt_rowkind = 4 in `_new'
                 capture confirm variable sort1
                 if !_rc quietly replace sort1 = sort1[`_obs'] in `_new'
                 capture confirm variable sort2
@@ -1127,19 +1226,20 @@ program define desctab, rclass
                     }
 
                     if `has_wtcompare' {
+                        local _crmval = _cr_m_`_lv'[`_obs']
                         local _cr_mcode 0
                         if "`smallcells'" != "" local _cr_mcode = _cr_scmiss_`_lv'[`_obs']
-                        if !missing(`_mval') & `_mval' > 0 & `_cr_mcode' > 0 {
-                            _tabtools_smallcells_render, value(`_mval') mask(`_cr_mcode') ///
+                        if !missing(`_crmval') & `_crmval' > 0 & `_cr_mcode' > 0 {
+                            _tabtools_smallcells_render, value(`_crmval') mask(`_cr_mcode') ///
                                 smallcells(`smallcells') format(`nformat')
                             qui replace _cr_`_lv' = `"`r(display)'"' in `_new'
                         }
-                        else if !missing(`_mval') & `_mval' > 0 {
-                            _desctab_misscell, count(`_mval') denom(`_max_n_`_lv'') ///
+                        else if !missing(`_crmval') & `_crmval' > 0 {
+                            _desctab_misscell, count(`_crmval') denom(`_cr_max_n_`_lv'') ///
                                 nformat(`nformat') percformat(`percformat') ///
                                 percsign(`percsign') pctonly(`_ms_cr_pctonly') ///
                                 pctfirst(`_ms_pctfirst') slash(`="`slashN'" != ""') ///
-                                nhidden(`_sc_nhidden_`_lv'')
+                                nhidden(`_cr_sc_nhidden_`_lv'')
                             local _mstr `"`r(text)'"'
                             qui replace _cr_`_lv' = "`_mstr'" in `_new'
                         }
@@ -1149,6 +1249,7 @@ program define desctab, rclass
                 }
             }
         }
+        if `has_wtcompare' capture drop _cr_m_*
     }
 
     /* Apply variable labels */
@@ -1310,12 +1411,14 @@ program define desctab, rclass
             }
 
             * Rename weighted group column and set label
-            capture rename `by'_`sfx' Wt_`sfx'
+            capture confirm variable `by'_`sfx'
+            if !_rc & "`by'" != "Wt" rename `by'_`sfx' Wt_`sfx'
             capture confirm variable Wt_`sfx'
             if !_rc mata: st_varlabel("Wt_`sfx'", "Weighted " + st_local("_wtc_lab"))
 
             * Rename crude group column (already renamed _T by standard rename)
-            capture rename _cr_`sfx' Cr_`sfx'
+            capture confirm variable _cr_`sfx'
+            if !_rc rename _cr_`sfx' Cr_`sfx'
             capture confirm variable Cr_`sfx'
             if !_rc mata: st_varlabel("Cr_`sfx'", "Crude " + st_local("_wtc_lab"))
 
@@ -1332,7 +1435,12 @@ program define desctab, rclass
         }
 
         * Reorder: factor, Crude columns, Weighted columns, SMD
-        capture order factor Cr_* Wt_*
+        local _wtc_ord "factor"
+        capture unab _wtc_cr : Cr_*
+        if !_rc local _wtc_ord "`_wtc_ord' `_wtc_cr'"
+        capture unab _wtc_wt : Wt_*
+        if !_rc local _wtc_ord "`_wtc_ord' `_wtc_wt'"
+        order `_wtc_ord'
         capture confirm variable smd_str
         if !_rc order smd_str, last
 
@@ -1465,11 +1573,13 @@ program define desctab, rclass
     * the header, N, ESS, category-level, or missing-summary sub-rows. Marked
     * here, while the row kinds are still known, and read back below.
     tempvar _rt_isvar
-    qui gen byte `_rt_isvar' = cat_not_top_row != 1 & ///
-        !inlist(factor_sep, "", "N", "ESS")
+    qui gen byte `_rt_isvar' = (_tt_rowkind == 3)
     cap drop cat_not_top_row  // Remove helper variable
-    qui replace factor = "" if factor == "N"  // Clean up factor labels
-    qui replace factor = " " if factor == "Factor "  // Clean up header
+    qui replace factor = "" if _tt_rowkind == 1  // Clean up N row label
+    qui replace factor = " " if factor == "Factor " & missing(_tt_rowkind)  // Clean up header
+    cap drop _tt_rowkind
+    cap drop _tt_lvlkey
+    cap drop _cr_m_*
 
     /* Add percentages to header if requested */
     if "`headerperc'" != "" {
@@ -1517,7 +1627,7 @@ program define desctab, rclass
             foreach _hcol of local hperc_cols {
                 local ++_hpn
                 tempvar _hp_var
-                replace `_hcol' = subinstr(`_hcol', "N=", "", .)
+                replace `_hcol' = subinstr(`_hcol', "N=", "", .) if inlist(_n, 2)
                 gen double `_hp_var' = real(subinstr(`_hcol', ",", "", .)) if inlist(_n, 2)
                 local hperc_scratch `"`hperc_scratch' `_hp_var'"'
                 * Keyed by position in hperc_cols: a column name (e.g. a
@@ -1673,23 +1783,19 @@ program define desctab, rclass
            sdleft(" (") sdright(")") gives "Mean (SD)". The geometric-mean and
            median captions likewise follow gsdleft()/gsdright() and
            iqrmiddle(). */
-        local sdleft_clean = substr(`"`sdleft'"', 2, length(`"`sdleft'"') - 2)
-        local sdright_clean = substr(`"`sdright'"', 2, length(`"`sdright'"') - 2)
-        local gsdleft_clean = substr(`"`gsdleft'"', 2, length(`"`gsdleft'"') - 2)
-        local gsdright_clean = substr(`"`gsdright'"', 2, length(`"`gsdright'"') - 2)
-        local meansd_label `"Mean`sdleft_clean'SD`sdright_clean'"'
+        local meansd_label `"Mean`macval(sdleft_clean)'SD`macval(sdright_clean)'"'
 
         if `_resolved_has_contn' {
             local ++_hd_n
-            local _hd_`_hd_n' `"`meansd_label'"'
+            local _hd_`_hd_n' `"`macval(meansd_label)'"'
         }
         if `_resolved_has_contln' {
             local ++_hd_n
-            local _hd_`_hd_n' `"Geometric mean`gsdleft_clean'GSD`gsdright_clean'"'
+            local _hd_`_hd_n' `"Geometric mean`macval(gsdleft_clean)'GSD`macval(gsdright_clean)'"'
         }
         if `_resolved_has_conts' {
             local ++_hd_n
-            local _hd_`_hd_n' `"Median (Q1`iqrmiddle_clean'Q3)"'
+            local _hd_`_hd_n' `"Median (Q1`macval(iqrmiddle_clean)'Q3)"'
         }
 
         /* Each row shows exactly one of these summaries, so the parts are
@@ -1728,18 +1834,18 @@ program define desctab, rclass
             gettoken _cr_row _cr_spec : _cr_spec, quotes parse(" \")
             gettoken _cr_col _cr_spec : _cr_spec, quotes parse(" \")
             gettoken _cr_txt _cr_spec : _cr_spec, quotes parse(" \")
-            if inlist(`"`_cr_row'"', "\", "") | inlist(`"`_cr_col'"', "\", "") | ///
-                inlist(`"`_cr_txt'"', "\", "") {
+            if inlist(`"`macval(_cr_row)'"', "\", "") | inlist(`"`macval(_cr_col)'"', "\", "") | ///
+                inlist(`"`macval(_cr_txt)'"', "\", "") {
                 display as error `"cellreplace(): each entry is "rowlabel" column "text"; separate entries with \"'
                 exit 198
             }
             * A quoted column is header text even when it looks like a
             * number (a group labelled 2004); an unquoted integer is a
             * position.
-            local _cr_colq = inlist(substr(`"`_cr_col'"', 1, 1), char(34), char(96))
-            local _cr_row `_cr_row'
-            local _cr_col `_cr_col'
-            local _cr_txt `_cr_txt'
+            local _cr_colq = inlist(substr(`"`macval(_cr_col)'"', 1, 1), char(34), char(96))
+            mata: st_local("_cr_row", _tt_strip_outer_quotes(st_local("_cr_row")))
+            mata: st_local("_cr_col", _tt_strip_outer_quotes(st_local("_cr_col")))
+            mata: st_local("_cr_txt", _tt_strip_outer_quotes(st_local("_cr_txt")))
             if strtrim(`"`macval(_cr_row)'"') == "" | strtrim(`"`macval(_cr_col)'"') == "" {
                 display as error "cellreplace(): a row label or column is empty"
                 exit 198
@@ -1779,7 +1885,7 @@ program define desctab, rclass
                     }
                 }
                 if `_cr_hits' != 1 {
-                    display as error `"cellreplace(): column "`_cr_col'" matches `_cr_hits' columns; give its header text exactly or its position"'
+                    display as error `"cellreplace(): column "`macval(_cr_col)'" matches `_cr_hits' columns; give its header text exactly or its position"'
                     exit 198
                 }
             }
@@ -1789,7 +1895,7 @@ program define desctab, rclass
                 ((1::st_nobs()) :> 1))
             quietly count if `_cr_hit'
             if r(N) != 1 {
-                display as error `"cellreplace(): row label "`_cr_row'" matches `r(N)' rows; it must name exactly one row"'
+                display as error `"cellreplace(): row label "`macval(_cr_row)'" matches `r(N)' rows; it must name exactly one row"'
                 exit 198
             }
             quietly replace `_cr_var' = `"`macval(_cr_txt)'"' if `_cr_hit'
@@ -2044,7 +2150,7 @@ program define desctab, rclass
     }
 
     local _xlsx_ok 0
-    if "`excel'" != "" {
+    if `"`macval(excel)'"' != "" {
         * The Excel branch reshapes the table in place: it prepends a title row
         * and a title column and drops internal columns. csv(), markdown(), and
         * frame() run AFTER this branch, so without a snapshot the same call
@@ -2110,8 +2216,7 @@ program define desctab, rclass
 	            capture drop _columnb_*
 	            capture drop m_*
 	            capture drop _uwn*
-		            if `_sess_xlsx' _tabtools_set_sinks xlsxstart
-		            capture noisily _tabtools_xlsx_write using "`excel'", sheet(`"`macval(sheet)'"') book(`_xlsx_book')
+		            capture noisily _tabtools_xlsx_write using `"`macval(excel)'"', sheet(`"`macval(sheet)'"') book(`_xlsx_book')
 		            local _xlsx_write_rc = _rc
 		            if `_had_p_raw' {
 		                gen double `p_raw' = .
@@ -2535,7 +2640,7 @@ program define desctab, rclass
                 * reusing one per distinct format, so collapse the pools here;
                 * a workbook that keeps growing would otherwise reach Stata's
                 * 65,536-record ceiling and fail with r(16147).
-                _tabtools_xlsx_compact_styles using "`excel'"
+                _tabtools_xlsx_compact_styles using `"`macval(excel)'"'
             }
 	            if _rc {
 	                local saved_rc = _rc
@@ -2560,14 +2665,14 @@ program define desctab, rclass
             capture drop `p_raw'
             capture drop `smd_raw'
 
-            capture confirm file "`excel'"
+            capture confirm file `"`macval(excel)'"'
             if _rc {
                 noisily display as error "Export command succeeded but file not found"
                 restore
                 exit 601
             }
             local _xlsx_ok 1
-            noisily _tabtools_export_done using `"`excel'"', sheet(`"`macval(sheet)'"')
+            noisily _tabtools_export_done using `"`macval(excel)'"', sheet(`"`macval(sheet)'"')
 
             * Restore the sink-neutral table so csv(), markdown(), and frame()
             * see the same shape they would without xlsx().
@@ -2580,9 +2685,9 @@ program define desctab, rclass
     capture drop `smd_raw'
 
     * CSV export (F2)
-    if "`csv'" != "" {
-        _tabtools_csv_write using "`csv'", reservedrow title(`"`macval(title)'"') footnote(`"`macval(footnote)'"')
-        display as text "CSV exported to `csv'"
+    if `"`macval(csv)'"' != "" {
+        _tabtools_csv_write using `"`macval(csv)'"', reservedrow title(`"`macval(title)'"') footnote(`"`macval(footnote)'"')
+        display as text `"CSV exported to `macval(csv)'"'
     }
 
     local _ret_markdown ""
@@ -2623,8 +2728,10 @@ program define desctab, rclass
                 }
             }
         }
-        capture replace pvalue = "p-value" if _n == 2 & strtrim(pvalue) == ""
-        capture replace smd_str = "SMD" if _n == 2 & strtrim(smd_str) == ""
+        capture confirm variable pvalue, exact
+        if !_rc quietly replace pvalue = "p-value" if _n == 2 & strtrim(pvalue) == ""
+        capture confirm variable smd_str, exact
+        if !_rc quietly replace smd_str = `"`macval(_smd_header)'"' if _n == 2 & strtrim(smd_str) == ""
         * The table may have no variable A here (as for LaTeX below), and the
         * writer refuses a labelvar() that names no variable.
         local _md_labelopt ""
@@ -2643,7 +2750,7 @@ program define desctab, rclass
         local _ret_markdown_cols = r(n_cols)
         quietly use `"`_t1_md_snapshot'"', clear
         display as text "Markdown exported to `markdown'"
-        if `_sess_md' _tabtools_set_sinks mddone
+        if `_sess_md' _tabtools_set_sinks mddone, session
     }
 
     * LaTeX export. Runs after the Markdown block, which restores its snapshot,
@@ -2682,7 +2789,7 @@ program define desctab, rclass
         local _ret_latex_rows = r(n_rows)
         local _ret_latex_cols = r(n_cols)
         display as text "LaTeX exported to `latex'"
-        if `_sess_tex' _tabtools_set_sinks texdone
+        if `_sess_tex' _tabtools_set_sinks texdone, session
     }
 
 **#  Store output in frame if requested (I5)
@@ -2708,7 +2815,7 @@ program define desctab, rclass
 }
 
     if `_xlsx_ok' {
-        return local xlsx "`excel'"
+        return local xlsx `"`macval(excel)'"'
         return local sheet `"`macval(sheet)'"'
     }
     if `"`_ret_markdown'"' != "" {
@@ -2724,7 +2831,7 @@ program define desctab, rclass
 
     /* Open file if requested (W3) */
     if "`open'" != "" & `_xlsx_ok' {
-        _tabtools_open_file "`excel'"
+        _tabtools_open_file `"`macval(excel)'"'
     }
 
     } // end capture noisily
@@ -2735,6 +2842,11 @@ program define desctab, rclass
     capture mata: mata drop `_smd_raw_mata'
     capture mata: mata drop `_vl_vals'
     capture mata: mata drop `_vl_text'
+    foreach _el of local _enc_labels {
+        capture label drop `_el'
+        local _el_rc = _rc
+    }
+    * stata-dev-ignore: capture-rc — unconditional teardown after local _rc = _rc; frame may already be active or dropped
     capture frame change `_caller_frame'
     capture frame drop `_result_frame'
     capture frame drop `_wtc_crude_table'
@@ -2782,13 +2894,13 @@ program define _desctab_collect, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -3000,11 +3112,14 @@ program define _desctab_collect, rclass
                 local varlab_`nvars' : copy local varlab
 
                 local workvar `"`varname'"'
+                local _is_str_cat_`nvars' 0
                 if inlist("`vartype'", "cat", "cate") {
                     capture confirm numeric variable `varname'
                     if _rc {
                         tempvar _catwork
                         quietly encode `varname', gen(`_catwork')
+                        local _coll_enc_labels "`_coll_enc_labels' `_catwork'"
+                        local _is_str_cat_`nvars' 1
                         local workvar `"`_catwork'"'
                     }
                 }
@@ -3241,7 +3356,7 @@ program define _desctab_collect, rclass
                             local df1 = e(df_m)
                             local df2 = e(df_r)
                             quietly count if `_tt_exp' != e(sample)
-                            if r(N) == 0 & `df1' == `nglevels' - 1 {
+                            if r(N) == 0 & `df1' == `nglevels' - 1 & `df2' > 0 & !missing(`_tt_f') {
                                 local p`i' = Ftail(`df1', `df2', `_tt_f')
                                 local f : display %6.2f `_tt_f'
                                 * a statistic that rounds to zero prints unsigned, at the same width
@@ -3274,7 +3389,7 @@ program define _desctab_collect, rclass
                         quietly expand `fwvar'
                         if `nglevels' > 2 {
                             capture quietly kwallis `v', by(`by')
-                            if _rc == 0 {
+                            if _rc == 0 & !missing(r(chi2_adj)) {
                                 local p`i' = chi2tail(r(df), r(chi2_adj))
                                 local chi2 : display %6.2f r(chi2_adj)
                                 * a statistic that rounds to zero prints unsigned, at the same width
@@ -3287,7 +3402,7 @@ program define _desctab_collect, rclass
                         }
                         if `nglevels' == 2 {
                             capture quietly ranksum `v', by(`by')
-                            if _rc == 0 {
+                            if _rc == 0 & !missing(r(z)) {
                                 local z = r(z)
                                 local p`i' = 2 * normal(-abs(`z'))
                                 local z : display %6.2f `z'
@@ -3304,7 +3419,7 @@ program define _desctab_collect, rclass
                     else {
                         if `nglevels' > 2 {
                             capture quietly kwallis `v' if `touse' & `by' < . & `v' < ., by(`by')
-                            if _rc == 0 {
+                            if _rc == 0 & !missing(r(chi2_adj)) {
                                 local p`i' = chi2tail(r(df), r(chi2_adj))
                                 local chi2 : display %6.2f r(chi2_adj)
                                 * a statistic that rounds to zero prints unsigned, at the same width
@@ -3317,7 +3432,7 @@ program define _desctab_collect, rclass
                         }
                         if `nglevels' == 2 {
                             capture quietly ranksum `v' if `touse' & `by' < . & `v' < ., by(`by')
-                            if _rc == 0 {
+                            if _rc == 0 & !missing(r(z)) {
                                 local z = r(z)
                                 local p`i' = 2 * normal(-abs(`z'))
                                 local z : display %6.2f `z'
@@ -3347,8 +3462,9 @@ program define _desctab_collect, rclass
                         local _cat_tv `"`_cat_mtv'"'
                     }
                     else local _cat_test_if "`_cat_test_if' & `v' < ."
+                    local _cat_tw = cond(`has_fw', "[fw=`fwvar']", "[`weight'`exp']")
                     if "`typ'" == "cat" {
-                        capture quietly tab `_cat_tv' `by' [`weight'`exp'] if `_cat_test_if', chi2 `_cat_missing_opt'
+                        capture quietly tab `_cat_tv' `by' `_cat_tw' if `_cat_test_if', chi2 `_cat_missing_opt'
                         if _rc == 0 {
                             local p`i' = r(p)
                             local chi2 : display %6.2f r(chi2)
@@ -3361,7 +3477,7 @@ program define _desctab_collect, rclass
                         }
                     }
                     else {
-                        capture quietly tab `_cat_tv' `by' [`weight'`exp'] if `_cat_test_if', exact `_cat_missing_opt'
+                        capture quietly tab `_cat_tv' `by' `_cat_tw' if `_cat_test_if', exact `_cat_missing_opt'
                         if _rc == 0 {
                             local p`i' = r(p_exact)
                             local _used_fisher 1
@@ -3371,8 +3487,9 @@ program define _desctab_collect, rclass
                     }
                 }
                 else if inlist("`typ'", "bin", "bine") & `nglevels' > 1 & `nvlevels' > 1 {
+                    local _bin_tw = cond(`has_fw', "[fw=`fwvar']", "[`weight'`exp']")
                     if "`typ'" == "bin" {
-                        capture quietly tab `v' `by' [`weight'`exp'] if `touse' & `by' < . & `v' < ., chi2
+                        capture quietly tab `v' `by' `_bin_tw' if `touse' & `by' < . & `v' < ., chi2
                         if _rc == 0 {
                             local p`i' = r(p)
                             local chi2 : display %6.2f r(chi2)
@@ -3385,7 +3502,7 @@ program define _desctab_collect, rclass
                         }
                     }
                     else {
-                        capture quietly tab `v' `by' [`weight'`exp'] if `touse' & `by' < . & `v' < ., exact
+                        capture quietly tab `v' `by' `_bin_tw' if `touse' & `by' < . & `v' < ., exact
                         if _rc == 0 {
                             local p`i' = r(p_exact)
                             local _used_fisher 1
@@ -3441,7 +3558,7 @@ program define _desctab_collect, rclass
                         local _s2 = r(sd)
                         local _poolsd = sqrt((`_s1'^2 + `_s2'^2) / 2)
                     }
-                    else if `has_fw' & inlist("`typ'", "contn", "contln") {
+                    else if `has_fw' {
                         quietly summarize `testvar' [fw=`fwvar'] if `_smd_if1'
                         local _m1 = r(mean)
                         local _s1 = r(sd)
@@ -3880,6 +3997,10 @@ program define _desctab_collect, rclass
         quietly gen double sort1 = .
         quietly gen double sort2 = .
         quietly gen byte cat_not_top_row = .
+        * stata-dev-ignore: hardcoded-tempname — scratch frame built after clear; dropped before returning the table
+        quietly gen byte _tt_rowkind = .
+        * stata-dev-ignore: hardcoded-tempname — scratch frame built after clear; dropped before returning the table
+        quietly gen str244 _tt_lvlkey = ""
         foreach _lv of local output_levels {
             quietly gen str120 `stub'`_lv' = ""
             quietly gen double N_`_lv' = .
@@ -3904,6 +4025,8 @@ program define _desctab_collect, rclass
         quietly replace factor = "N" in `row'
         quietly replace factor_sep = "N" in `row'
         quietly replace sort1 = `sortorder' in `row'
+        quietly replace _tt_rowkind = 1 in `row'
+        quietly replace _tt_lvlkey = "__N__" in `row'
         foreach _lv of local output_levels {
             local _gi = `gidx_`_lv''
             local _nval = `sample'[`_gi', 3]
@@ -3927,6 +4050,8 @@ program define _desctab_collect, rclass
             quietly replace factor = "Effective sample size" in `row'
             quietly replace factor_sep = "ESS" in `row'
             quietly replace sort1 = `sortorder' in `row'
+            quietly replace _tt_rowkind = 2 in `row'
+            quietly replace _tt_lvlkey = "__ESS__" in `row'
             foreach _lv of local output_levels {
                 local _gi = `gidx_`_lv''
                 local _ess = `sample'[`_gi', 5]
@@ -3964,6 +4089,8 @@ program define _desctab_collect, rclass
             if inlist("`typ'", "contn", "contln", "conts") {
                 local ++row
                 quietly set obs `row'
+                quietly replace _tt_rowkind = 3 in `row'
+                quietly replace _tt_lvlkey = "__TOP__" in `row'
                 if "`typ'" == "contn" {
                     local _statdesc "mean`sdleft'SD`sdright'"
                     local _factor `"`macval(varlab)', `_statdesc'"'
@@ -4032,11 +4159,13 @@ program define _desctab_collect, rclass
             else if inlist("`typ'", "bin", "bine") {
                 local ++row
                 quietly set obs `row'
-                local _factor `"`macval(varlab)', `percfootnote'"'
+                local _factor `"`macval(varlab)', `percfootnote2'"'
                 if "`varlabplus'" == "" local _factor : copy local varlab
                 quietly replace factor = `"`macval(_factor)'"' in `row'
                 quietly replace factor_sep = `"`macval(_factor)'"' in `row'
                 quietly replace sort1 = `sortorder' in `row'
+                quietly replace _tt_rowkind = 3 in `row'
+                quietly replace _tt_lvlkey = "__TOP__" in `row'
                 if `_smallcells_active' {
                     quietly replace _sc_derived = `sc_derived'[`i', 1] in `row'
                     foreach _lv of local output_levels {
@@ -4130,7 +4259,7 @@ program define _desctab_collect, rclass
                     }
                     if "`percent_n'" == "" & "`percent'" == "" {
                         local _cola `"`_nstr'"'
-                        local _colb "(`_perc')"
+                        local _colb = cond(`"`_perc'"' != "", "(`_perc')", "")
                         if `_sc_pct_blocked' local _colb ""
                     }
                     else {
@@ -4138,8 +4267,10 @@ program define _desctab_collect, rclass
                         local _colb ""
                         if `_sc_pct_blocked' local _cola `"`_nstr'"'
                     }
-                    if "`percent_n'" == "percent_n" & "`percent'" == "" & !`_sc_pct_blocked' ///
-                        local _colb "(`_nstr')"
+                    if "`percent_n'" == "percent_n" & "`percent'" == "" & !`_sc_pct_blocked' {
+                        if `"`_perc'"' != "" local _colb "(`_nstr')"
+                        else local _cola `"`_nstr'"'
+                    }
                     * Only separate the two components when there IS a second
                     * component: percent-only cells otherwise end in a literal
                     * trailing space ("60 ") that reaches every flat sink.
@@ -4155,12 +4286,14 @@ program define _desctab_collect, rclass
             else if inlist("`typ'", "cat", "cate") {
                 local top = `row' + 1
                 quietly set obs `top'
-                local _factor `"`macval(varlab)', `percfootnote2'"'
+                local _factor `"`macval(varlab)', `percfootnote'"'
                 if "`varlabplus'" == "" local _factor : copy local varlab
                 quietly replace factor = `"`macval(_factor)'"' in `top'
                 quietly replace factor_sep = `"`macval(varlab)'"' in `top'
                 quietly replace sort1 = `sortorder' in `top'
                 quietly replace sort2 = 1 in `top'
+                quietly replace _tt_rowkind = 3 in `top'
+                quietly replace _tt_lvlkey = "__TOP__" in `top'
                 if `_smallcells_active' {
                     quietly replace _sc_derived = `sc_derived'[`i', 1] in `top'
                     foreach _lv of local output_levels {
@@ -4193,6 +4326,9 @@ program define _desctab_collect, rclass
                     quietly replace sort1 = `sortorder' in `row'
                     quietly replace sort2 = `_lo' + 1 in `row'
                     quietly replace cat_not_top_row = 1 in `row'
+                    quietly replace _tt_rowkind = 4 in `row'
+                    if `_is_str_cat_`i'' mata: st_sstore(`row', "_tt_lvlkey", st_local("_llab"))
+                    else quietly replace _tt_lvlkey = `"`_cl'"' in `row'
 
                     foreach _lv of local output_levels {
                         local _gi = `gidx_`_lv''
@@ -4256,6 +4392,18 @@ program define _desctab_collect, rclass
                                 }
                             }
                             if "`catrowperc'" == "" local _sc_den = `_grpN'
+                            else if `has_wt' {
+                                local _sc_den = 0
+                                forvalues _gj = 1/`groupcount' {
+                                    local _mrj = `cat_start_`i'' + (`_lo' - 1) * `ngout' + `_gj' - 1
+                                    local _gwj = `catmat'[`_mrj', 8]
+                                    local _numj = `catmat'[`_mrj', 7]
+                                    local _gnj = `catmat'[`_mrj', 6]
+                                    if `_gwj' > 0 & `_gwj' < . & !missing(`_numj') {
+                                        local _sc_den = `_sc_den' + (`_numj' / `_gwj') * `_gnj'
+                                    }
+                                }
+                            }
                             else local _sc_den = `_den'
                             if `_sc_dcode' > 0 {
                                 _tabtools_smallcells_render, value(`_sc_den') mask(`_sc_dcode') ///
@@ -4278,7 +4426,7 @@ program define _desctab_collect, rclass
                         }
                         if "`percent_n'" == "" & "`percent'" == "" {
                             local _cola `"`_nstr'"'
-                            local _colb "(`_perc')"
+                            local _colb = cond(`"`_perc'"' != "", "(`_perc')", "")
                             if `_sc_pct_blocked' local _colb ""
                         }
                         else {
@@ -4286,8 +4434,10 @@ program define _desctab_collect, rclass
                             local _colb ""
                             if `_sc_pct_blocked' local _cola `"`_nstr'"'
                         }
-                        if "`percent_n'" == "percent_n" & "`percent'" == "" & !`_sc_pct_blocked' ///
-                            local _colb "(`_nstr')"
+                        if "`percent_n'" == "percent_n" & "`percent'" == "" & !`_sc_pct_blocked' {
+                            if `"`_perc'"' != "" local _colb "(`_nstr')"
+                            else local _cola `"`_nstr'"'
+                        }
                         * Only separate the two components when there IS a second
                         * component: percent-only cells otherwise end in a literal
                         * trailing space ("60 ") that reaches every flat sink.
@@ -4349,6 +4499,10 @@ program define _desctab_collect, rclass
     }
     local rc = _rc
     if `_restore_needed' capture restore
+    foreach _el of local _coll_enc_labels {
+        capture label drop `_el'
+        local _el_rc = _rc
+    }
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
 end

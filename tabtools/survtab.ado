@@ -1,4 +1,4 @@
-*! survtab Version 1.2.5  2026/12/16
+*! survtab Version 1.2.6  2026/12/27
 *! Survival summary table with Kaplan-Meier estimates, medians, and RMST
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -61,13 +61,13 @@ capture noisily {
     * Auto-load shared helper programs
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -345,6 +345,7 @@ capture noisily {
         else {
             local _by_is_string 1
             qui encode `by', gen(`groupvar')
+            local _enc_by_label "`groupvar'"
         }
         _tabtools_levels `groupvar' if _st, local(group_levels) text(_by_text)
         local n_groups : word count `group_levels'
@@ -668,6 +669,7 @@ capture noisily {
 
 **# Build Output Dataset
     preserve
+    local _restore_needed 1
     clear
 
     * Determine number of columns
@@ -922,35 +924,34 @@ capture noisily {
     * =========================================================================
     * ADD CUSTOM ROWS (addrow option)
     * =========================================================================
-    if `"`addrow'"' != "" {
-        local _ar_rest `"`addrow'"'
-        while `"`_ar_rest'"' != "" {
-            local _bs_pos = strpos(`"`_ar_rest'"', "\")
+    if `"`macval(addrow)'"' != "" {
+        local _ar_rest : copy local addrow
+        while `"`macval(_ar_rest)'"' != "" {
+            local _bs_pos = strpos(`"`macval(_ar_rest)'"', "\")
             if `_bs_pos' > 0 {
-                local _ar_chunk = substr(`"`_ar_rest'"', 1, `_bs_pos' - 1)
-                local _ar_rest = substr(`"`_ar_rest'"', `_bs_pos' + 1, .)
+                local _ar_chunk = substr(`"`macval(_ar_rest)'"', 1, `_bs_pos' - 1)
+                local _ar_rest = substr(`"`macval(_ar_rest)'"', `_bs_pos' + 1, .)
             }
             else {
-                local _ar_chunk `"`_ar_rest'"'
+                local _ar_chunk : copy local _ar_rest
                 local _ar_rest ""
             }
-            local _ar_chunk = strtrim(`"`_ar_chunk'"')
-            if `"`_ar_chunk'"' == "" continue
+            local _ar_chunk = strtrim(`"`macval(_ar_chunk)'"')
+            if `"`macval(_ar_chunk)'"' == "" continue
 
             gettoken _ar_label _ar_vals : _ar_chunk
-            local _ar_label : subinstr local _ar_label `"""' "", all
 
             local curr_n = _N
             qui set obs `=`curr_n'+1'
-            qui replace c1 = `"`_ar_label'"' in `=`curr_n'+1'
+            mata: st_sstore(`=`curr_n'+1', "c1", st_local("_ar_label"))
 
             local _ar_c = 1
-            local _ar_vals = strtrim(`"`_ar_vals'"')
-            while `"`_ar_vals'"' != "" {
+            local _ar_vals = strtrim(`"`macval(_ar_vals)'"')
+            while `"`macval(_ar_vals)'"' != "" {
                 gettoken _ar_v _ar_vals : _ar_vals
                 local _ar_c = `_ar_c' + 1
                 if `_ar_c' <= `ncols' {
-                    qui replace c`_ar_c' = `"`_ar_v'"' in `=`curr_n'+1'
+                    mata: st_sstore(`=`curr_n'+1', "c`_ar_c'", st_local("_ar_v"))
                 }
             }
         }
@@ -975,9 +976,29 @@ capture noisily {
         }
     }
     local _rnames ""
+    local _used_rnames ""
     forvalues t = 1/`n_times' {
         local _time : word `t' of `times'
-        local _rnames `"`_rnames' t`_time'"'
+        * Stata matrix rownames accept decimals like t.5 and t3.5 (pinned by
+        * validation_tabtools_precision.do and test_bugfix_2026_10_06_f.do),
+        * but fail r(198) on scientific notation with +/- signs.
+        if strpos("`_time'", "-") | strpos("`_time'", "+") {
+            local _rname = ustrregexra("t`_time'", "[^A-Za-z0-9_]", "_")
+        }
+        else {
+            local _rname "t`_time'"
+        }
+        mata: st_local("_rname", _survtab_ucut(st_local("_rname"), 32, 0))
+        local _base_rname `"`_rname'"'
+        local _rname_i = 1
+        while strpos(" `_used_rnames' ", " `_rname' ") {
+            local ++_rname_i
+            local _rsfx "_`_rname_i'"
+            local _rstem = 32 - strlen("`_rsfx'")
+            local _rname = substr(`"`_base_rname'"', 1, `_rstem') + "`_rsfx'"
+        }
+        local _used_rnames `"`_used_rnames' `_rname'"'
+        local _rnames `"`_rnames' `_rname'"'
     }
     local _cnames ""
     local _used_cnames ""
@@ -1111,6 +1132,7 @@ capture noisily {
     }
     local _methods `"`macval(_methods)' Analysis performed in Stata `c(stata_version)' (StataCorp, College Station, TX)."'
     return local methods `"`macval(_methods)'"'
+    return scalar ci_level = `level'
 
 **# Workbook preflight
     * The analytical payload is posted above, so it survives every refusal
@@ -1143,13 +1165,13 @@ capture noisily {
         noisily display as text "CSV exported to `csv'"
     }
 
-**# Frame Output
+**# Frame Output (staged until all exports succeed)
+    local _frame_stage ""
     if `"`frame'"' != "" {
-        _tabtools_frame_put `"`frame'"'
-        local frame `"`_frame_name'"'
-        frame `frame': char _dta[tabtools_ci_level] "`_level_txt'"
-        frame `frame': char _dta[tabtools_source] "survtab"
-        return local frame "`frame'"
+        tempname _frame_stage
+        _tabtools_frame_put "`_frame_stage', replace"
+        frame `_frame_stage': char _dta[tabtools_ci_level] "`_level_txt'"
+        frame `_frame_stage': char _dta[tabtools_source] "survtab"
     }
 
 
@@ -1207,13 +1229,15 @@ capture noisily {
     local _xlsx_ok 0
     if `_has_xlsx' {
         order title c*
-        capture noisily _tabtools_xlsx_write using "`xlsx'", sheet(`"`macval(sheet)'"') book(`_xlsx_book')
+        capture noisily _tabtools_xlsx_write using `"`macval(xlsx)'"', sheet(`"`macval(sheet)'"') book(`_xlsx_book')
         if _rc {
             local _export_rc = _rc
             noisily display as error "Failed to export to `xlsx'"
             restore
+            local _restore_needed 0
             exit `_export_rc'
         }
+        mata: st_local("sheet", st_global("r(sheet)"))
 
         * Apply formatting through the shared rule backend.
         capture {  // stata-dev-ignore: capture-rc — _rc is tested at the closing brace of this block, beyond the lint look-ahead window
@@ -1334,12 +1358,20 @@ capture noisily {
     }
 
     restore
+    local _restore_needed 0
+
+    if `"`_frame_stage'"' != "" {
+        frame `_frame_stage': _tabtools_frame_put `"`frame'"'
+        local frame `"`_frame_name'"'
+        capture frame drop `_frame_stage'
+        local _frame_stage ""
+        return local frame "`frame'"
+    }
 
     if `_xlsx_ok' {
-        return local xlsx "`xlsx'"
+        return local xlsx `"`macval(xlsx)'"'
         return local sheet `"`macval(sheet)'"'
     }
-    return scalar ci_level = `level'
     if "`csv'" != "" {
         return local csv "`csv'"
     }
@@ -1353,10 +1385,13 @@ capture noisily {
         return scalar latex_rows = `_ret_latex_rows'
         return scalar latex_cols = `_ret_latex_cols'
     }
-    if "`open'" != "" & `_xlsx_ok' _tabtools_open_file "`xlsx'"
+    if "`open'" != "" & `_xlsx_ok' _tabtools_open_file `"`macval(xlsx)'"'
 
 } // end capture noisily
     local _rc = _rc
+    if `"`_frame_stage'"' != "" capture frame drop `_frame_stage'
+    if "`_restore_needed'" == "1" capture restore
+    if `"`_enc_by_label'"' != "" capture label drop `_enc_by_label'
     if `_held_estimates' {
         capture _estimates unhold `_prior_estimates'
         local _unhold_rc = _rc
@@ -1370,6 +1405,7 @@ capture noisily {
     foreach _legacy of local _legacy_keys {
         local ++_legacy_i
         if `_had_legacy_`_legacy_i'' {
+            * stata-dev-ignore: capture-rc — best-effort restore of caller's legacy S_E_* global during teardown
             capture mata: st_global(st_local("_legacy"), st_local("_old_legacy_" + st_local("_legacy_i")))
         }
         else capture macro drop `_legacy'

@@ -1,4 +1,4 @@
-*! stacktab Version 1.2.5  2026/12/16
+*! stacktab Version 1.2.6  2026/12/27
 *! Assemble multi-sheet composite Excel tables from source blocks
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -90,13 +90,13 @@ program define stacktab, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -134,21 +134,11 @@ program define stacktab, rclass
             display as error "spacing() must be nonnegative"
             exit 198
         }
-        * These options are parsed asis: peel one outer layer of compound
-        * (`"..."') or plain quotes. copy local and macval() keep the text
-        * literal, so a title or note holding a local-macro reference or a
-        * $word is never expanded.
+        * These options are parsed asis: trim outer blanks and peel one
+        * balanced outer quoting layer in Mata (no 2,045-byte limit, and
+        * leaves "A" vs "B" intact).
         foreach opt in title note csv markdown latex {
-            local _sq_v : copy local `opt'
-            local _sq_n = strlen(`"`macval(_sq_v)'"')
-            if `_sq_n' >= 4 & substr(`"`macval(_sq_v)'"', 1, 2) == char(96) + char(34) & ///
-                substr(`"`macval(_sq_v)'"', -2, 2) == char(34) + char(39) {
-                local `opt' = substr(`"`macval(_sq_v)'"', 3, `_sq_n' - 4)
-            }
-            else if `_sq_n' >= 2 & substr(`"`macval(_sq_v)'"', 1, 1) == char(34) & ///
-                substr(`"`macval(_sq_v)'"', -1, 1) == char(34) {
-                local `opt' = substr(`"`macval(_sq_v)'"', 2, `_sq_n' - 2)
-            }
+            mata: st_local("`opt'", _stacktab_unquote(st_local("`opt'")))
         }
         _tabtools_validate_outputs "using" `"`macval(using)'"' "" ///
             `"`macval(csv)'"' `"`macval(markdown)'"' `"`macval(latex)'"'
@@ -335,13 +325,17 @@ program define stacktab, rclass
             if `"`cellrange'"' != "" local _num_r0 = `row_lo'
             local _num_need 0
             capture mata: st_local("_num_need", strofreal(_stacktab_num_need()))
+            local _num_need_rc = _rc
+            if `_num_need_rc' exit `_num_need_rc'
             if "`_num_need'" == "1" {
                 tempfile _num_book
                 capture copy `"`using'"' `"`_num_book'.xlsx"', replace
-                if !_rc {
-                    capture mata: _stacktab_num_cells(st_local("_num_book") + ".xlsx", st_local("bsh"), `_num_r0')
-                }
+                local _num_copy_rc = _rc
+                if `_num_copy_rc' exit `_num_copy_rc'
+                capture mata: _stacktab_num_cells(st_local("_num_book") + ".xlsx", st_local("bsh"), `_num_r0')
+                local _num_cell_rc = _rc
                 capture erase `"`_num_book'.xlsx"'
+                if `_num_cell_rc' exit `_num_cell_rc'
             }
 
             * Apply row range filter if rows given but no cellrange
@@ -670,17 +664,9 @@ program define stacktab, rclass
                 if `_disp_ren_rc' exit `_disp_ren_rc'
             }
             if `"`macval(note)'"' != "" {
-                local _con_rest `"`macval(note)'"'
-                while `"`macval(_con_rest)'"' != "" {
-                    local _con_at = strpos(`"`macval(_con_rest)'"', " \ ")
-                    if `_con_at' == 0 {
-                        noisily display as text `"`macval(_con_rest)'"'
-                        local _con_rest ""
-                    }
-                    else {
-                        noisily display as text substr(`"`macval(_con_rest)'"', 1, `_con_at' - 1)
-                        local _con_rest = substr(`"`macval(_con_rest)'"', `_con_at' + 3, .)
-                    }
+                mata: _stacktab_note_paras("note", "_con_p_", "_con_n")
+                forvalues _ci = 1/`_con_n' {
+                    noisily display as text `"`macval(_con_p_`_ci')'"'
                 }
             }
         }
@@ -2371,13 +2357,20 @@ void _stacktab_num_cells(string scalar file, string scalar sheet, real scalar r0
     }
     B.close_book()
     if (!ok) return
+    // Widen all target string columns before storing any column so a recast
+    // failure cannot leave a half-updated dataset.
     for (j = 1; j <= k; j++) {
         L = max(strlen(N[., j]))
         vt = st_vartype(j)
         if (vt != "strL") {
             w = strtoreal(substr(vt, 4, .))
-            if (L > w) stata("quietly recast str" + strofreal(L) + " " + vars[j])
+            if (L > w) {
+                if (L <= 2045) stata("quietly recast str" + strofreal(L) + " " + vars[j])
+                else stata("quietly recast strL " + vars[j])
+            }
         }
+    }
+    for (j = 1; j <= k; j++) {
         st_sstore(., vars[j], N[., j])
     }
 }
@@ -2444,6 +2437,32 @@ program define _stacktab_frames, rclass
             local fontsize = `fontsize'
         }
 
+        * Resolve digits() for numeric-column formatting (puttab will also
+        * validate digits(), but pre-formatted strL columns need the resolved
+        * precision here so digits() is honored).
+        local _sf_digits = -1
+        if `"`digits'"' != "" {
+            local _dtrim = strtrim(`"`digits'"')
+            capture confirm number `_dtrim'
+            if _rc {
+                display as error "option digits() incorrectly specified"
+                exit 198
+            }
+            if `_dtrim' != floor(`_dtrim') {
+                display as error "option digits() incorrectly specified"
+                exit 198
+            }
+            if `_dtrim' < 0 | `_dtrim' > 6 {
+                display as error "digits() must be between 0 and 6"
+                exit 198
+            }
+            local _sf_digits = floor(`_dtrim')
+        }
+        else if "$TABTOOLS_DIGITS" != "" {
+            capture confirm integer number $TABTOOLS_DIGITS
+            if !_rc & inrange($TABTOOLS_DIGITS, 0, 6) local _sf_digits = $TABTOOLS_DIGITS
+        }
+
         * ----- parse frames(name ["label"] [\ ...]) -----
         local _spec : copy local frames
         local _nf 0
@@ -2451,7 +2470,7 @@ program define _stacktab_frames, rclass
             local _spec = strtrim(`"`macval(_spec)'"')
             gettoken _fname _spec : _spec, parse(" \")
             if `"`_fname'"' == "\" {
-                display as error "frames(): empty entry; give name [\"label\"] between separators"
+                display as error `"frames(): empty entry; give name ["label"] between separators"'
                 exit 198
             }
             capture confirm name `_fname'
@@ -2583,7 +2602,7 @@ program define _stacktab_frames, rclass
                     local _vl : value label `_v'
                     local _fmt : format `_v'
                     quietly gen strL `_t`_j'' = ""
-                    mata: _stacktab_frames_fmt("`_v'", "`_t`_j''", "`_vl'", "`_fmt'")
+                    mata: _stacktab_frames_fmt("`_v'", "`_t`_j''", "`_vl'", "`_fmt'", `_sf_digits')
                 }
                 else quietly gen strL `_t`_j'' = `_v'
             }
@@ -2653,17 +2672,78 @@ end
 
 version 17.0
 capture mata: mata drop _stacktab_frames_fmt()
+capture mata: mata drop _stacktab_unquote()
+capture mata: mata drop _stacktab_note_paras()
 local _tt_ms0 = c(matastrict)
 mata:
 mata set matastrict on
 
-// A numeric column as text: its value label where one maps, else its
-// display format; missing is blank.
+string scalar _stacktab_unquote(string scalar raw)
+{
+    string scalar s, ch
+    real scalar n, i, depth
+
+    s = strtrim(raw)
+    n = strlen(s)
+    if (n >= 4 & substr(s, 1, 2) == char(96) + char(34) & substr(s, n - 1, 2) == char(34) + char(39)) {
+        depth = 0
+        for (i = 1; i <= n - 1; i++) {
+            if (substr(s, i, 2) == char(96) + char(34)) {
+                depth++
+                i++
+            }
+            else if (substr(s, i, 2) == char(34) + char(39)) {
+                depth--
+                if (depth == 0 & i + 1 < n) return(s)
+                i++
+            }
+        }
+        if (depth == 0) return(substr(s, 3, n - 4))
+        return(s)
+    }
+    if (n >= 2 & substr(s, 1, 1) == char(34) & substr(s, n, 1) == char(34)) {
+        for (i = 2; i <= n - 1; i++) {
+            ch = substr(s, i, 1)
+            if (ch == char(34)) return(s)
+        }
+        return(substr(s, 2, n - 2))
+    }
+    return(s)
+}
+
+void _stacktab_note_paras(string scalar src_local, string scalar out_prefix,
+    string scalar count_local)
+{
+    string scalar rest, piece
+    real scalar pos, k
+
+    rest = st_local(src_local)
+    k = 0
+    while (rest != "") {
+        pos = strpos(rest, " " + char(92) + " ")
+        if (pos == 0) {
+            piece = rest
+            rest = ""
+        }
+        else {
+            piece = substr(rest, 1, pos - 1)
+            rest = substr(rest, pos + 3, .)
+        }
+        k++
+        st_local(out_prefix + strofreal(k), piece)
+    }
+    st_local(count_local, strofreal(k))
+}
+
+// A numeric column as text: its value label where one maps, else digits()
+// (when explicitly specified for non-date values) or its display format;
+// missing is blank.
 void _stacktab_frames_fmt(string scalar src, string scalar dst,
-    string scalar vl, string scalar fmt)
+    string scalar vl, string scalar fmt, real scalar digits)
 {
     real colvector v
     string colvector out, mapped
+    string scalar usefmt
     real scalar i, isdate
 
     v = st_data(., src)
@@ -2674,13 +2754,16 @@ void _stacktab_frames_fmt(string scalar src, string scalar dst,
     }
     // negative-zero cleanup ("-0.00" -> "0.00") is for numbers only: on a
     // date/time display it strips a separator ("12-00" -> "1200")
-    isdate = regexm(fmt, "^%-?t")
+    isdate = regexm(fmt, "^%-?[td]")
+    usefmt = fmt
+    if (!isdate & digits >= 0) {
+        usefmt = "%32." + strofreal(digits) + "f"
+    }
     for (i = 1; i <= rows(v); i++) {
         if (mapped[i] != "") out[i] = mapped[i]
         else if (v[i] < .) {
-            out[i] = strofreal(v[i], fmt)
-            if (!isdate) out[i] = ustrregexra(out[i], "-(?=[0.,]+\z)", "")
-            out[i] = strtrim(out[i])
+            out[i] = strtrim(strofreal(v[i], usefmt))
+            if (!isdate) out[i] = ustrregexra(out[i], "^-(?=[0.,]+\z)", "")
         }
     }
     st_sstore(., dst, out)

@@ -1,4 +1,4 @@
-*! _tabtools_xlsx_apply_styles Version 1.2.5  2026/12/16
+*! _tabtools_xlsx_apply_styles Version 1.2.6  2026/12/27
 *! Apply compact Excel style rules to an open Mata xl() workbook
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -38,9 +38,9 @@ program define _tabtools_xlsx_apply_styles, rclass
         * so xl() never appends a style record per styled cell (the reason a
         * large table used to run for minutes and then hit the style-record
         * ceiling).  Row heights, column widths and merges still go through xl().
-        mata: _tt_xlsx_apply_styles(`book', `"`macval(sheet)'"', st_matrix("`rules'"), ///
-            `"`font'"', `"`altfont'"', `"`color1'"', `"`color2'"', `"`color3'"', ///
-            `"`color4'"', "`defer'" != "")
+        mata: _tt_xlsx_apply_styles(`book', st_local("sheet"), st_matrix("`rules'"), ///
+            st_local("font"), st_local("altfont"), st_local("color1"), st_local("color2"), ///
+            st_local("color3"), st_local("color4"), "`defer'" != "")
 
         return scalar n_rules = `_n_rules'
         return scalar n_cols = `_n_cols'
@@ -103,14 +103,15 @@ void _tt_xlsx_apply_styles(
             break
         }
     }
+    b.set_sheet(sheet)
+
+    // Validate every input rule before mutating the workbook or queueing,
+    // so an invalid rule leaves nothing half-applied and nothing queued.
+    for (i = 1; i <= rows(rules); i++) _tt_xlsx_style_validate(rules, i, colors)
 
     // Multi-paragraph footnotes (" \ " separates paragraphs): one row per
     // paragraph, each carrying the footnote row's own styling.
     rules = _tt_xlsx_fn_paragraphs(b, rules)
-
-    // Validate every rule before any is applied or queued, so an invalid
-    // rule leaves nothing half-applied and nothing queued.
-    for (i = 1; i <= rows(rules); i++) _tt_xlsx_style_validate(rules, i, colors)
 
     fname = defer ? b.query("filename") : ""
     qsel = J(rows(rules), 1, 0)
@@ -459,6 +460,11 @@ real matrix _tt_xlsx_fn_paragraphs(class xl scalar b, real matrix rules)
     src = J(0, cols(rules), .)
     for (i = 1; i <= rows(rules); i++) {
         if (rules[i, 1] == 13 | rules[i, 1] == 8) continue
+        if (rules[i, 1] == 9 & rules[i, 2] == R & rules[i, 3] == R) {
+            rules[i, 2] = R + n - 1
+            rules[i, 3] = R + n - 1
+            continue
+        }
         if (rules[i, 2] <= R & rules[i, 3] >= R) src = src \ rules[i, .]
     }
     add = J(0, cols(rules), .)

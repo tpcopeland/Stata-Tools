@@ -227,6 +227,7 @@ capture noisily {
     quietly regtab, frame(`display') eplotframe(`analytic') noint digits(6) pdp(8) highpdp(8)
     frame `analytic': quietly count if label=="precise" & rowtype=="effect"
     assert r(N)==1
+    * hand derivation: exact DGP slope on a in replace y = ... + .12345678912345*a above
     frame `analytic': assert !missing(estimate) & abs(estimate-.12345678912345)<1e-14 if label=="precise" & rowtype=="effect"
     frame drop `display' `analytic'
 

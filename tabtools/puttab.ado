@@ -1,4 +1,4 @@
-*! puttab Version 1.2.5  2026/12/16
+*! puttab Version 1.2.6  2026/12/27
 *! Style an in-memory table (current data, a frame, or a matrix) as one Excel sheet
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -80,7 +80,11 @@ program define puttab, rclass
         local options ""
         local 0 : copy local _pt_cmdline
         if `"`_pt_srcframe'"' != "" {
-            confirm name `_pt_srcframe'
+            capture confirm name `_pt_srcframe'
+            if _rc | wordcount(`"`_pt_srcframe'"') != 1 {
+                noisily display as error "frame() must name one valid Stata frame"
+                exit 198
+            }
             capture confirm frame `_pt_srcframe'
             if _rc {
                 noisily display as error "frame `_pt_srcframe' not found"
@@ -184,13 +188,13 @@ program define puttab, rclass
         * Auto-load shared helper programs
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -326,6 +330,11 @@ program define puttab, rclass
                 exit 198
             }
             local nformat "%`=regexs(1)'32.`=regexs(2)'`=regexs(3)'"
+            capture confirm numeric format `nformat'
+            if _rc {
+                noisily display as error "nformat() must be a valid %f or %g numeric format such as %12.0fc"
+                exit 198
+            }
         }
 
         * ----- shared formatting / colors -----
@@ -365,7 +374,11 @@ program define puttab, rclass
         }
         else if `"`frame'"' != "" {
             local _framename = strtrim(subinstr(`"`frame'"', char(34), "", .))
-            confirm name `_framename'
+            capture confirm name `_framename'
+            if _rc | wordcount(`"`_framename'"') != 1 {
+                noisily display as error "frame() must name one valid Stata frame"
+                exit 198
+            }
             capture confirm frame `_framename'
             if _rc {
                 noisily display as error "frame `_framename' not found"
@@ -652,7 +665,7 @@ program define puttab, rclass
                 if strtrim(`"`macval(totalrow)'"') != "" {
                     tempvar _sc_trvar
                     quietly gen byte `_sc_trvar' = 0
-                    capture noisily quietly replace `_sc_trvar' = 1 if (`totalrow')
+                    capture noisily quietly replace `_sc_trvar' = 1 if (`macval(totalrow)')
                     if _rc {
                         local _sc_rc = _rc
                         noisily display as error "totalrow() must be an expression true for the total rows"
@@ -917,6 +930,9 @@ program define puttab, rclass
             foreach _r in `_pt_hrows' `_pt_phrows' `_pt_ihrows' {
                 local _md_bold "`_md_bold' `=`_data_start' + `_r' - 1'"
             }
+            foreach _r of local boldrows {
+                local _md_bold "`_md_bold' `=`_data_start' + `_r' - 1'"
+            }
             local _md_boldopt ""
             if "`_md_bold'" != "" local _md_boldopt "boldrows(`_md_bold')"
             * GFM tables have one header row, so a spanning label is folded
@@ -943,7 +959,7 @@ program define puttab, rclass
                 noisily display as error "Failed to export Markdown to `markdown'"
                 exit `_md_rc'
             }
-            if `_sess_md' _tabtools_set_sinks mddone
+            if `_sess_md' _tabtools_set_sinks mddone, session
             local _ret_markdown `"`markdown'"'
             local _ret_markdown_rows = r(n_rows)
             local _ret_markdown_cols = r(n_cols)
@@ -998,7 +1014,7 @@ program define puttab, rclass
                 noisily display as error "Failed to export LaTeX to `latex'"
                 exit `_tex_rc'
             }
-            if `_sess_tex' _tabtools_set_sinks texdone
+            if `_sess_tex' _tabtools_set_sinks texdone, session
             local _ret_latex `"`latex'"'
             local _ret_latex_rows = r(n_rows)
             local _ret_latex_cols = r(n_cols)
@@ -1183,6 +1199,19 @@ program define puttab, rclass
                     (2, `_xr', `_xr', 2, `_xK', 0, 1, 0, 0)
             }
 
+            * ===== zebra striping over data rows (before panel headers so headershade wins) =====
+            * Built in one step: appending a row per stripe is quadratic in
+            * the number of data rows.
+            if "`zebra'" != "" & `=`_x_data_start' + 1' <= `_x_last_data' {
+                tempname _pt_zr
+                mata: `_pt_zr' = `=`_x_data_start' + 1' :+ 2 :* (0::floor((`_x_last_data' - `=`_x_data_start' + 1') / 2))
+                mata: st_matrix("`_rules'", st_matrix("`_rules'") \ ///
+                    (J(rows(`_pt_zr'), 1, 7), `_pt_zr', `_pt_zr', J(rows(`_pt_zr'), 1, 2), ///
+                    J(rows(`_pt_zr'), 1, `_xK'), J(rows(`_pt_zr'), 1, 0), ///
+                    J(rows(`_pt_zr'), 1, -2), J(rows(`_pt_zr'), 2, 0)))
+                mata: mata drop `_pt_zr'
+            }
+
             * ===== panel() heading rows: bold and ruled above, not merged
             * (the heading sits in the row-label column, the other cells stay
             * blank); panelheader() rows: bold with a rule below (shaded with
@@ -1218,18 +1247,6 @@ program define puttab, rclass
                 }
             }
 
-            * ===== zebra striping over data rows =====
-            * Built in one step: appending a row per stripe is quadratic in
-            * the number of data rows.
-            if "`zebra'" != "" & `=`_x_data_start' + 1' <= `_x_last_data' {
-                mata: _tt_zr = `=`_x_data_start' + 1' :+ 2 :* (0::floor((`_x_last_data' - `=`_x_data_start' + 1') / 2))
-                mata: st_matrix("`_rules'", st_matrix("`_rules'") \ ///
-                    (J(rows(_tt_zr), 1, 7), _tt_zr, _tt_zr, J(rows(_tt_zr), 1, 2), ///
-                    J(rows(_tt_zr), 1, `_xK'), J(rows(_tt_zr), 1, 0), ///
-                    J(rows(_tt_zr), 1, -2), J(rows(_tt_zr), 2, 0)))
-                mata: mata drop _tt_zr
-            }
-
             * ===== footnote row (column B onward, smaller italic) =====
             * The merge (rule 14) spans columns B.._xK. A one-column table
             * has _xK = 2, where it merged B#:B# with itself: a single-cell
@@ -1251,8 +1268,6 @@ program define puttab, rclass
 
             * ===== write the sheet and apply the styling =====
             local _sink "xlsx"
-            * Session workbook: the first write since tabtools set starts it over.
-            if `_sess_xlsx' _tabtools_set_sinks xlsxstart
             _tabtools_xlsx_write using `"`using'"', sheet(`"`macval(sheet)'"') book(`_xlsx_book')
             local _book_open = 1
             local _xlsx_written = 1
@@ -1332,7 +1347,11 @@ program define puttab, rclass
             * a failed sheet write printed its hint in _tabtools_xlsx_write;
             * a failure after it (styling, closing the book) needs its own
             if "`_sink'" == "xlsx" & `_xlsx_written' {
-                capture noisily _tabtools_export_hint `"`using'"'
+                capture program list _tabtools_export_hint
+                if !_rc {
+                    capture noisily _tabtools_export_hint `"`using'"'
+                    local _hint_rc = _rc
+                }
             }
             else if "`_sink'" == "markdown" {
                 noisily display as error "Hint: check that the Markdown file's directory exists and the file is writable"

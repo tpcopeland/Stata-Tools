@@ -1,4 +1,4 @@
-*! ratetab Version 1.2.5  2026/12/16
+*! ratetab Version 1.2.6  2026/12/27
 *! Events, person-time and incidence rates (CI) by grouping variables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -58,13 +58,13 @@ program define ratetab, rclass
         * _tabtools_st_timescale)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -81,7 +81,7 @@ program define ratetab, rclass
             SMALLcells(string) NOSMALLcells CFormat(string) DIGits(string) ///
             PYDigits(integer 0) PYScale(string) SEP(string) ///
             OUTLabels(string) EXPLabels(string) UNITlabel(string) PTUnit(string) ///
-            ZEROCells(string) MASKtext(string) EXCLUDEMasked SAVing(string asis) *]
+            ZEROCells(string) MASKtext(string) EXCLUDEMasked SAVing(string asis) RATERATIO *]
 
         * An empty smallcells() (smallcells( ), smallcells(`k') with k
         * undefined) reads as absent to syntax; refuse it (r(198)) rather
@@ -132,18 +132,9 @@ program define ratetab, rclass
         * grouping variables partition one sample, so the groups it would
         * compare are levels of different variables over overlapping
         * observations: neither the ratio nor its interval means anything.
-        * stratetab declares rateratio in lower case, so only the full word
-        * reaches it; the scan below matches exactly that word, each option
-        * with its parenthesized argument bound as one token (a title()
-        * holding the word is not the option). It sets no other local:
-        * a second syntax call would clear varlist, if and in.
-        local _rt_rr 0
-        local _rt_rest : copy local options
-        while `"`macval(_rt_rest)'"' != "" {
-            gettoken _rt_tok _rt_rest : _rt_rest, bind
-            if `"`macval(_rt_tok)'"' == "rateratio" local _rt_rr 1
-        }
-        if `_rt_rr' {
+        * Detected directly via ratetab's syntax statement so adjacent syntax
+        * such as title(Rates)rateratio cannot bypass refusal.
+        if "`rateratio'" != "" {
             display as error "ratetab: rateratio is not available"
             display as error "  stratetab's rate ratio compares independent exposure groups; ratetab's grouping"
             display as error "  variables split one sample, so it would divide rates of overlapping groups"
@@ -155,7 +146,8 @@ program define ratetab, rclass
         **# Source of events and person-time
         local _st 0
         if "`events'" == "" & "`exposure'" == "" {
-            if `"`: char _dta[_dta]'"' != "st" {
+            capture st_is 2 analysis
+            if _rc {
                 display as error "ratetab: give events() and exposure(), or stset the data"
                 exit 119
             }
@@ -207,9 +199,9 @@ program define ratetab, rclass
             }
         }
         local _pt_noun "person-years"
-        if `"`ptunit'"' != "" local _pt_noun `"person-`ptunit'"'
+        if `"`macval(ptunit)'"' != "" local _pt_noun `"person-`macval(ptunit)'"'
         local _pt_opt ""
-        if `"`ptunit'"' != "" local _pt_opt `"ptunit(`"`ptunit'"')"'
+        if `"`macval(ptunit)'"' != "" local _pt_opt `"ptunit(`"`macval(ptunit)'"')"'
         if `level' == -1 local level = c(level)
         if `level' < 10 | `level' > 99.99 {
             display as error "level() must be between 10 and 99.99"
@@ -478,7 +470,7 @@ program define ratetab, rclass
                     local _fv : char _dta[st_bd]
                     local _lab ""
                     if "`_fv'" != "" capture local _lab : variable label `_fv'
-                    if `"`_lab'"' == "" local _lab "Events"
+                    if `"`macval(_lab)'"' == "" local _lab "Events"
                 }
                 else {
                     local _lab : variable label `_en'
@@ -695,7 +687,7 @@ program define ratetab, rclass
                     restore
                     drop `_grp' `_lo' `_hi'
                 }
-                local _files `"`_files' `_tf'"'
+                local _files `"`_files' "`_tf'""'
             }
         }
         matrix colnames `_est' = outcome group level events persontime rate lb ub
@@ -718,11 +710,11 @@ program define ratetab, rclass
         local _zc_opt ""
         if "`zerocells'" != "" local _zc_opt = "zerocells(`zerocells'" + cond(`_zc_pt', ", persontime", "") + ")"
         local _mt_opt ""
-        if `"`masktext'"' != "" local _mt_opt `"masktext(`"`masktext'"')"'
+        if `"`macval(masktext)'"' != "" local _mt_opt `"masktext(`"`macval(masktext)'"')"'
         capture noisily stratetab, using(`_files') outcomes(`n_out') ///
             outlabels(`"`macval(outlabels)'"') explabels(`"`macval(explabels)'"') level(`level') ///
-            ratescale(`per') unitlabel(`"`unitlabel'"') pydigits(`pydigits') ///
-            `_pt_opt' `_fmt_opt' `macval(_sep_opt)' `_sc_opt' `_zc_opt' `_mt_opt' `macval(options)'
+            ratescale(`per') unitlabel(`"`macval(unitlabel)'"') pydigits(`pydigits') ///
+            `macval(_pt_opt)' `_fmt_opt' `macval(_sep_opt)' `_sc_opt' `_zc_opt' `macval(_mt_opt)' `macval(options)'
         local _st_rc = _rc
         * read what is needed before return add hands r() over
         local _sc_used = r(smallcells)
@@ -739,11 +731,11 @@ program define ratetab, rclass
         }
 
         **# Returns and the methods sentence
-        local _m "Incidence rates per `unitlabel' `_pt_noun' with `level'% confidence intervals"
-        if "`_ci'" == "exact" local _m "`_m' from exact Poisson limits for the event count"
-        if "`_ci'" == "poisson" local _m "`_m' from the quadratic approximation to the Poisson log likelihood for the log rate"
+        local _m `"Incidence rates per `macval(unitlabel)' `macval(_pt_noun)' with `level'% confidence intervals"'
+        if "`_ci'" == "exact" local _m `"`macval(_m)' from exact Poisson limits for the event count"'
+        if "`_ci'" == "poisson" local _m `"`macval(_m)' from the quadratic approximation to the Poisson log likelihood for the log rate"'
         if "`_ci'" == "cluster" {
-            local _m "`_m' from one Poisson model per grouping variable with an indicator per level, person-time as exposure and variance clustered on `_clusvar'"
+            local _m `"`macval(_m)' from one Poisson model per grouping variable with an indicator per level, person-time as exposure and variance clustered on `_clusvar'"'
             forvalues _g = 1/`n_grp' {
                 local _gv : word `_g' of `varlist'
                 forvalues _o = 1/`n_out' {
@@ -751,19 +743,19 @@ program define ratetab, rclass
                     if !missing(`_G') display as text "(ratetab: `_gv': " as result `_G' as text " clusters of `_clusvar')"
                 }
             }
-            local _m "`_m' (cluster counts in r(clusters))"
+            local _m `"`macval(_m)' (cluster counts in r(clusters))"'
         }
-        if `_n_maskfit' local _m "`_m'; levels with 1 to `=`_dmin' - 1' events were left out of the clustered fit and have no interval"
-        if `_n_zero' & "`zerocells'" == "" local _m "`_m'; cells with no events show the exact upper limit"
-        if `_n_zero' & "`zerocells'" != "" & !`_zc_pt' local _m "`_m'; cells with no events are printed without a count or rate"
-        if `_n_zero' & "`zerocells'" != "" & `_zc_pt' local _m "`_m'; cells with no events are printed without a count, person-time or rate"
-        if `_n_nopt' local _m "`_m'; levels with no person-time for an outcome have no rate and are left empty"
-        if "`_st_fw'" != "" local _m "`_m'; events and person-time are weighted by the stset frequency weight `_st_fw'"
+        if `_n_maskfit' local _m `"`macval(_m)'; levels with 1 to `=`_dmin' - 1' events were left out of the clustered fit and have no interval"'
+        if `_n_zero' & "`zerocells'" == "" local _m `"`macval(_m)'; cells with no events show the exact upper limit"'
+        if `_n_zero' & "`zerocells'" != "" & !`_zc_pt' local _m `"`macval(_m)'; cells with no events are printed without a count or rate"'
+        if `_n_zero' & "`zerocells'" != "" & `_zc_pt' local _m `"`macval(_m)'; cells with no events are printed without a count, person-time or rate"'
+        if `_n_nopt' local _m `"`macval(_m)'; levels with no person-time for an outcome have no rate and are left empty"'
+        if "`_st_fw'" != "" local _m `"`macval(_m)'; events and person-time are weighted by the stset frequency weight `_st_fw'"'
         local _mtxt "<`_sc_used'"
-        if `"`masktext'"' != "" local _mtxt `"`masktext'"'
-        if `_sc_used' > 0 local _m "`_m'; cells with 1 to `=`_sc_used' - 1' events are shown as `_mtxt' with their person-time and rate withheld"
-        local _m "`_m'."
-        return local methods `"`_m'"'
+        if `"`macval(masktext)'"' != "" local _mtxt : copy local masktext
+        if `_sc_used' > 0 local _m `"`macval(_m)'; cells with 1 to `=`_sc_used' - 1' events are shown as `macval(_mtxt)' with their person-time and rate withheld"'
+        local _m `"`macval(_m)'."'
+        return local methods `"`macval(_m)'"'
         return local ci_method "`_ci'"
         if "`_clusvar'" != "" {
             return local cluster "`_clusvar'"
@@ -835,7 +827,7 @@ program define ratetab, rclass
                 label variable level_label "Level"
                 label variable events "Events"
                 label variable persontime "Person-time (divided by pyscale())"
-                label variable rate "Rate per `unitlabel' person-time"
+                label variable rate `"Rate per `macval(unitlabel)' person-time"'
                 label variable lb "Lower `level'% limit of the rate"
                 label variable ub "Upper `level'% limit of the rate"
                 label variable masked "1 if printed masked (1 to smallcells()-1 events)"
@@ -858,20 +850,20 @@ program define ratetab, rclass
                         local _gfmt : format `_gv'
                         local _gvl : value label `_gv'
                         local _gvarlab : variable label `_gv'
-                        local _gvlfile ""
+                        local _gvl_ok 0
                         if "`_gvl'" != "" {
                             capture label list `_gvl'
-                            if !_rc {
-                                tempfile _gvlfile
-                                quietly label save `_gvl' using `"`_gvlfile'"', replace
-                            }
+                            if !_rc local _gvl_ok 1
                         }
                     }
                     if `_gstr' quietly gen `_gtype' `_sn' = ""
                     else quietly gen `_gtype' `_sn' = .
                     label variable `_sn' `"`macval(_gvarlab)'"'
-                    if `"`_gvlfile'"' != "" {
-                        quietly run `"`_gvlfile'"'
+                    if `_gvl_ok' {
+                        tempname _vl_vals _vl_text
+                        frame `_work': mata: st_vlload("`_gvl'", `_vl_vals'=., `_vl_text'="")
+                        mata: st_vlmodify("`_gvl'", `_vl_vals', `_vl_text')
+                        mata: mata drop `_vl_vals' `_vl_text'
                         label values `_sn' `_gvl'
                     }
                     * after label values, which widens a numeric format

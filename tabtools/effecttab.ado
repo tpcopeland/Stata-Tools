@@ -1,4 +1,4 @@
-*! effecttab Version 1.2.5  2026/12/16
+*! effecttab Version 1.2.6  2026/12/27
 *! Format treatment effects and margins results for Excel export
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -68,7 +68,7 @@ program define effecttab, rclass
 	* Auto-load shared helper programs if not already in memory
 	capture _tabtools_helpers_ready
 	if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+	if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
 	* (a session can hold an older _tabtools_common.ado's programs: run,
 	* so discard keeps them; this release's Mata must be there too)
 	if _rc {
@@ -76,7 +76,7 @@ program define effecttab, rclass
 		if _rc == 0 {
 			run "`r(fn)'"
 			capture _tabtools_helpers_ready
-			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+			if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
 			if _rc {
 				display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
 				exit 111
@@ -182,7 +182,7 @@ program define effecttab, rclass
 				exit 198
 			}
 			capture confirm name `_eplotframe_name'
-			if _rc {
+			if _rc | wordcount(`"`_eplotframe_name'"') != 1 {
 				noisily display as error "eplotframe() must start with a valid Stata frame name"
 				exit 198
 			}
@@ -208,7 +208,7 @@ program define effecttab, rclass
 					local _fr_rest : subinstr local _fr_rest "," "", all
 					local _fr_rest = lower(strtrim(`"`_fr_rest'"'))
 				capture confirm name `_displayframe_name'
-				if _rc {
+				if _rc | wordcount(`"`_displayframe_name'"') != 1 {
 					noisily display as error "frame() must start with a valid Stata frame name"
 						exit 198
 					}
@@ -230,6 +230,11 @@ program define effecttab, rclass
 				exit 198
 			}
 				foreach _dest in _displayframe_name _eplotframe_name {
+					if `"``_dest''"' != "" & ///
+						`"``_dest''"' == "default" {
+						noisily display as error "output frames cannot replace the default frame"
+						exit 198
+					}
 					if `"``_dest''"' != "" & ///
 						`"``_dest''"' == `"`c(frame)'"' {
 						noisily display as error "output frames cannot replace the current frame"
@@ -564,7 +569,7 @@ quietly {
 			if "`_et_k'" == "" local _et_k 0
 			forvalues _i = 1/`_et_k' {
 				mata: st_local("_et_lv", st_global("s(level`_i')"))
-				if !inlist("`_et_lv'", "cmd", "cmdline", "stat") continue
+				if !inlist("`_et_lv'", "cmd", "cmdline", "stat", "tvar") continue
 				local ++_et_rl_n
 				local _et_rl_present `_et_rl_present' `_et_lv'
 				mata: st_local("_et_rl_lbl_`_et_rl_n'", st_global("s(label`_i')"))
@@ -575,18 +580,19 @@ quietly {
 			}
 		}
 		capture {
-			collect layout (cmdset) (result[cmd cmdline stat])
+			collect layout (cmdset) (result[cmd cmdline stat tvar])
 		}
 			if _rc == 0 {
 				preserve
 				* stata-dev-ignore: capture-rc — _rc is consumed by the "if _rc" on the first statement after the closing brace
 				capture {
 					_tabtools_collect_render, type(meta) rowdim(cmdset) ///
-						results(cmd cmdline stat) dropempty
+						results(cmd cmdline stat tvar) dropempty
 
 					local _meta_col_cmd ""
 					local _meta_col_cmdline ""
 					local _meta_col_stat ""
+					local _meta_col_tvar ""
 				ds
 				local _meta_allvars `r(varlist)'
 				foreach _v of local _meta_allvars {
@@ -594,6 +600,7 @@ quietly {
 					if "`_hdr'" == "cmd" local _meta_col_cmd "`_v'"
 					if "`_hdr'" == "cmdline" local _meta_col_cmdline "`_v'"
 					if "`_hdr'" == "stat" local _meta_col_stat "`_v'"
+					if "`_hdr'" == "tvar" local _meta_col_tvar "`_v'"
 				}
 
 				if "`_meta_col_cmd'" != "" {
@@ -606,6 +613,8 @@ quietly {
 						* collected with the fit; empty for margins
 						local collect_stat_`_m' ""
 						if "`_meta_col_stat'" != "" local collect_stat_`_m' = lower(strtrim(`_meta_col_stat'[`_r']))
+						local collect_tvar_`_m' ""
+						if "`_meta_col_tvar'" != "" local collect_tvar_`_m' = strtrim(`_meta_col_tvar'[`_r'])
 					}
 				}
 			}
@@ -641,13 +650,21 @@ quietly {
 			else if "`_collect_kind'" != "`_kind'" local _collect_kind_mixed = 1
 
             if "`_kind'" == "teffects" {
-                * Keep identifier case: only command classification is lowercase.
-                if !regexm(`"`_cmdline'"', "^[^ ]+[ ]+[^ ]+[ ]+\([^)]*\)[ ]+\(([^)]*)\)") {
+                * Prefer e(tvar) stored in the collection (always exact and
+                * unabbreviated, works with prefixes and nested parens). Fall
+                * back to a balanced-parenthesis scan of cmdline only if absent.
+                local _model_tvar `"`collect_tvar_`_m''"'
+                if "`_model_tvar'" == "" {
+                    mata: st_local("_model_tvar", _tt_eff_tvar(st_local("_cmdline")))
+                    if "`_model_tvar'" != "" {
+                        capture unab _model_tvar_u : `_model_tvar'
+                        if !_rc & `: word count `_model_tvar_u'' == 1 local _model_tvar "`_model_tvar_u'"
+                    }
+                }
+                if "`_model_tvar'" == "" {
                     noisily display as error "Could not identify the collected treatment variable"
                     exit 198
                 }
-                local _tblock = strtrim(regexs(1))
-                gettoken _model_tvar _tblock_rest : _tblock, parse(" ,")
                 local _teffects_tvars : list _teffects_tvars | _model_tvar
             }
 		}
@@ -753,12 +770,12 @@ quietly {
             local _lab_base "`_base'"
             foreach _part in lev base {
                 if "`_`_part''" == "" continue
-                if `"`tlabels'"' != "" {
-                    local _rest `"`tlabels'"'
-                    while `"`_rest'"' != "" {
+                if `"`macval(tlabels)'"' != "" {
+                    local _rest : copy local tlabels
+                    while `"`macval(_rest)'"' != "" {
                         gettoken _val _rest : _rest
                         gettoken _lab _rest : _rest
-                        if "`_val'" == "`_`_part''" & `"`macval(_lab)'"' != "" ///
+                        if `"`macval(_val)'"' == "`_`_part''" & `"`macval(_lab)'"' != "" ///
                             local _lab_`_part' : copy local _lab
                     }
                 }
@@ -794,6 +811,10 @@ quietly {
     * equation's values overwrite the other's in every sink.
     if "`full'" != "" {
         capture quietly collect levelsof coleq
+        if _rc == 0 & `: word count `s(levels)'' > 1 local _et_eqrows 1
+    }
+    else if "`type'" == "margins" {
+        capture quietly collect levelsof _predict
         if _rc == 0 & `: word count `s(levels)'' > 1 local _et_eqrows 1
     }
 
@@ -1146,7 +1167,16 @@ quietly {
 		* effect() exactly as typed (quotes and backticks included), stored
 		* through Mata so it is never re-read as macro or string syntax.
 		if !`_from_matrix' {
+			local _eff_len = strlen(`"`macval(effect)'"')
 			forvalues _ec = 1(3)`n' {
+				if `_eff_len' > 0 {
+					local _ct : type c`_ec'
+					local _cw = cond("`_ct'" == "strL", 2046, real(substr("`_ct'", 4, .)))
+					if `_eff_len' > `_cw' {
+						if `_eff_len' <= 2045 quietly recast str`_eff_len' c`_ec'
+						else quietly recast strL c`_ec'
+					}
+				}
 				mata: st_sstore(2, "c`_ec'", st_local("effect"))
 			}
 		}
@@ -1183,7 +1213,15 @@ quietly {
 			exit 198
 		}
 		forvalues _mi = 1/`_mdl_n' {
-			mata: st_sstore(1, "c`=(`_mi' - 1) * 3 + 1'", `_mdl'[`_mi'])
+			local _mc = (`_mi' - 1) * 3 + 1
+			mata: st_local("_mlen", strofreal(strlen(`_mdl'[`_mi'])))
+			local _ct : type c`_mc'
+			local _cw = cond("`_ct'" == "strL", 2046, real(substr("`_ct'", 4, .)))
+			if `_mlen' > `_cw' {
+				if `_mlen' <= 2045 quietly recast str`_mlen' c`_mc'
+				else quietly recast strL c`_mc'
+			}
+			mata: st_sstore(1, "c`_mc'", `_mdl'[`_mi'])
 		}
 		* Fewer names than models: the models after the last name take the
 		* "Model #" header (regtab's rule) rather than an empty one.
@@ -1422,20 +1460,20 @@ quietly {
 				capture confirm variable _omit_type`_model_ix'
 				if _rc == 0 local _omit_ok = 1
 				if !`_from_matrix' & `_omit_ok' {
-					replace c`i' = `"`refcat'"' ///
+					replace c`i' = `"`macval(refcat)'"' ///
 						if _omit_type`_model_ix' == "base" & _n >= 3
-					replace c`i' = `"`omitlabel'"' ///
+					replace c`i' = `"`macval(omitlabel)'"' ///
 						if _omit_type`_model_ix' == "omit" & _n >= 3
-					replace c`i' = `"`emptylabel'"' ///
+					replace c`i' = `"`macval(emptylabel)'"' ///
 						if _omit_type`_model_ix' == "empty" & _n >= 3
-					replace c`i' = `"`refcat'"' ///
+					replace c`i' = `"`macval(refcat)'"' ///
 						if inlist(_omit_type`_model_ix', "", "mixed") ///
-						& real(c`i'z) == 0 ///
+						& _eplot_est`_model_ix' == 0 ///
 						& (strtrim(c`=`i'+1') == "" | ///
 						strpos(lower(strtrim(c`=`i'+1')), "base") > 0) & _n >= 3
 				}
 				else if !`_from_matrix' {
-					replace c`i' = `"`refcat'"' if real(c`i'z) == 0 ///
+					replace c`i' = `"`macval(refcat)'"' if _eplot_est`_model_ix' == 0 ///
 						& (strtrim(c`=`i'+1') == "" | ///
 						strpos(lower(strtrim(c`=`i'+1')), "base") > 0) & _n >= 3
 				}
@@ -1450,7 +1488,7 @@ quietly {
                     & _n >= 3
             }
             replace _constraint`_model_ix' = "base" ///
-                if _constraint`_model_ix' == "" & real(c`i'z) == 0 ///
+                if _constraint`_model_ix' == "" & _eplot_est`_model_ix' == 0 ///
                 & (strtrim(c`=`i'+1') == "" | ///
                     strpos(lower(strtrim(c`=`i'+1')), "base") > 0) & _n >= 3
         }
@@ -1657,38 +1695,52 @@ quietly {
 	* =========================================================================
 	* ADD CUSTOM ROWS (addrow option)
 	* =========================================================================
-	if `"`addrow'"' != "" {
-		local _ar_rest `"`addrow'"'
-		while `"`_ar_rest'"' != "" {
-			local _bs_pos = strpos(`"`_ar_rest'"', "\")
+	if `"`macval(addrow)'"' != "" {
+		local _ar_rest : copy local addrow
+		while `"`macval(_ar_rest)'"' != "" {
+			local _bs_pos = strpos(`"`macval(_ar_rest)'"', "\")
 			if `_bs_pos' > 0 {
-				local _ar_chunk = substr(`"`_ar_rest'"', 1, `_bs_pos' - 1)
-				local _ar_rest = substr(`"`_ar_rest'"', `_bs_pos' + 1, .)
+				local _ar_chunk = substr(`"`macval(_ar_rest)'"', 1, `_bs_pos' - 1)
+				local _ar_rest = substr(`"`macval(_ar_rest)'"', `_bs_pos' + 1, .)
 			}
 			else {
-				local _ar_chunk `"`_ar_rest'"'
+				local _ar_chunk : copy local _ar_rest
 				local _ar_rest ""
 			}
-			local _ar_chunk = strtrim(`"`_ar_chunk'"')
-			if `"`_ar_chunk'"' == "" continue
+			local _ar_chunk = strtrim(`"`macval(_ar_chunk)'"')
+			if `"`macval(_ar_chunk)'"' == "" continue
 
 			gettoken _ar_label _ar_vals : _ar_chunk
-			_tabtools_strip_outer_quotes, text(`"`_ar_label'"')
-			local _ar_label `"`r(text)'"'
 
 			local curr_n = _N
 			set obs `=`curr_n'+1'
-			replace A = `"`_ar_label'"' in `=`curr_n'+1'
+			local _al_len = strlen(`"`macval(_ar_label)'"')
+			local _at : type A
+			local _aw = cond("`_at'" == "strL", 2046, real(substr("`_at'", 4, .)))
+			if `_al_len' > `_aw' {
+				if `_al_len' <= 2045 quietly recast str`_al_len' A
+				else quietly recast strL A
+			}
+			mata: st_sstore(`=`curr_n'+1', "A", st_local("_ar_label"))
 
 			local _ar_m = 0
-			local _ar_vals = strtrim(`"`_ar_vals'"')
-			while `"`_ar_vals'"' != "" {
+			local _ar_vals = strtrim(`"`macval(_ar_vals)'"')
+			while `"`macval(_ar_vals)'"' != "" {
 				gettoken _ar_v _ar_vals : _ar_vals
 				local _ar_m = `_ar_m' + 1
 				local col = (`_ar_m' - 1) * 3 + 1
-				if `col' <= `n' {
-					replace c`col' = `"`_ar_v'"' in `=`curr_n'+1'
+				if `col' > `n' {
+					noisily display as error "addrow() supplies `_ar_m' values but the table holds `=`n'/3' models"
+					exit 198
 				}
+				local _av_len = strlen(`"`macval(_ar_v)'"')
+				local _ct : type c`col'
+				local _cw = cond("`_ct'" == "strL", 2046, real(substr("`_ct'", 4, .)))
+				if `_av_len' > `_cw' {
+					if `_av_len' <= 2045 quietly recast str`_av_len' c`col'
+					else quietly recast strL c`col'
+				}
+				mata: st_sstore(`=`curr_n'+1', "c`col'", st_local("_ar_v"))
 			}
 		}
 	}
@@ -2352,6 +2404,7 @@ program define _tabtools_collect_atmatrix, rclass
 end
 
 capture mata: mata drop _tt_collect_atmatrix()
+capture mata: mata drop _tt_eff_tvar()
 mata:
 void _tt_collect_atmatrix(string scalar path, string scalar matname)
 {
@@ -2473,5 +2526,47 @@ void _tt_collect_atmatrix(string scalar path, string scalar matname)
     }
     if (rows(stats) < nrow) stats = stats \ J(nrow - rows(stats), 1, "")
     if (rows(stats)) st_local("_at_stats", invtokens(stats[|1 \ nrow|]', "|"))
+}
+
+// Extract the treatment variable from a teffects cmdline by finding the
+// second top-level parenthesized model block after "teffects <subcmd>".
+string scalar _tt_eff_tvar(string scalar cmdline)
+{
+    string scalar s, blk
+    string rowvector toks
+    real scalar p, i, n, depth, nblk, start, ch
+
+    // stata-dev-ignore: identity-fold — locates the keyword "teffects" only; treatment variable name is sliced from raw cmdline
+    p = strpos(strlower(cmdline), "teffects")
+    if (p == 0) return("")
+    s = substr(cmdline, p, .)
+    n = strlen(s)
+    depth = 0
+    nblk = 0
+    start = 0
+    blk = ""
+    for (i = 1; i <= n; i++) {
+        ch = ascii(substr(s, i, 1))
+        if (ch == 40) {
+            if (depth == 0) {
+                nblk++
+                if (nblk == 2) start = i + 1
+            }
+            depth++
+        }
+        else if (ch == 41 & depth > 0) {
+            depth--
+            if (depth == 0 & nblk == 2 & start > 0) {
+                blk = strtrim(substr(s, start, i - start))
+                break
+            }
+        }
+    }
+    if (blk == "") return("")
+    p = strpos(blk, ",")
+    if (p > 0) blk = strtrim(substr(blk, 1, p - 1))
+    toks = tokens(blk)
+    if (cols(toks) < 1) return("")
+    return(toks[1])
 }
 end

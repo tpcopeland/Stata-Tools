@@ -1,4 +1,4 @@
-*! _tabtools_collect_render Version 1.2.5  2026/12/16
+*! _tabtools_collect_render Version 1.2.6  2026/12/27
 *! Render selected collect layouts from collect save .stjson into current dataset
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -13,6 +13,7 @@ program define _tabtools_collect_render, rclass
         syntax , TYPE(string) ROWDIM(string) RESULTS(string) ///
             [ROWLevels(string) COLDIM(string) COLLevels(string) SEP(string) DROPEmpty FACTORParents OMITMap ROWKeys PARENTKeys UNIQUEKeys EQLevels(string)]
 
+        local type = lower(strtrim("`type'"))
         if "`rowkeys'" != "" & "`type'" != "main" {
             noisily display as error "rowkeys requires type(main)"
             exit 198
@@ -21,7 +22,6 @@ program define _tabtools_collect_render, rclass
             noisily display as error "parentkeys requires rowkeys"
             exit 198
         }
-        local type = lower(strtrim("`type'"))
         if !inlist("`type'", "meta", "stats", "main", "icc", "desctab", "raw") {
             noisily display as error "type() must be meta, stats, main, icc, desctab, or raw"
             exit 198
@@ -157,63 +157,9 @@ program define _tabtools_collect_render, rclass
 
         * desctab must filter totals and missing categories by raw collect
         * identity, never by rendered labels such as "Total" or "Missing".
-        * Attach row flags as hidden variables and column flags as variable
-        * characteristics while the raw dimension locals are still available.
+        * Row keys and flags were posted directly from Mata during rendering;
+        * attach column flags as variable characteristics here.
         if "`type'" == "desctab" {
-            quietly generate strL _tt_row_key = ""
-            quietly generate byte _tt_row_total = 0
-            quietly generate byte _tt_row_missing = 0
-            local _header_n = cond(`"`coldim'"' == "", 2, 4)
-            local _raw_next = 1
-            if _N > `_header_n' {
-                forvalues _obs = `=`_header_n'+1'/`=_N' {
-                    mata: st_local("_display", st_sdata(`_obs', "A"))
-                    local _matched = 0
-                    if `_raw_next' <= `_row_n' {
-                        forvalues _ri = `_raw_next'/`_row_n' {
-                            local _q = `_ri' - 1
-                            forvalues _d = `_row_dim_n'(-1)1 {
-                                local _dn = `_tt_row_dim_`_d'_n'
-                                local _pi = mod(`_q', `_dn') + 1
-                                local _q = floor(`_q' / `_dn')
-                                local _ri_lev_`_d' `"`_tt_row_dim_`_d'_level_`_pi''"'
-                                local _ri_lab_`_d' : copy local _tt_row_dim_`_d'_label_`_pi'
-                            }
-                            local _raw_key ""
-                            local _raw_label ""
-                            local _raw_total = 0
-                            local _raw_missing = 0
-                            forvalues _d = 1/`_row_dim_n' {
-                                local _dim `"`_tt_row_dim_`_d''"'
-                                local _lev `"`_ri_lev_`_d''"'
-                                local _lab : copy local _ri_lab_`_d'
-                                if `_d' == 1 {
-                                    local _raw_key `"`_dim'[`_lev']"'
-                                    local _raw_label : copy local _lab
-                                }
-                                else {
-                                    local _raw_key `"`_raw_key'#`_dim'[`_lev']"'
-                                    local _raw_label `"`macval(_raw_label)' > `macval(_lab)'"'
-                                }
-                                if `"`_lev'"' == ".m" local _raw_total = 1
-                            }
-                            forvalues _d = 1/`_row_dim_n' {
-                                local _lev `"`_ri_lev_`_d''"'
-                                if `"`_lev'"' != ".m" & regexm(`"`_lev'"', "^[.][a-z]?$") local _raw_missing = 1
-                            }
-                            mata: st_local("_same", strofreal(st_local("_display") == st_local("_raw_label")))
-                            if !`_matched' & `_same' {
-                                quietly replace _tt_row_key = `"`_raw_key'"' in `_obs'
-                                quietly replace _tt_row_total = `_raw_total' in `_obs'
-                                quietly replace _tt_row_missing = `_raw_missing' in `_obs'
-                                local _raw_next = `_ri' + 1
-                                local _matched = 1
-                            }
-                        }
-                    }
-                }
-            }
-
             quietly ds A _tt_row_key _tt_row_total _tt_row_missing, not
             local _data_vars `r(varlist)'
             local _data_pos = 0
@@ -286,44 +232,50 @@ program define _tt_collect_dim_locals, rclass
         exit 198
     }
 
-    if `"`levels'"' == "" {
+    local _explicit_levels = (`"`levels'"' != "")
+    if !`_explicit_levels' {
         quietly collect levelsof `dim'
-        local levels `s(levels)'
+        local levels `"`s(levels)'"'
     }
     else {
         local levels `"`levels'"'
     }
-    local _ordered_levels ""
-    local _total_levels ""
+    * Tokenize levels preserving multi-word quoted levels and original string
+    * spellings (e.g. "0.5" stays "0.5", never round-tripped to ".5"). Re-sort
+    * purely numeric levels numerically only when levels() was not explicitly
+    * supplied by the caller.
+    local _n_ord = 0
+    local _n_tot = 0
     local _all_numeric = 1
-    foreach _lev of local levels {
-        if "`_lev'" == ".m" local _total_levels "`_total_levels' `_lev'"
+    local _rem : copy local levels
+    while `: length local _rem' {
+        gettoken _lev _rem : _rem
+        if `"`macval(_lev)'"' == ".m" {
+            local ++_n_tot
+            local _tot_`_n_tot' `"`macval(_lev)'"'
+        }
         else {
-            local _ordered_levels "`_ordered_levels' `_lev'"
-            if missing(real("`_lev'")) local _all_numeric = 0
+            local ++_n_ord
+            local _ord_`_n_ord' `"`macval(_lev)'"'
+            if missing(real(`"`macval(_lev)'"')) local _all_numeric = 0
         }
     }
-    * collect levelsof returns levels in string order ("1 10 11 2 ..."), so a
-    * numeric dimension such as cmdset with 10+ levels would misalign the
-    * rendered columns against models() labels and addrow() values. Re-sort
-    * purely numeric levels numerically.
-    if `_all_numeric' & `"`_ordered_levels'"' != "" {
-        local _n_num : word count `_ordered_levels'
-        tempname _lev_mat
-        matrix `_lev_mat' = J(`_n_num', 1, .)
-        forvalues _i = 1/`_n_num' {
-            local _lev : word `_i' of `_ordered_levels'
-            matrix `_lev_mat'[`_i', 1] = real("`_lev'")
-        }
-        mata: st_matrix("`_lev_mat'", sort(st_matrix("`_lev_mat'"), 1))
-        local _sorted_levels ""
-        forvalues _i = 1/`_n_num' {
-            local _val = `_lev_mat'[`_i', 1]
-            local _sorted_levels "`_sorted_levels' `_val'"
-        }
-        local _ordered_levels "`_sorted_levels'"
+    if !`_explicit_levels' & `_all_numeric' & `_n_ord' > 1 {
+        mata: _tt_collect_sort_ord(`_n_ord')
     }
-    local levels = strtrim("`_ordered_levels' `_total_levels'")
+    local n = `_n_ord' + `_n_tot'
+    local _out_levels ""
+    forvalues _i = 1/`_n_ord' {
+        local _lv_`_i' : copy local _ord_`_i'
+        if strpos(`"`macval(_lv_`_i')'"', " ") local _out_levels `"`macval(_out_levels)' "`macval(_lv_`_i')'""'
+        else local _out_levels `"`macval(_out_levels)' `macval(_lv_`_i')'"'
+    }
+    forvalues _i = 1/`_n_tot' {
+        local _idx = `_n_ord' + `_i'
+        local _lv_`_idx' : copy local _tot_`_i'
+        local _out_levels `"`macval(_out_levels)' `macval(_lv_`_idx')'"'
+    }
+    local levels = strtrim(`"`macval(_out_levels)'"')
 
     * C1 (codex audit 2026-09-26): collect label list hands back each
     * label as typed; it is copied and compared in Mata and returned with
@@ -340,20 +292,19 @@ program define _tt_collect_dim_locals, rclass
         }
     }
 
-    local n : word count `levels'
     forvalues i = 1/`n' {
-        local lev : word `i' of `levels'
+        local lev : copy local _lv_`i'
         local lab ""
         forvalues j = 1/`k' {
-            if `"`_map_level_`j''"' == `"`lev'"' local lab : copy local _map_label_`j'
+            if `"`macval(_map_level_`j')'"' == `"`macval(lev)'"' local lab : copy local _map_label_`j'
         }
-        if `"`macval(lab)'"' == "" local lab `"`lev'"'
-        return local level_`i' `"`lev'"'
+        if `"`macval(lab)'"' == "" local lab : copy local lev
+        return local level_`i' `"`macval(lev)'"'
         return local label_`i' `"`macval(lab)'"'
     }
 
     return scalar n = `n'
-    return local levels `"`levels'"'
+    return local levels `"`macval(levels)'"'
     return local dimlabel `"`macval(dimlabel)'"'
     }
     local _rc_outer = _rc
@@ -401,6 +352,8 @@ end
 
 version 17.0
 capture mata: mata drop _tt_collect_render_mata()
+capture mata: mata drop _tt_collect_sort_ord()
+capture mata: mata drop _tt_collect_has_frag()
 capture mata: mata drop _tt_collect_items()
 capture mata: mata drop _tt_collect_scan()
 capture mata: mata drop _tt_collect_filter_results()
@@ -465,6 +418,7 @@ void _tt_collect_render_mata(
 {
     string matrix items, out
     string colvector rawkeys, rawparents
+    real colvector rawtot, rawmis
     string rowvector equations
     real colvector eqkeep
     real scalar ei, ej
@@ -506,7 +460,7 @@ void _tt_collect_render_mata(
     }
     else if (type == "desctab") {
         out = _tt_collect_render_desctab(index, items, rowdim, coldim, sep,
-            row_n, col_n, res_n)
+            row_n, col_n, res_n, rawkeys, rawtot, rawmis)
     }
     else if (type == "raw") {
         out = _tt_collect_render_raw(index, items, rowdim, coldim, sep,
@@ -519,6 +473,15 @@ void _tt_collect_render_mata(
     if (rows(out) == 0 | cols(out) == 0) _error(2000)
     if (omitmap) _tt_collect_omit_locals(items, coldim, col_n)
     _tt_collect_post(out)
+    if (type == "desctab") {
+        if (rows(rawkeys) != rows(out)) _error(459)
+        (void) st_addvar("strL", "_tt_row_key")
+        (void) st_addvar("byte", "_tt_row_total")
+        (void) st_addvar("byte", "_tt_row_missing")
+        st_sstore(., "_tt_row_key", rawkeys)
+        st_store(., "_tt_row_total", rawtot)
+        st_store(., "_tt_row_missing", rawmis)
+    }
     if (type == "main" & st_local("rowkeys") != "") {
         if (rows(rawkeys) != rows(out)) _error(459)
         (void) st_addvar("strL", "_raw_colname")
@@ -1126,7 +1089,10 @@ string matrix _tt_collect_render_desctab(
     string scalar sep,
     real scalar row_n,
     real scalar col_n,
-    real scalar res_n)
+    real scalar res_n,
+    string colvector rawkeys,
+    real colvector rawtot,
+    real colvector rawmis)
 {
     string matrix out
     string scalar rowlev, rowlab, clev, clab, rlev, rlab, val
@@ -1136,11 +1102,14 @@ string matrix _tt_collect_render_desctab(
     col_dim_n = strtoreal(st_local("_tt_col_dim_n"))
     if (row_dim_n > 1 | col_dim_n > 1) {
         return(_tt_collect_render_desc_multi(index, items, coldim, sep,
-            row_n, col_n, res_n))
+            row_n, col_n, res_n, rawkeys, rawtot, rawmis))
     }
 
     if (coldim == "") {
         out = J(row_n + 2, 1 + res_n, "")
+        rawkeys = J(row_n + 2, 1, "")
+        rawtot = J(row_n + 2, 1, 0)
+        rawmis = J(row_n + 2, 1, 0)
         for (k = 1; k <= res_n; k++) {
             out[1, k + 1] = st_local("_tt_res_label_" + strofreal(k))
         }
@@ -1160,11 +1129,17 @@ string matrix _tt_collect_render_desctab(
             if (kept) {
                 rowout++
                 out[rowout, 1] = rowlab
+                rawkeys[rowout] = rowdim + "[" + rowlev + "]"
+                rawtot[rowout] = (rowlev == ".m")
+                rawmis[rowout] = (rowlev != ".m" & regexm(rowlev, "^[.][a-z]?$"))
             }
         }
     }
     else {
         out = J(row_n + 4, 1 + col_n * res_n, "")
+        rawkeys = J(row_n + 4, 1, "")
+        rawtot = J(row_n + 4, 1, 0)
+        rawmis = J(row_n + 4, 1, 0)
         c = 1
         for (j = 1; j <= col_n; j++) {
             clab = st_local("_tt_col_label_" + strofreal(j))
@@ -1196,11 +1171,19 @@ string matrix _tt_collect_render_desctab(
             if (kept) {
                 rowout++
                 out[rowout, 1] = rowlab
+                rawkeys[rowout] = rowdim + "[" + rowlev + "]"
+                rawtot[rowout] = (rowlev == ".m")
+                rawmis[rowout] = (rowlev != ".m" & regexm(rowlev, "^[.][a-z]?$"))
             }
         }
     }
 
-    if (rowout < rows(out)) out = out[|1, 1 \ rowout, cols(out)|]
+    if (rowout < rows(out)) {
+        out = out[|1, 1 \ rowout, cols(out)|]
+        rawkeys = rawkeys[|1 \ rowout|]
+        rawtot = rawtot[|1 \ rowout|]
+        rawmis = rawmis[|1 \ rowout|]
+    }
     return(out)
 }
 
@@ -1211,12 +1194,15 @@ string matrix _tt_collect_render_desc_multi(
     string scalar sep,
     real scalar row_n,
     real scalar col_n,
-    real scalar res_n)
+    real scalar res_n,
+    string colvector rawkeys,
+    real colvector rawtot,
+    real colvector rawmis)
 {
     string matrix out
     string rowvector rowdims, rowlevels, rowlabels, coldims, collevels, collabels
-    string scalar clev, clab, rlev, val
-    real scalar row_dim_n, col_dim_n, i, j, k, c, rowout, kept
+    string scalar clev, clab, rlev, val, rkey
+    real scalar row_dim_n, col_dim_n, i, j, k, c, d, rowout, kept, rtot, rmis
 
     row_dim_n = strtoreal(st_local("_tt_row_dim_n"))
     col_dim_n = strtoreal(st_local("_tt_col_dim_n"))
@@ -1225,6 +1211,9 @@ string matrix _tt_collect_render_desc_multi(
 
     if (coldim == "") {
         out = J(row_n + 2, 1 + res_n, "")
+        rawkeys = J(row_n + 2, 1, "")
+        rawtot = J(row_n + 2, 1, 0)
+        rawmis = J(row_n + 2, 1, 0)
         for (k = 1; k <= res_n; k++) {
             out[1, k + 1] = st_local("_tt_res_label_" + strofreal(k))
         }
@@ -1244,6 +1233,18 @@ string matrix _tt_collect_render_desc_multi(
             if (kept) {
                 rowout++
                 out[rowout, 1] = _tt_collect_join_labels(rowlabels, row_dim_n)
+                rkey = ""
+                rtot = 0
+                rmis = 0
+                for (d = 1; d <= row_dim_n; d++) {
+                    if (d == 1) rkey = rowdims[d] + "[" + rowlevels[d] + "]"
+                    else rkey = rkey + "#" + rowdims[d] + "[" + rowlevels[d] + "]"
+                    if (rowlevels[d] == ".m") rtot = 1
+                    else if (regexm(rowlevels[d], "^[.][a-z]?$")) rmis = 1
+                }
+                rawkeys[rowout] = rkey
+                rawtot[rowout] = rtot
+                rawmis[rowout] = rmis
             }
         }
     }
@@ -1251,6 +1252,9 @@ string matrix _tt_collect_render_desc_multi(
         if (col_dim_n <= 0) _error(198)
         coldims = _tt_collect_col_dims(col_dim_n)
         out = J(row_n + 4, 1 + col_n * res_n, "")
+        rawkeys = J(row_n + 4, 1, "")
+        rawtot = J(row_n + 4, 1, 0)
+        rawmis = J(row_n + 4, 1, 0)
         c = 1
         for (j = 1; j <= col_n; j++) {
             collabels = _tt_collect_col_labels(j, col_dim_n)
@@ -1283,12 +1287,63 @@ string matrix _tt_collect_render_desc_multi(
             if (kept) {
                 rowout++
                 out[rowout, 1] = _tt_collect_join_labels(rowlabels, row_dim_n)
+                rkey = ""
+                rtot = 0
+                rmis = 0
+                for (d = 1; d <= row_dim_n; d++) {
+                    if (d == 1) rkey = rowdims[d] + "[" + rowlevels[d] + "]"
+                    else rkey = rkey + "#" + rowdims[d] + "[" + rowlevels[d] + "]"
+                    if (rowlevels[d] == ".m") rtot = 1
+                    else if (regexm(rowlevels[d], "^[.][a-z]?$")) rmis = 1
+                }
+                rawkeys[rowout] = rkey
+                rawtot[rowout] = rtot
+                rawmis[rowout] = rmis
             }
         }
     }
 
-    if (rowout < rows(out)) out = out[|1, 1 \ rowout, cols(out)|]
+    if (rowout < rows(out)) {
+        out = out[|1, 1 \ rowout, cols(out)|]
+        rawkeys = rawkeys[|1 \ rowout|]
+        rawtot = rawtot[|1 \ rowout|]
+        rawmis = rawmis[|1 \ rowout|]
+    }
     return(out)
+}
+
+void _tt_collect_sort_ord(real scalar n)
+{
+    string colvector raw
+    real colvector num, o
+    real scalar i
+
+    raw = J(n, 1, "")
+    num = J(n, 1, .)
+    for (i = 1; i <= n; i++) {
+        raw[i] = st_local("_ord_" + strofreal(i))
+        num[i] = strtoreal(raw[i])
+    }
+    o = order(num, 1)
+    for (i = 1; i <= n; i++) {
+        st_local("_ord_" + strofreal(i), raw[o[i]])
+    }
+}
+
+real scalar _tt_collect_has_frag(string scalar key, string scalar frag)
+{
+    real scalar b
+    string scalar padded, qfrag
+
+    padded = "#" + key + "#"
+    if (strpos(padded, "#" + frag + "#") > 0) return(1)
+    b = strpos(frag, "[")
+    if (b > 0 & substr(frag, strlen(frag), 1) == "]") {
+        qfrag = substr(frag, 1, b) + char(96) + char(34) +
+            substr(frag, b + 1, strlen(frag) - b - 1) + char(34) + char(39) + "]"
+        if (strpos(padded, "#" + qfrag + "#") > 0) return(1)
+    }
+    return(0)
 }
 
 string scalar _tt_collect_item(
@@ -1314,12 +1369,12 @@ string scalar _tt_collect_item(
         ok = 1
         for (j = 1; j <= cols(dims); j++) {
             frag = _tt_collect_frag(dims[j], levels[j])
-            if (strpos(key, frag) == 0) {
+            if (!_tt_collect_has_frag(key, frag)) {
                 ok = 0
                 break
             }
         }
-        if (result != "" & strpos(key, _tt_collect_frag("result", result)) == 0) ok = 0
+        if (result != "" & !_tt_collect_has_frag(key, _tt_collect_frag("result", result))) ok = 0
         if (ok) return(items[i, 2])
     }
 
@@ -1342,12 +1397,12 @@ string scalar _tt_collect_sum_items(
         ok = 1
         for (j = 1; j <= cols(dims); j++) {
             frag = _tt_collect_frag(dims[j], levels[j])
-            if (strpos(key, frag) == 0) {
+            if (!_tt_collect_has_frag(key, frag)) {
                 ok = 0
                 break
             }
         }
-        if (result != "" & strpos(key, _tt_collect_frag("result", result)) == 0) ok = 0
+        if (result != "" & !_tt_collect_has_frag(key, _tt_collect_frag("result", result))) ok = 0
         if (!ok) continue
 
         val = subinstr(items[i, 2], ",", "", .)
@@ -1403,16 +1458,22 @@ string scalar _tt_collect_lookup_key(
 
 string scalar _tt_collect_key_fragment(string scalar key, string scalar dim)
 {
-    string scalar needle
-    real scalar p, q
+    string scalar padded, needle, inner
+    real scalar p, q, ilen
 
-    needle = dim + "["
-    p = strpos(key, needle)
+    padded = "#" + key + "#"
+    needle = "#" + dim + "["
+    p = strpos(padded, needle)
     if (p == 0) return("")
-    q = p + strlen(needle)
-    while (q <= strlen(key) & substr(key, q, 1) != "]") q++
-    if (q > strlen(key)) return("")
-    return(substr(key, p, q - p + 1))
+    q = strpos(substr(padded, p + strlen(needle), .), "]#")
+    if (q == 0) return("")
+    inner = substr(padded, p + strlen(needle), q - 1)
+    ilen = strlen(inner)
+    if (ilen >= 4 & substr(inner, 1, 2) == char(96) + char(34) &
+        substr(inner, ilen - 1, 2) == char(34) + char(39)) {
+        inner = substr(inner, 3, ilen - 4)
+    }
+    return(dim + "[" + inner + "]")
 }
 
 string rowvector _tt_collect_dim_tokens(string scalar dims)

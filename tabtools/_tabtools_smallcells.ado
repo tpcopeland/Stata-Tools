@@ -1,4 +1,4 @@
-*! _tabtools_smallcells Version 1.2.5  2026/12/16
+*! _tabtools_smallcells Version 1.2.6  2026/12/27
 *! Exact-disclosure suppression engine for tabtools count blocks
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -460,14 +460,20 @@ real scalar _ttsc_run(
         for (j = 1; j <= nc; j++) {
             if (sensitive[i, j] & counts[i, j] > 0 & counts[i, j] < k) state[i, j] = 1
             else if (exact[i, j]) state[i, j] = 0
-            else if (lower[i, j]) state[i, j] = (counts[i, j] == 0 ? 0 : 3)
+            else if (lower[i, j]) {
+                if (counts[i, j] > 0 & counts[i, j] < k) return(-1)
+                state[i, j] = (counts[i, j] == 0 ? 0 : 3)
+            }
         }
     }
     rowstate = J(nr, 1, -1)
     for (i = 1; i <= nr; i++) {
         if (rowsensitive[i] & rowtotals[i] > 0 & rowtotals[i] < k) rowstate[i] = 1
         else if (rowexact[i]) rowstate[i] = 0
-        else if (rowlower[i]) rowstate[i] = (rowtotals[i] == 0 ? 0 : 3)
+        else if (rowlower[i]) {
+            if (rowtotals[i] > 0 & rowtotals[i] < k) return(-1)
+            rowstate[i] = (rowtotals[i] == 0 ? 0 : 3)
+        }
     }
     colstate = J(1, nc, -1)
     for (j = 1; j <= nc; j++) {
@@ -692,10 +698,10 @@ real scalar _ttsc_primary(
     rt = rowsum(counts)
     ct = colsum(counts)
     g = sum(counts)
-    mask = exact :* (counts :> 0) :* (counts :< k)
-    rowmask = rowexact :* (rt :> 0) :* (rt :< k)
-    colmask = colexact :* (ct :> 0) :* (ct :< k)
-    totalmask = grandexact & g > 0 & g < k
+    mask = (exact :& sensitive) :* (counts :> 0) :* (counts :< k)
+    rowmask = (rowexact :& rowsensitive) :* (rt :> 0) :* (rt :< k)
+    colmask = (colexact :& colsensitive) :* (ct :> 0) :* (ct :< k)
+    totalmask = (grandexact & grandsensitive) & g > 0 & g < k
 
     st_matrix(mask_name, mask)
     st_matrix(rowmask_name, rowmask)

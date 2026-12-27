@@ -1,4 +1,4 @@
-*! crosstab Version 1.2.5  2026/12/16
+*! crosstab Version 1.2.6  2026/12/27
 *! Cross-tabulation with association measures
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -34,13 +34,13 @@ capture noisily {
     * Auto-load shared helper programs
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
     if _rc {
         capture findfile _tabtools_common.ado
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
             if _rc {
                 display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -965,7 +965,7 @@ capture noisily {
         local _ret_markdown_rows = r(n_rows)
         local _ret_markdown_cols = r(n_cols)
         noisily display as text "Markdown exported to `markdown'"
-        if `_sess_md' _tabtools_set_sinks mddone
+        if `_sess_md' _tabtools_set_sinks mddone, session
     }
 
 **# LaTeX Export
@@ -993,7 +993,7 @@ capture noisily {
         local _ret_latex_rows = r(n_rows)
         local _ret_latex_cols = r(n_cols)
         noisily display as text "LaTeX exported to `latex'"
-        if `_sess_tex' _tabtools_set_sinks texdone
+        if `_sess_tex' _tabtools_set_sinks texdone, session
     }
 
 **# Frame Output
@@ -1028,8 +1028,7 @@ capture noisily {
     local _xlsx_ok 0
     if `_has_xlsx' {
         order title c*
-        if `_sess_xlsx' _tabtools_set_sinks xlsxstart
-        capture noisily _tabtools_xlsx_write using "`xlsx'", sheet(`"`macval(sheet)'"') book(`_xlsx_book')
+        capture noisily _tabtools_xlsx_write using `"`macval(xlsx)'"', sheet(`"`macval(sheet)'"') book(`_xlsx_book')
         if _rc {
             local _export_rc = _rc
             noisily display as error "Failed to export to `xlsx'"
@@ -1144,7 +1143,7 @@ capture noisily {
             * reusing one per distinct format, so collapse the pools here;
             * a workbook that keeps growing would otherwise reach Stata's
             * 65,536-record ceiling and fail with r(16147).
-            _tabtools_xlsx_compact_styles using "`xlsx'"
+            _tabtools_xlsx_compact_styles using `"`macval(xlsx)'"'
         }
         if _rc {
             local _format_rc = _rc
@@ -1155,19 +1154,19 @@ capture noisily {
             exit `_format_rc'
         }
         capture mata: mata drop `_xlsx_book'
-        capture confirm file "`xlsx'"
+        capture confirm file `"`macval(xlsx)'"'
         if _rc {
             noisily display as error "Export command succeeded but file not found"
             restore
             exit 601
         }
         local _xlsx_ok 1
-        noisily _tabtools_export_done using `"`xlsx'"', sheet(`"`macval(sheet)'"')
+        noisily _tabtools_export_done using `"`macval(xlsx)'"', sheet(`"`macval(sheet)'"')
     }
 
     restore
 
-    if "`open'" != "" & `_xlsx_ok' _tabtools_open_file "`xlsx'"
+    if "`open'" != "" & `_xlsx_ok' _tabtools_open_file `"`macval(xlsx)'"'
 
 **# Return Results
     return clear
@@ -1224,7 +1223,7 @@ capture noisily {
         return scalar latex_cols = `_ret_latex_cols'
     }
     if `_xlsx_ok' {
-        return local xlsx "`xlsx'"
+        return local xlsx `"`macval(xlsx)'"'
         return local sheet `"`macval(sheet)'"'
     }
     if `_sc_active' {

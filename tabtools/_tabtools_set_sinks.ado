@@ -1,4 +1,4 @@
-*! _tabtools_set_sinks Version 1.2.5  2026/12/16
+*! _tabtools_set_sinks Version 1.2.6  2026/12/27
 *! Resolve and track the session workbook/Markdown/LaTeX targets (tabtools set)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -67,11 +67,13 @@ program define _tabtools_set_sinks, nclass
             local _a "`mdappend'"
             local _t `"`latex'"'
             local _ta "`texappend'"
+            * stata-dev-ignore: ambient-fallback — resolve's documented contract is applying session defaults when the caller omitted an explicit sink
             if `"`_x'"' == "" & "`noxlsx'" == "" & `"$TABTOOLS_set_workbook"' != "" {
                 local _x `"$TABTOOLS_set_workbook"'
                 local _xs 1
                 display as text `"(tabtools: using session workbook "`_x'")"'
             }
+            * stata-dev-ignore: ambient-fallback — resolve's documented contract is applying session defaults when the caller omitted an explicit sink
             if `"`_m'"' == "" & `"$TABTOOLS_set_markdown"' != "" {
                 local _m `"$TABTOOLS_set_markdown"'
                 local _ms 1
@@ -84,6 +86,7 @@ program define _tabtools_set_sinks, nclass
                 local _how = cond("`_a'" == "mdappend", "append", "replace")
                 display as text `"(tabtools: using session Markdown "`_m'", `_how')"'
             }
+            * stata-dev-ignore: ambient-fallback — resolve's documented contract is applying session defaults when the caller omitted an explicit sink
             if `"`_t'"' == "" & `"$TABTOOLS_set_latex"' != "" {
                 local _t `"$TABTOOLS_set_latex"'
                 local _ts 1
@@ -105,8 +108,8 @@ program define _tabtools_set_sinks, nclass
             * write would erase the workbook holding that table. A write to
             * a session target is recorded (global TABTOOLS_written), and a
             * file recorded there is never erased by a later set of it.
-            syntax [, PATH(string)]
-            if `"`path'"' == "" local path `"$TABTOOLS_set_workbook"'
+            syntax [, PATH(string) SESSION]
+            if "`session'" != "" local path `"$TABTOOLS_set_workbook"'
             if `"`path'"' != "" {
                 local _hit = `"$TABTOOLS_set_workbook"' != ""
                 if `_hit' {
@@ -114,21 +117,25 @@ program define _tabtools_set_sinks, nclass
                         _tt_ss_abs(st_global("TABTOOLS_set_workbook"))))
                 }
                 mata: st_local("_wr", strofreal(_tt_ss_iswritten(st_local("path"))))
-                if `_hit' & "$TABTOOLS_set_workbook_fresh" == "1" {
-                    * xlsxdone: a writer that reads the workbook it writes
-                    * (stacktab) clears the flag after writing, never erases.
-                    if "`_action'" == "xlsxstart" & !`_wr' {
+                if "`_action'" == "xlsxstart" {
+                    if `_hit' & "$TABTOOLS_set_workbook_fresh" == "1" & !`_wr' {
                         capture confirm file `"$TABTOOLS_set_workbook"'
                         if !_rc erase `"$TABTOOLS_set_workbook"'
                     }
-                    global TABTOOLS_set_workbook_fresh 0
                 }
-                if `_hit' mata: _tt_ss_mark(st_local("path"))
+                else {
+                    * xlsxdone: mark the session workbook written and clear fresh
+                    * only after the write has succeeded.
+                    if `_hit' & "$TABTOOLS_set_workbook_fresh" == "1" {
+                        global TABTOOLS_set_workbook_fresh 0
+                    }
+                    if `_hit' mata: _tt_ss_mark(st_local("path"))
+                }
             }
         }
         else if "`_action'" == "mddone" {
-            syntax [, PATH(string)]
-            if `"`path'"' == "" local path `"$TABTOOLS_set_markdown"'
+            syntax [, PATH(string) SESSION]
+            if "`session'" != "" local path `"$TABTOOLS_set_markdown"'
             if `"`path'"' != "" {
                 local _hit = `"$TABTOOLS_set_markdown"' != ""
                 if `_hit' {
@@ -140,8 +147,8 @@ program define _tabtools_set_sinks, nclass
             }
         }
         else if "`_action'" == "texdone" {
-            syntax [, PATH(string)]
-            if `"`path'"' == "" local path `"$TABTOOLS_set_latex"'
+            syntax [, PATH(string) SESSION]
+            if "`session'" != "" local path `"$TABTOOLS_set_latex"'
             if `"`path'"' != "" {
                 local _hit = `"$TABTOOLS_set_latex"' != ""
                 if `_hit' {

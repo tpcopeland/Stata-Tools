@@ -1,4 +1,4 @@
-*! outtab Version 1.2.5  2026/12/16
+*! outtab Version 1.2.6  2026/12/27
 *! Binary outcomes by a binary exposure: events/N (%) per group and one ratio per model
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -36,13 +36,13 @@ program define outtab, rclass
         * Auto-load shared helper programs (_tabtools_smallcells_opt)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -74,7 +74,7 @@ program define outtab, rclass
             noisily display as error "xlsx() and excel() are synonyms; specify one"
             exit 198
         }
-        if `"`excel'"' != "" & `"`xlsx'"' == "" local xlsx `"`excel'"'
+        if `"`macval(excel)'"' != "" & `"`macval(xlsx)'"' == "" local xlsx : copy local excel
         * fontsize(): checked here, before any work; puttab range-checks it
         * again when it is forwarded. An integer -1 default read a typed
         * fontsize(-1) as "not given" at rc 0.
@@ -236,8 +236,8 @@ program define outtab, rclass
             exit 198
         }
         local _nl 0
-        if `"`modellabels'"' != "" {
-            local _rest `"`macval(modellabels)'"'
+        if `"`macval(modellabels)'"' != "" {
+            local _rest : copy local modellabels
             while `"`macval(_rest)'"' != "" {
                 gettoken _m _rest : _rest, parse("\") qed(_mq)
                 if `"`macval(_m)'"' == "\" & !`_mq' continue
@@ -256,8 +256,8 @@ program define outtab, rclass
         }
 
         **# Group labels: exposed (1) first, then comparator (0)
-        if `"`grouplabels'"' != "" {
-            local _rest `"`macval(grouplabels)'"'
+        if `"`macval(grouplabels)'"' != "" {
+            local _rest : copy local grouplabels
             local _ng 0
             while `"`macval(_rest)'"' != "" {
                 gettoken _m _rest : _rest, parse("\") qed(_mq)
@@ -415,6 +415,25 @@ program define outtab, rclass
                         if `"`_spec`_k''"' != "" {
                             _outtab_ccmark `_cc' `_spec`_k''
                         }
+                        * Also markout estimator-option variables (vce(cluster id),
+                        * cluster(id), offset(v), exposure(v), group(v)) so
+                        * missingness in those options is not misreported as
+                        * model-induced sample reduction (droptext).
+                        if `"`_eopt'"' != "" {
+                            local _eo_vars ""
+                            foreach _pat in "vce[ ]*\([ ]*cl[a-z]*[ ]+([A-Za-z_][A-Za-z0-9_]*)[ ]*\)" ///
+                                "cl[a-z]*[ ]*\([ ]*([A-Za-z_][A-Za-z0-9_]*)[ ]*\)" ///
+                                "off[a-z]*[ ]*\([ ]*([A-Za-z_][A-Za-z0-9_]*)[ ]*\)" ///
+                                "exp[a-z]*[ ]*\([ ]*([A-Za-z_][A-Za-z0-9_]*)[ ]*\)" ///
+                                "gr[a-z]*[ ]*\([ ]*([A-Za-z_][A-Za-z0-9_]*)[ ]*\)" {
+                                if ustrregexm(`"`_eopt'"', "(?i)`_pat'") {
+                                    local _ev = ustrregexs(1)
+                                    capture confirm variable `_ev', exact
+                                    if !_rc local _eo_vars "`_eo_vars' `_ev'"
+                                }
+                            }
+                            if "`_eo_vars'" != "" markout `_cc' `_eo_vars', strok
+                        }
                         quietly count if `_cc'
                         local _ncc = r(N)
                         local _fi = (`_ri' - 1) * `_K' + `_k'
@@ -570,8 +589,12 @@ program define outtab, rclass
 
         **# Sinks through puttab
         local _put_opts ""
-        if `"`csv'"' != "" local _put_opts `"`macval(_put_opts)' csv(`"`csv'"')"'
-        if `"`markdown'"' != "" local _put_opts `"`macval(_put_opts)' markdown(`"`markdown'"')"'
+        if `"`macval(csv)'"' != "" {
+            local _put_opts `"`macval(_put_opts)' csv(`"`macval(csv)'"')"'
+        }
+        if `"`macval(markdown)'"' != "" {
+            local _put_opts `"`macval(_put_opts)' markdown(`"`macval(markdown)'"')"'
+        }
         * mdappend without markdown() has never been an error: with a session
         * Markdown file (tabtools set markdown) puttab appends to it; with
         * none, it is dropped with a note rather than forwarded (puttab itself
@@ -580,16 +603,32 @@ program define outtab, rclass
             display as text "(outtab: mdappend ignored; no markdown() and no session Markdown file)"
             local mdappend ""
         }
-        if "`mdappend'" != "" local _put_opts `"`macval(_put_opts)' mdappend"'
-        if `"`latex'"' != "" local _put_opts `"`macval(_put_opts)' latex(`"`latex'"')"'
-        if "`texappend'" != "" local _put_opts `"`macval(_put_opts)' texappend"'
-        if "`texdocument'" != "" local _put_opts `"`macval(_put_opts)' texdocument"'
-        if `"`borderstyle'"' != "" local _put_opts `"`macval(_put_opts)' borderstyle(`borderstyle')"'
-        if "`headershade'" != "" local _put_opts `"`macval(_put_opts)' headershade"'
-        if `"`font'"' != "" local _put_opts `"`macval(_put_opts)' font(`"`font'"')"'
+        if "`mdappend'" != "" {
+            local _put_opts `"`macval(_put_opts)' mdappend"'
+        }
+        if `"`macval(latex)'"' != "" {
+            local _put_opts `"`macval(_put_opts)' latex(`"`macval(latex)'"')"'
+        }
+        if "`texappend'" != "" {
+            local _put_opts `"`macval(_put_opts)' texappend"'
+        }
+        if "`texdocument'" != "" {
+            local _put_opts `"`macval(_put_opts)' texdocument"'
+        }
+        if `"`borderstyle'"' != "" {
+            local _put_opts `"`macval(_put_opts)' borderstyle(`borderstyle')"'
+        }
+        if "`headershade'" != "" {
+            local _put_opts `"`macval(_put_opts)' headershade"'
+        }
+        if `"`macval(font)'"' != "" {
+            local _put_opts `"`macval(_put_opts)' font(`"`macval(font)'"')"'
+        }
         * fontsize() is forwarded as typed (puttab range-checks it): with an
         * integer -1 sentinel, fontsize(-1) was dropped as not given at rc 0
-        if `"`fontsize'"' != "" local _put_opts `"`macval(_put_opts)' fontsize(`fontsize')"'
+        if `"`fontsize'"' != "" {
+            local _put_opts `"`macval(_put_opts)' fontsize(`fontsize')"'
+        }
         local _head_rows : list clean _head_rows
         if "`_head_rows'" != "" {
             * puttab's boldrows() numbers the exported data rows from 1, so a

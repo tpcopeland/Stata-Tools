@@ -9,6 +9,7 @@ log using "test_runner_contracts.log", text replace name(_runner_contracts)
 
 local qa_dir "`c(pwd)'"
 local pkg_dir = regexr("`qa_dir'", "/qa$", "")
+adopath ++ "`pkg_dir'"
 local outer_output "$TABTOOLS_QA_OUTPUT_DIR"
 local stata_binary "`c(sysdir_stata)'stata-mp"
 tempfile fixture_token

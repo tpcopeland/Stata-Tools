@@ -269,6 +269,7 @@ local test_files "`test_files' test_cycle_20261120_sentinels.do"
 local test_files "`test_files' test_cycle_20261130_outtab.do"
 local test_files "`test_files' test_cycle_20261130_puttab_stacktab.do"
 local test_files "`test_files' test_cycle_20261130_csv_before_xlsx.do"
+local test_files "`test_files' test_audit_2026_12_27_fixes.do"
 
 local validation_files "validation_tabtools_precision.do validation_stacktab_precision_controls.do"
 local validation_files "`validation_files' validation_crosstab.do"

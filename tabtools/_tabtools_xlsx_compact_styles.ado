@@ -1,4 +1,4 @@
-*! _tabtools_xlsx_compact_styles Version 1.2.5  2026/12/16
+*! _tabtools_xlsx_compact_styles Version 1.2.6  2026/12/27
 *! Collapse duplicate style records in a closed xlsx workbook
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -59,7 +59,6 @@ program define _tabtools_xlsx_compact_styles, rclass
             capture _tabtools_xlsx_compact_engine using `"`using'"'
             local _engine_rc = _rc
         }
-        _tabtools_xlsx_deferred_styles clear
 
         if `_engine_rc' == 0 {
             return scalar compacted = 1
@@ -80,6 +79,8 @@ program define _tabtools_xlsx_compact_styles, rclass
         }
     }
     local rc = _rc
+    capture _tabtools_xlsx_deferred_styles clear
+    local _clr_rc = _rc
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
 end
@@ -89,6 +90,7 @@ program define _tabtools_xlsx_compact_engine, rclass
     version 17.0
     local _orig_varabbrev = c(varabbrev)
     set varabbrev off
+    local work ""
     capture noisily {
     syntax using/
 
@@ -183,10 +185,10 @@ program define _tabtools_xlsx_compact_engine, rclass
         return scalar formats_after = `_tt_formats_after'
     }
 
-    capture mata: _tt_xlsx_rmtree("`work'")
     if `_rc_inner' exit `_rc_inner'
     }
     local rc = _rc
+    if `"`work'"' != "" capture mata: _tt_xlsx_rmtree("`work'")
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
 end
@@ -724,29 +726,29 @@ program define _tabtools_xlsx_deferred_styles, nclass
         gettoken sub 0 : 0, parse(" ,")
         if "`sub'" == "count" {
             syntax using/ , Local(name)
-            mata: st_local("_n", strofreal(_tt_xlsx_pend_count(`"`using'"')))
+            mata: st_local("_n", strofreal(_tt_xlsx_pend_count(st_local("using"))))
             c_local `local' `_n'
         }
         else if "`sub'" == "apply" {
             syntax using/ , ROOT(string)
-            mata: _tt_xlsx_pend_apply(`"`root'"', `"`using'"')
+            mata: _tt_xlsx_pend_apply(st_local("root"), st_local("using"))
         }
         else if "`sub'" == "legacy" {
             syntax using/
-            mata: st_local("_n", strofreal(_tt_xlsx_pend_count(`"`using'"')))
+            mata: st_local("_n", strofreal(_tt_xlsx_pend_count(st_local("using"))))
             if `_n' > 0 {
                 tempname bk mrules
-                mata: _tt_xlsx_pend_groups(`"`using'"', "`mrules'")
+                mata: _tt_xlsx_pend_groups(st_local("using"), "`mrules'")
                 mata: `bk' = xl()
                 capture noisily {
-                    mata: `bk'.load_book(`"`using'"')
+                    mata: `bk'.load_book(st_local("using"))
                     mata: `bk'.set_mode("open")
                     forvalues g = 1/`_ngroups' {
-                        mata: `bk'.set_sheet(`"`_gsheet`g''"')
-                        _tabtools_xlsx_apply_styles, book(`bk') sheet(`"`_gsheet`g''"') ///
-                            rules(`mrules'`g') font(`"`_gfont`g''"') altfont(`"`_galt`g''"') ///
-                            color1(`"`_gc1`g''"') color2(`"`_gc2`g''"') ///
-                            color3(`"`_gc3`g''"') color4(`"`_gc4`g''"')
+                        mata: `bk'.set_sheet(st_local("_gsheet`g'"))
+                        _tabtools_xlsx_apply_styles, book(`bk') sheet(`"`macval(_gsheet`g')'"') ///
+                            rules(`mrules'`g') font(`"`macval(_gfont`g')'"') altfont(`"`macval(_galt`g')'"') ///
+                            color1(`"`macval(_gc1`g')'"') color2(`"`macval(_gc2`g')'"') ///
+                            color3(`"`macval(_gc3`g')'"') color4(`"`macval(_gc4`g')'"')
                     }
                 }
                 local rc = _rc
@@ -775,6 +777,8 @@ end
 
 version 17.0
 capture mata: mata drop _tt_xlsx_pend_count()
+capture mata: mata drop _tt_xlsx_pend_normpath()
+capture mata: mata drop _tt_xlsx_pend_match()
 capture mata: mata drop _tt_xlsx_pend_groups()
 capture mata: mata drop _tt_xlsx_pend_apply()
 capture mata: mata drop _tt_xlsx_pend_sheet()
@@ -798,12 +802,65 @@ local _tt_ms0 = c(matastrict)
 mata:
 mata set matastrict on
 
+string scalar _tt_xlsx_pend_normpath(string scalar p)
+{
+    string scalar s, base, root
+    string rowvector segs, out
+    real scalar i, n
+
+    s = subinstr(p, char(92), "/", .)
+    if (substr(s, 1, 1) != "/" & !regexm(s, "^[A-Za-z]:/")) {
+        base = subinstr(pwd(), char(92), "/", .)
+        if (substr(base, strlen(base), 1) != "/") base = base + "/"
+        s = base + s
+    }
+    root = ""
+    if (substr(s, 1, 2) == "//") {
+        root = "//"
+        s = substr(s, 3, .)
+    }
+    else if (substr(s, 1, 1) == "/") {
+        root = "/"
+        s = substr(s, 2, .)
+    }
+    else if (regexm(s, "^([A-Za-z]:)/(.*)$")) {
+        root = regexs(1) + "/"
+        s = regexs(2)
+    }
+    segs = ustrsplit(s, "/")
+    out = J(1, 0, "")
+    for (i = 1; i <= cols(segs); i++) {
+        if (segs[i] == "" | segs[i] == ".") continue
+        if (segs[i] == "..") {
+            n = cols(out)
+            if (n > 0) out = (n > 1 ? out[1..(n - 1)] : J(1, 0, ""))
+            continue
+        }
+        out = out, segs[i]
+    }
+    return(root + invtokens(out, "/"))
+}
+
+real colvector _tt_xlsx_pend_match(string colvector files, string scalar file)
+{
+    string scalar target
+    real colvector hit
+    real scalar i
+
+    target = _tt_xlsx_pend_normpath(file)
+    hit = J(rows(files), 1, 0)
+    for (i = 1; i <= rows(files); i++) {
+        hit[i] = (files[i] == file | _tt_xlsx_pend_normpath(files[i]) == target)
+    }
+    return(hit)
+}
+
 real scalar _tt_xlsx_pend_count(string scalar file)
 {
     pointer(string matrix) scalar mp
     if ((mp = findexternal("_tt_xp_meta")) == NULL) return(0)
     if (rows(*mp) == 0) return(0)
-    return(sum((*mp)[., 1] :== file))
+    return(sum(_tt_xlsx_pend_match((*mp)[., 1], file)))
 }
 
 // Group the queue for `file' into runs that share sheet, font and colors, and
@@ -812,13 +869,15 @@ void _tt_xlsx_pend_groups(string scalar file, string scalar mprefix)
 {
     real matrix R
     string matrix M
-    real scalar i, g, start
-    string scalar gs
+    real colvector sel
+    real scalar i, g, start, ci
+    string scalar gs, colv, resolved
 
     R = *findexternal("_tt_xp_rules")
     M = *findexternal("_tt_xp_meta")
-    R = select(R, M[., 1] :== file)
-    M = select(M, M[., 1] :== file)
+    sel = _tt_xlsx_pend_match(M[., 1], file)
+    R = select(R, sel)
+    M = select(M, sel)
     g = 0
     start = 1
     for (i = 1; i <= rows(R); i++) {
@@ -831,10 +890,14 @@ void _tt_xlsx_pend_groups(string scalar file, string scalar mprefix)
         st_local("_gsheet" + gs, M[i, 2])
         st_local("_gfont" + gs, M[i, 3])
         st_local("_galt" + gs, M[i, 4])
-        st_local("_gc1" + gs, M[i, 5])
-        st_local("_gc2" + gs, M[i, 6])
-        st_local("_gc3" + gs, M[i, 7])
-        st_local("_gc4" + gs, M[i, 8])
+        for (ci = 1; ci <= 4; ci++) {
+            colv = M[i, 4 + ci]
+            if (cols(tokens(colv)) == 1) {
+                resolved = _tt_xlsx_pend_named(colv)
+                if (resolved != "") colv = resolved
+            }
+            st_local("_gc" + strofreal(ci) + gs, colv)
+        }
         start = i + 1
     }
     st_local("_ngroups", strofreal(g))
@@ -847,6 +910,7 @@ void _tt_xlsx_pend_apply(string scalar root, string scalar file)
 {
     real matrix R
     string matrix M
+    real colvector sel
     string colvector sheets
     string scalar styles
     real scalar i
@@ -859,8 +923,9 @@ void _tt_xlsx_pend_apply(string scalar root, string scalar file)
     }
     R = *findexternal("_tt_xp_rules")
     M = *findexternal("_tt_xp_meta")
-    R = select(R, M[., 1] :== file)
-    M = select(M, M[., 1] :== file)
+    sel = _tt_xlsx_pend_match(M[., 1], file)
+    R = select(R, sel)
+    M = select(M, sel)
 
     styles =_tt_xlsx_pend_read(root + "/xl/styles.xml")
     sheets = uniqrows(M[., 2])
@@ -955,7 +1020,8 @@ string scalar _tt_xlsx_pend_sheet(string scalar root, string scalar sheet,
     nfill = _tt_xlsx_pend_pool(styles, "fills")
     nborder = _tt_xlsx_pend_pool(styles, "borders")
     nxf = _tt_xlsx_pend_pool(styles, "cellXfs")
-    if (nfont < 1 | nfill < 1 | nborder < 1 | nxf < 1) {
+    if (nfont < 1 | nfont >= . | nfill < 1 | nfill >= . | ///
+        nborder < 1 | nborder >= . | nxf < 1 | nxf >= .) {
         errprintf("deferred styles: styles.xml has no base style pools\n")
         _error(198)
     }
@@ -1054,7 +1120,12 @@ string scalar _tt_xlsx_pend_sheet(string scalar root, string scalar sheet,
         }
         else {
             opentag = substr(x, 1, q)
-            content = substr(x, q + 1, strlen(x) - q - strlen("</row>"))
+            p = strpos(x, "</row>")
+            if (p == 0 | p <= q) {
+                errprintf("deferred styles: malformed row XML in sheet %s\n", sheet)
+                _error(198)
+            }
+            content = substr(x, q + 1, p - q - 1)
         }
         cparts = ustrsplit(content, "<c ")
         cells = J(0, 1, "")
@@ -1113,14 +1184,16 @@ string scalar _tt_xlsx_pend_sheet(string scalar root, string scalar sheet,
     if (span[1] > 0) {
         dim = _tt_xlsx_pend_attr(substr(head, span[1], .), "ref")
         p = strpos(dim, ":")
-        if (p > 0) {
-            x = substr(dim, p + 1, .)
+        x = (p > 0 ? substr(dim, p + 1, .) : dim)
+        if (x != "") {
             c = _tt_xlsx_pend_colnum(x)
             r = strtoreal(substr(x, strlen(_tt_xlsx_pend_colname(c)) + 1, .))
-            if (c > maxc) maxc = c
-            if (r > maxr) maxr = r
-            head = subinstr(head, `"<dimension ref=""' + dim + `"""',
-                `"<dimension ref="A1:"' + _tt_xlsx_pend_colname(maxc) + strofreal(maxr) + `"""', 1)
+            if (c < . & c > maxc) maxc = c
+            if (r < . & r > maxr) maxr = r
+            if (p > 0 | maxr > 1 | maxc > 1) {
+                head = subinstr(head, `"<dimension ref=""' + dim + `"""',
+                    `"<dimension ref="A1:"' + _tt_xlsx_pend_colname(maxc) + strofreal(maxr) + `"""', 1)
+            }
         }
     }
     _tt_xlsx_pend_write(path, head + "<sheetData>" + body + "</sheetData>" + tail)
@@ -1369,35 +1442,57 @@ real scalar _tt_xlsx_pend_id(transmorphic scalar ids, string colvector names,
     return(rows(names))
 }
 
-// count= of a style pool (0 when absent)
+// count= of a style pool (0 when absent; falls back to child-element count if count attr omitted)
 real scalar _tt_xlsx_pend_pool(string scalar styles, string scalar tag)
 {
-    real scalar p
-    string scalar x
+    real scalar p, q, cnt
+    string scalar x, body, child
 
     p = strpos(styles, "<" + tag + " ")
+    if (p == 0) p = strpos(styles, "<" + tag + ">")
     if (p == 0) return(0)
     x = substr(styles, p, strpos(substr(styles, p, .), ">"))
-    return(strtoreal(_tt_xlsx_pend_attr(x, "count")))
+    cnt = strtoreal(_tt_xlsx_pend_attr(x, "count"))
+    if (cnt < .) return(cnt)
+    q = strpos(styles, "</" + tag + ">")
+    if (q == 0 | q <= p) return(0)
+    body = substr(styles, p + strlen(x), q - p - strlen(x))
+    if (tag == "fonts") child = "<font"
+    else if (tag == "fills") child = "<fill"
+    else if (tag == "borders") child = "<border"
+    else if (tag == "cellXfs") child = "<xf"
+    else return(0)
+    return(cols(ustrsplit(body, child)) - 1)
 }
 
 string scalar _tt_xlsx_pend_setpool(string scalar styles, string scalar tag,
     real scalar n, string scalar add)
 {
     real scalar p, e, q
-    string scalar open, close
+    string scalar open, close, oldc, newc
 
     p = strpos(styles, "<" + tag + " ")
+    if (p == 0) p = strpos(styles, "<" + tag + ">")
+    if (p == 0) {
+        errprintf("deferred styles: cannot extend %s pool\n", tag)
+        _error(198)
+    }
     e = p + strpos(substr(styles, p, .), ">") - 1
     open = substr(styles, p, e - p + 1)
     close = "</" + tag + ">"
     q = strpos(styles, close)
-    if (p == 0 | q == 0 | substr(open, strlen(open) - 1, 1) == "/") {
+    if (q == 0 | substr(open, strlen(open) - 1, 1) == "/") {
         errprintf("deferred styles: cannot extend %s pool\n", tag)
         _error(198)
     }
-    open = subinstr(open, `" count=""' + _tt_xlsx_pend_attr(open, "count") + `"""',
-        `" count=""' + ustrregexra(strofreal(n, "%18.0f"), "-(?=[0.,]+\z)", "") + `"""', 1)
+    newc = ustrregexra(strofreal(n, "%18.0f"), "-(?=[0.,]+\z)", "")
+    oldc = _tt_xlsx_pend_attr(open, "count")
+    if (oldc != "") {
+        open = subinstr(open, `" count=""' + oldc + `"""', `" count=""' + newc + `"""', 1)
+    }
+    else {
+        open = substr(open, 1, strlen(open) - 1) + `" count=""' + newc + `"">"'
+    }
     return(substr(styles, 1, p - 1) + open + substr(styles, e + 1, q - e - 1) +
         add + substr(styles, q, .))
 }

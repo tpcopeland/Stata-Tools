@@ -67,7 +67,7 @@ capture noisily {
     assert !missing(E[1, 7]) & !missing(E[1, 8])
     assert !missing(E[1, 7], `lb0', E[1, 8], `ub0')
     assert reldif(E[1, 7], `lb0') < 1e-9 & reldif(E[1, 8], `ub0') < 1e-9
-    * the values quoted in the ticket, independently
+    * hand derivation: 2 * exp(-invnormal(0.975)) and 2 * exp(invnormal(0.975)) from 1-cluster event concentration
     assert reldif(E[1, 7], 0.28172698818643499) < 1e-9
     assert reldif(E[1, 8], 14.198142768462672) < 1e-9
     assert E[1, 4] == 6 & E[1, 5] == 3 & E[1, 6] == 2

@@ -1,4 +1,4 @@
-*! _tabtools_markdown_write Version 1.2.5  2026/12/16
+*! _tabtools_markdown_write Version 1.2.6  2026/12/27
 *! Write the current dataset as a GitHub-Flavored Markdown table
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -14,13 +14,13 @@ program define _tabtools_markdown_write, rclass
 
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -80,6 +80,14 @@ program define _tabtools_markdown_write, rclass
 
         if `headerstart' < 1 local headerstart = 1
         if `datastart' < 1 local datastart = 1
+        if `datastart' > _N + 1 {
+            noisily display as error "datastart(`datastart') exceeds the number of rows in the table (`=_N')"
+            exit 198
+        }
+        if "`novarnames'" == "" & `headerstart' > `datastart' {
+            noisily display as error "headerstart(`headerstart') cannot exceed datastart(`datastart')"
+            exit 198
+        }
 
         * A Markdown heading is emitted ONLY for an explicit title(). The writer
         * used to scan row 1 for the first non-empty cell when no title was
@@ -163,6 +171,7 @@ string colvector _tt_md_fn_paras(string scalar s)
     string scalar rest, piece
     real scalar pos
 
+    if (strtrim(s) == "") return(J(0, 1, ""))
     if (!strpos(s, " " + char(92) + " ")) return(s)
     out = J(0, 1, "")
     rest = s
@@ -173,7 +182,6 @@ string colvector _tt_md_fn_paras(string scalar s)
     }
     piece = strtrim(rest)
     if (piece != "") out = out \ piece
-    if (rows(out) == 0) out = ""
     return(out)
 }
 
@@ -218,9 +226,9 @@ string scalar _tt_md_cell(string scalar v, real scalar i)
     }
     x = st_data(i, j)
     if (x >= .) return("")
-    // A trailing -00 in a time display is a separator and minutes.
-    if (regexm(st_varformat(j), "^%-?t")) return(strtrim(strofreal(x, st_varformat(j))))
-    return(strtrim(ustrregexra(strofreal(x, st_varformat(j)), "-(?=[0.,]+\z)", "")))
+    // A trailing -00 in a time/date display is a separator and minutes/year.
+    if (regexm(st_varformat(j), "^%-?[td]")) return(strtrim(strofreal(x, st_varformat(j))))
+    return(ustrregexra(strtrim(strofreal(x, st_varformat(j))), "^-(?=[0.,]+\z)", ""))
 }
 
 // Escaped body cell. With indent != 0, each leading space of a string cell
@@ -268,7 +276,13 @@ void _tt_md_write(string scalar stage, string scalar varlist,
     if (lead_blank) out = out \ ""
 
     title = st_local("title")
-    if (title != "") out = out \ ("### " + _tt_md_escape(title)) \ ""
+    if (title != "") {
+        h = _tt_md_escape(title)
+        // Escape a trailing # preceded by whitespace so CommonMark ATX heading
+        // rules do not strip it as a closing hash sequence.
+        h = ustrregexra(h, "([ \t]+)(#+)\z", "$1" + char(92) + char(92) + "$2")
+        out = out \ ("### " + h) \ ""
+    }
 
     line = "|"
     for (j = 1; j <= k; j++) {
@@ -311,7 +325,7 @@ void _tt_md_write(string scalar stage, string scalar varlist,
 
     // One italic paragraph per footnote paragraph (" \ " separates them).
     foot = st_local("footnote")
-    if (foot != "") {
+    if (strtrim(foot) != "") {
         paras = _tt_md_fn_paras(foot)
         for (i = 1; i <= rows(paras); i++) {
             out = out \ "" \ ("*" + _tt_md_escape(paras[i]) + "*")

@@ -1,4 +1,4 @@
-*! _tabtools_fvterm_label Version 1.2.5  2026/12/16
+*! _tabtools_fvterm_label Version 1.2.6  2026/12/27
 *! reader-facing label for an interaction or margins at() row key
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -168,6 +168,7 @@ program define _tabtools_fvterm_atrow, nclass
         local _text ""
         if regexm("`_c'", "^([0-9]+)[bon]*\.([A-Za-z_][A-Za-z0-9_]*)$") {
             local _var = regexs(2)
+            if "`_st'" == "asobserved" continue
             if strpos(" `_done' ", " `_var' ") continue
             local _done "`_done' `_var'"
             local _vlab "`_var'"
@@ -178,7 +179,6 @@ program define _tabtools_fvterm_atrow, nclass
                 if `"`macval(_vlab)'"' == "" local _vlab "`_var'"
                 local _vl : value label `_var'
             }
-            if "`_st'" == "asobserved" continue
             if "`_st'" == "asbalanced" {
                 local _text `"`macval(_vlab)' (asbalanced)"'
             }
@@ -192,6 +192,8 @@ program define _tabtools_fvterm_atrow, nclass
                 forvalues jj = `j'/`_k' {
                     local _cc : word `jj' of `atcols'
                     if !regexm("`_cc'", "^([0-9]+)[bon]*\.`_var'$") continue
+                    local _stj : word `jj' of `_rowstats'
+                    if "`_stj'" == "asobserved" continue
                     local _ll = regexs(1)
                     local _v = `atmatrix'[`row', `jj']
                     if missing(`_v') continue

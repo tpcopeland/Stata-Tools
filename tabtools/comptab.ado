@@ -1,4 +1,4 @@
-*! comptab Version 1.2.5  2026/12/16
+*! comptab Version 1.2.6  2026/12/27
 *! Compose vertical model tables or rate-interlocked Table 2 layouts
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -100,13 +100,13 @@ program define comptab, rclass
         * below before _comptab_rates or _comptab_vertical runs its own loader)
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         if _rc {
             capture findfile _tabtools_common.ado
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -119,7 +119,7 @@ program define comptab, rclass
         }
 
         syntax [anything(name=framelist)] , ///
-            [ROWS(string asis) ROWNames(string asis) ///
+            [ROWS(string asis) ROWNames(string) ///
             RATEFrame(string asis) MODELFrames(string asis) ///
             EFFect(string) REFLabel(string) OUTCOMEMap(string asis) ///
             XLSX(string) EXCEL(string) SHEET(string) ///
@@ -305,8 +305,8 @@ program define comptab, rclass
             }
 
             capture noisily _comptab_rates `rateframe', ///
-                modelframes(`modelframes') effect(`"`effect'"') ///
-                reflabel(`"`reflabel'"') outcomemap(`macval(outcomemap)') ///
+                modelframes(`modelframes') effect(`"`macval(effect)'"') ///
+                reflabel(`"`macval(reflabel)'"') outcomemap(`macval(outcomemap)') ///
                 `keyed' `modelonly' `allmodels' ///
                 `macval(_common_opts)' `macval(options)'
             local _sub_rc = _rc
@@ -383,7 +383,7 @@ program define _comptab_rates, rclass
         * Auto-load shared helper programs
         capture _tabtools_helpers_ready
         if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+        if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
         * (a session can hold an older _tabtools_common.ado's programs: run,
         * so discard keeps them; this release's Mata must be there too)
         if _rc {
@@ -391,7 +391,7 @@ program define _comptab_rates, rclass
             if _rc == 0 {
                 run "`r(fn)'"
                 capture _tabtools_helpers_ready
-                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+                if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
                 if _rc {
                     display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                     exit 111
@@ -406,7 +406,7 @@ program define _comptab_rates, rclass
         _tabtools_companion_id
 
         syntax anything(name=rateframe) , MODELFRAMES(string asis) ///
-            [rows(string asis) ROWNames(string asis) ///
+            [rows(string asis) ROWNames(string) ///
             XLSX(string) EXCEL(string) SHEET(string) ///
             TITLE(string) FOOTnote(string) ///
 	            EFFect(string) REFLabel(string) OUTCOMEMap(string asis) ///
@@ -959,33 +959,14 @@ program define _comptab_rates, rclass
 	            local _K = `n_models'
 	        }
 	        else if `_explicit_outcome_map' {
-	            local outcomemap : subinstr local outcomemap " \ " "\", all
-	            local outcomemap : subinstr local outcomemap "\  " "\", all
-	            local outcomemap : subinstr local outcomemap "  \" "\", all
-	            tokenize `"`outcomemap'"', parse("\")
-	            local _map_n = 0
-	            forvalues _i = 1/100 {
-	                local _j = (`_i' - 1) * 2 + 1
-	                if `"``_j''"' == "" continue, break
-	                local ++_map_n
-	                local _map_slot_`_map_n' = strtrim(`"``_j''"')
-	            }
+	            mata: _ct_split_delim("outcomemap", char(92), "_map_slot_", "_map_n", 1)
 	            if `_map_n' != `outcomes' {
 	                display as error "outcomemap() requires `outcomes' identities separated by \"
 	                exit 198
 	            }
 	            local _K = .
 	            forvalues _o = 1/`outcomes' {
-	                local _rest `"`_map_slot_`_o''"'
-	                local _k = 0
-	                while `"`_rest'"' != "" {
-	                    gettoken _item _rest : _rest, parse("|")
-	                    if `"`_item'"' == "|" continue
-	                    local _item = strtrim(`"`_item'"')
-	                    if `"`_item'"' == "" continue
-	                    local ++_k
-	                    local _map_key_`_o'_`_k' `"`_item'"'
-	                }
+	                mata: _ct_split_delim("_map_slot_`_o'", "|", "_map_key_`_o'_", "_k", 1)
 	                if `_k' == 0 {
 	                    display as error "outcomemap() has an empty slot"
 	                    exit 198
@@ -1137,20 +1118,7 @@ program define _comptab_rates, rclass
 
 	        * Parse rows() or rownames() for model frames
         if `_use_rownames' {
-            local rownames : subinstr local rownames " \ " "\", all
-            local rownames : subinstr local rownames "\  " "\", all
-            local rownames : subinstr local rownames "  \" "\", all
-            tokenize `"`rownames'"', parse("\")
-
-            local _ridx = 1
-            local _fidx = 0
-            while `"``_ridx''"' != "" {
-                if `"``_ridx''"' != "\" {
-                    local _fidx = `_fidx' + 1
-                    local _rnspec`_fidx' `"``_ridx''"'
-                }
-                local _ridx = `_ridx' + 1
-            }
+            mata: _ct_split_delim("rownames", char(92), "_rnspec", "_fidx", 1)
 
             if `_fidx' != `n_frames' {
                 display as error "rownames() requires `n_frames' specifications separated by \"
@@ -1263,8 +1231,9 @@ program define _comptab_rates, rclass
                 frame `rateframe': mata: st_local("_sk_`_s'", strlower(strtrim(st_sdata(`_sec_row_`_s'', "c1"))))
                 if `_s' > 1 {
                     forvalues _t = 1/`=`_s' - 1' {
-                        if `"`_sk_`_s''"' == `"`_sk_`_t''"' {
-                            display as error `"rate frame has two sections labelled "`_sk_`_s''"; keyed placement needs unique section|category keys"'
+                        mata: st_local("_sk_eq", strofreal(st_local("_sk_`_s'") == st_local("_sk_`_t'")))
+                        if `_sk_eq' {
+                            display as error `"rate frame has two sections labelled "`macval(_sk_`_s')'"; keyed placement needs unique section|category keys"'
                             exit 198
                         }
                     }
@@ -1277,8 +1246,9 @@ program define _comptab_rates, rclass
                     local _rowref_`_cr' = 0
                     frame `rateframe': mata: st_local("_ck_`_cr'", strlower(strtrim(st_sdata(`_cr', "c1"))))
                     foreach _cr2 of local _seen {
-                        if `"`_ck_`_cr''"' == `"`_ck_`_cr2''"' {
-                            display as error `"rate section "`_sk_`_s''" has two categories labelled "`_ck_`_cr''""'
+                        mata: st_local("_ck_eq", strofreal(st_local("_ck_`_cr'") == st_local("_ck_`_cr2'")))
+                        if `_ck_eq' {
+                            display as error `"rate section "`macval(_sk_`_s')'" has two categories labelled "`macval(_ck_`_cr')'""'
                             exit 198
                         }
                     }
@@ -1335,13 +1305,15 @@ program define _comptab_rates, rclass
                     mata: st_local("_lk", strlower(st_local("_mlab")))
                     local _target = 0
                     local _tsec = 0
-                    if `_is_level' & `"`_blocklab'"' != "" {
+                    if `_is_level' & `"`macval(_blocklab)'"' != "" {
                         forvalues _s = 1/`_n_sec_scan' {
-                            if `"`_sk_`_s''"' == `"`_bk'"' local _tsec = `_s'
+                            mata: st_local("_sk_eq", strofreal(st_local("_sk_`_s'") == st_local("_bk")))
+                            if `_sk_eq' local _tsec = `_s'
                         }
                         if `_tsec' {
                             foreach _cr of local _sec_cats_`_tsec' {
-                                if `"`_ck_`_cr''"' == `"`_lk'"' local _target = `_cr'
+                                mata: st_local("_ck_eq", strofreal(st_local("_ck_`_cr'") == st_local("_lk")))
+                                if `_ck_eq' local _target = `_cr'
                             }
                             if !`_target' {
                                 display as error `"model row `_rr' ("`macval(_blocklab)'|`macval(_mlab)'") of frame '`_source_original_`_f''' matches no category of rate section "`macval(_blocklab)'""'
@@ -1358,9 +1330,11 @@ program define _comptab_rates, rclass
                         * would be placed by resemblance, so it is refused.
                         local _clash ""
                         forvalues _s = 1/`_n_sec_scan' {
-                            if `"`_sk_`_s''"' == `"`_lk'"' local _clash "section"
+                            mata: st_local("_sk_eq", strofreal(st_local("_sk_`_s'") == st_local("_lk")))
+                            if `_sk_eq' local _clash "section"
                             foreach _cr of local _sec_cats_`_s' {
-                                if `"`_ck_`_cr''"' == `"`_lk'"' local _clash "category"
+                                mata: st_local("_ck_eq", strofreal(st_local("_ck_`_cr'") == st_local("_lk")))
+                                if `_ck_eq' local _clash "category"
                             }
                         }
                         if "`_clash'" != "" {
@@ -1388,13 +1362,14 @@ program define _comptab_rates, rclass
                         }
                         mata: st_local("_mokey", strlower(st_local("_blocklab")) + "|" + strlower(st_local("_mlab")))
                         forvalues _q = 1/`_pos' {
-                            if `"`_mokey_`_q''"' != "" & `"`_mokey_`_q''"' == `"`_mokey'"' {
+                            mata: st_local("_mo_eq", strofreal(st_local("_mokey_`_q'") != "" & st_local("_mokey_`_q'") == st_local("_mokey")))
+                            if `_mo_eq' {
                                 display as error `"two selected model rows have the key "`macval(_mokey)'""'
                                 exit 198
                             }
                         }
-                        local _mokey_`_pos' `"`_mokey'"'
-                        local _moblock_`_pos' `"`_blocklab'"'
+                        local _mokey_`_pos' : copy local _mokey
+                        local _moblock_`_pos' : copy local _blocklab
                         local _molevel_`_pos' = `_is_level'
                         local _mo_list "`_mo_list' `_pos'"
                     }
@@ -1781,13 +1756,15 @@ program define _comptab_rates, rclass
                             display as error "Recreate the model display and eplotframe together with regtab or effecttab"
                             exit 459
                         }
+	                        frame `_mfname_ep': local _mf_src_ep : char _dta[tabtools_source]
+	                        local _ep_row_key = cond("`_mf_src_ep'" == "comptab", "table_row", "source_row")
 	                        forvalues _o = 1/`outcomes' {
 	                            local _source_model_ep = `_model_map_`_mfindex_ep'_`_o''
 	                            local _found_ep = 0
 	                            frame `_src_ep' {
 	                                local _ep_N = _N
 	                                forvalues _ep_i = 1/`_ep_N' {
-	                                    if source_row[`_ep_i'] == `_src_row_ep' & model[`_ep_i'] == `_source_model_ep' {
+	                                    if `_ep_row_key'[`_ep_i'] == `_src_row_ep' & model[`_ep_i'] == `_source_model_ep' {
 	                                        local ++_found_ep
 	                                    mata: st_local("_ep_label", st_sdata(`_ep_i', "label"))
 	                                    local _ep_model = `_o'
@@ -1973,7 +1950,7 @@ program define _comptab_rates, rclass
                 forvalues _o = 1/`outcomes' {
                     forvalues _k = 1/`_K' {
                         local _ec = 2 + (`_o' - 1) * `_bw' + 3 + (`_k' - 1) * `_w'
-                        quietly replace c`_ec' = `"`reflabel'"' in `_r'
+                        quietly replace c`_ec' = `"`macval(reflabel)'"' in `_r'
                     }
                 }
                 continue
@@ -2018,7 +1995,7 @@ program define _comptab_rates, rclass
             local ++_r
             local _i = substr("`_e'", 2, .)
             if substr("`_e'", 1, 1) == "h" {
-                quietly replace c1 = `"`_moblock_`_i''"' in `_r'
+                mata: st_sstore(`_r', "c1", st_local("_moblock_`_i'"))
                 local _mo_head_rows "`_mo_head_rows' `_r'"
                 continue
             }
@@ -2026,8 +2003,8 @@ program define _comptab_rates, rclass
             local _mfindex = `_map_f`_i''
             local _mrow = `_map_row`_i''
             frame `_mfname': mata: st_local("_mo_lab", strtrim(st_sdata(`_mrow', "A")))
-            if `_molevel_`_i'' local _mo_lab `"   `_mo_lab'"'
-            quietly replace c1 = `"`_mo_lab'"' in `_r'
+            if `_molevel_`_i'' mata: st_local("_mo_lab", "   " + st_local("_mo_lab"))
+            mata: st_sstore(`_r', "c1", st_local("_mo_lab"))
             if `_r' == `_rate_rows' + 1 & !`_molevel_`_i'' local _mo_head_rows "`_mo_head_rows' `_r'"
             forvalues _o = 1/`outcomes' {
                 forvalues _k = 1/`_K' {
@@ -2048,17 +2025,9 @@ program define _comptab_rates, rclass
         * Console display
         noisily _tabtools_console_display `ncols' `"`macval(_out_title)'"', datastart(4) headerstart(2)
         if `"`macval(footnote)'"' != "" {
-            local _con_rest `"`macval(footnote)'"'
-            while `"`macval(_con_rest)'"' != "" {
-                local _con_at = strpos(`"`macval(_con_rest)'"', " \ ")
-                if `_con_at' == 0 {
-                    noisily display as text `"`macval(_con_rest)'"'
-                    local _con_rest ""
-                }
-                else {
-                    noisily display as text substr(`"`macval(_con_rest)'"', 1, `_con_at' - 1)
-                    local _con_rest = substr(`"`macval(_con_rest)'"', `_con_at' + 3, .)
-                }
+            mata: _ct_fn_paras("footnote", "_con_p_", "_con_n")
+            forvalues _ci = 1/`_con_n' {
+                noisily display as text `"`macval(_con_p_`_ci')'"'
             }
             noisily display as text ""
         }
@@ -2382,22 +2351,11 @@ program define _comptab_rates, rclass
 
                 if `"`macval(footnote)'"' != "" {
                     local _fn_fontsize = max(`_fontsize' - 2, 6)
-                    * One row per paragraph; " \ " separates paragraphs.
-                    local _fn_rest `"`macval(footnote)'"'
-                    local _fp 0
-                    while `"`macval(_fn_rest)'"' != "" {
-                        local _fn_at = strpos(`"`macval(_fn_rest)'"', " \ ")
-                        if `_fn_at' == 0 {
-                            local _fn_piece `"`macval(_fn_rest)'"'
-                            local _fn_rest ""
-                        }
-                        else {
-                            local _fn_piece = substr(`"`macval(_fn_rest)'"', 1, `_fn_at' - 1)
-                            local _fn_rest = substr(`"`macval(_fn_rest)'"', `_fn_at' + 3, .)
-                        }
-                        local ++_fp
+                    * One row per paragraph; " \ " separates paragraphs (split in Mata to avoid 2,045-byte limit).
+                    mata: _ct_fn_paras("footnote", "_fn_p_", "_fn_np")
+                    forvalues _fp = 1/`_fn_np' {
                         local _fn_row = `lastrow' + `_fp'
-                        mata: `_xlsx_book'.put_string(`_fn_row', 2, strtrim(st_local("_fn_piece")))
+                        mata: `_xlsx_book'.put_string(`_fn_row', 2, strtrim(st_local("_fn_p_`_fp'")))
                         local _style_rule_spec `"`_style_rule_spec' | 14 `_fn_row' `_fn_row' 2 `_total_cols' 0 0 0 0 | 5 `_fn_row' `_fn_row' 2 2 0 1 0 0 | 6 `_fn_row' `_fn_row' 2 2 0 2 0 0 | 4 `_fn_row' `_fn_row' 2 2 0 1 0 0 | 1 `_fn_row' `_fn_row' 2 2 `_fn_fontsize' 1 0 0 | 3 `_fn_row' `_fn_row' 2 2 0 1 0 0"'
                     }
                 }
@@ -2580,7 +2538,7 @@ program define _comptab_vertical, rclass
     * Auto-load shared helper programs if not already in memory
     capture _tabtools_helpers_ready
     if !_rc capture mata: assert(findexternal("_tt_sep_parse()") != NULL)
-    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+    if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
     * (a session can hold an older _tabtools_common.ado's programs: run,
     * so discard keeps them; this release's Mata must be there too)
     if _rc {
@@ -2588,7 +2546,7 @@ program define _comptab_vertical, rclass
         if _rc == 0 {
             run "`r(fn)'"
             capture _tabtools_helpers_ready
-            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.5")
+            if !_rc capture mata: assert(_tt_bundle_build() == "1.2.6")
             if _rc {
                 noisily display as error "_tabtools_common.ado failed to load fully; reinstall tabtools"
                 exit 111
@@ -2934,21 +2892,8 @@ program define _comptab_vertical, rclass
     * PARSE ROWS() OR ROWNAMES() — BACKSLASH-SEPARATED SPECIFICATIONS
     * =====================================================================
     if `_use_rownames' {
-        * Parse rownames() — backslash-separated rendered-label patterns
-        local rownames : subinstr local rownames " \ " "\", all
-        local rownames : subinstr local rownames "\  " "\", all
-        local rownames : subinstr local rownames "  \" "\", all
-        tokenize `"`rownames'"', parse("\")
-
-        local ridx = 1
-        local fidx = 0
-        while `"``ridx''"' != "" {
-            if `"``ridx''"' != "\" {
-                local fidx = `fidx' + 1
-                local rnspec`fidx' `"``ridx''"'
-            }
-            local ridx = `ridx' + 1
-        }
+        * Parse rownames() — backslash-separated rendered-label patterns (quote-aware in Mata)
+        mata: _ct_split_delim("rownames", char(92), "rnspec", "fidx", 1)
 
         if `fidx' != `n_frames' {
             noisily display as error "rownames() requires `n_frames' specifications separated by \, found `fidx'"
@@ -3330,22 +3275,7 @@ program define _comptab_vertical, rclass
     local has_sections = 0
     if `"`macval(section)'"' != "" {
         local has_sections = 1
-        local section : subinstr local section " \ " "\", all
-        local section : subinstr local section "\  " "\", all
-        local section : subinstr local section "  \" "\", all
-        tokenize `"`macval(section)'"', parse("\")
-
-        local sidx = 1
-        local sfidx = 0
-        local _sectoken : copy local `sidx'
-        while `"`macval(_sectoken)'"' != "" {
-            if `"`macval(_sectoken)'"' != "\" {
-                local sfidx = `sfidx' + 1
-                local seclabel`sfidx' : copy local _sectoken
-            }
-            local sidx = `sidx' + 1
-            local _sectoken : copy local `sidx'
-        }
+        mata: _ct_split_delim("section", char(92), "seclabel", "sfidx", 1)
 
         if `sfidx' != `n_frames' {
             noisily display as error "section() requires `n_frames' labels separated by \, found `sfidx'"
@@ -3557,6 +3487,15 @@ program define _comptab_vertical, rclass
             frame `_eplotframe_name': char _dta[tabtools_model_id_`_meta_m'] `"`_model_id_ref_`_meta_m''"'
             frame `_eplotframe_name': char _dta[tabtools_outcome_id_`_meta_m'] `"`_outcome_id_ref_`_meta_m''"'
             frame `_eplotframe_name': char _dta[tabtools_effect_scale_`_meta_m'] `"`_effect_scale_ref_`_meta_m''"'
+        }
+        * Validate forest has effect rows BEFORE writing any files.
+        if "`forest'" != "" {
+            frame `_eplotframe_name': quietly count if rowtype == "effect"
+            if r(N) == 0 {
+                noisily display as error "forest requires an eplotframe with effect rows"
+                if `_eplotframe_temporary' capture frame drop `_eplotframe_name'
+                exit 2000
+            }
         }
     }
 
@@ -3775,19 +3714,23 @@ program define _comptab_vertical, rclass
     * =====================================================================
     * APPLY RELABELING
     * =====================================================================
-    if `"`relabel'"' != "" {
-        tokenize `"`relabel'"'
-        local _ri = 1
-        while `"``_ri''"' != "" {
-            local _rrow = ``_ri''
-            local _ri = `_ri' + 1
-            if `"``_ri''"' == "" {
+    if `"`macval(relabel)'"' != "" {
+        local _rl_rest : copy local relabel
+        while strtrim(`"`macval(_rl_rest)'"') != "" {
+            gettoken _rrow_tok _rl_rest : _rl_rest
+            capture confirm integer number `_rrow_tok'
+            if _rc {
+                noisily display as error `"relabel() row index must be an integer (got "`macval(_rrow_tok)'")"'
+                restore
+                exit 198
+            }
+            local _rrow = `_rrow_tok'
+            if strtrim(`"`macval(_rl_rest)'"') == "" {
                 noisily display as error `"relabel() requires pairs: row_number "new label""'
                 restore
                 exit 198
             }
-            local _rlbl `"``_ri''"'
-            local _ri = `_ri' + 1
+            gettoken _rlbl _rl_rest : _rl_rest
 
             * Data row 1 = dataset row 3 (after 2 header rows)
             local _actual_row = `_rrow' + 2
@@ -3796,7 +3739,14 @@ program define _comptab_vertical, rclass
                 restore
                 exit 198
             }
-            qui replace A = `"`_rlbl'"' in `_actual_row'
+            local _rlen = strlen(`"`macval(_rlbl)'"')
+            local _at : type A
+            local _aw = cond("`_at'" == "strL", 2046, real(substr("`_at'", 4, .)))
+            if `_rlen' > `_aw' {
+                if `_rlen' <= 2045 quietly recast str`_rlen' A
+                else quietly recast strL A
+            }
+            mata: st_sstore(`_actual_row', "A", st_local("_rlbl"))
         }
     }
 
@@ -4011,7 +3961,8 @@ program define _comptab_vertical, rclass
         frame `frame': char _dta[tabtools_source] "comptab"
         frame `frame': char _dta[tabtools_ci_level] "`_ci_level_ref'"
         frame `frame': char _dta[tabtools_n_models] "`n_models'"
-        frame `frame': char _dta[tabtools_statistic_ids] "`_stat_ids_ref'"
+        local _out_stat_ids = cond(`_compact_output', "estimate_ci pvalue", "`_stat_ids_ref'")
+        frame `frame': char _dta[tabtools_statistic_ids] "`_out_stat_ids'"
         frame `frame': char _dta[tabtools_smallcells] "`=max(`_sc_k', `_sc_framek')'"
         forvalues _meta_m = 1/`n_models' {
             frame `frame': char _dta[tabtools_model_id_`_meta_m'] `"`_model_id_ref_`_meta_m''"'
@@ -4194,22 +4145,11 @@ program define _comptab_vertical, rclass
         }
         if `"`macval(footnote)'"' != "" {
             local _fn_fontsize = max(`_fontsize' - 2, 6)
-            * One row per paragraph; " \ " separates paragraphs.
-            local _fn_rest `"`macval(footnote)'"'
-            local _fp 0
-            while `"`macval(_fn_rest)'"' != "" {
-                local _fn_at = strpos(`"`macval(_fn_rest)'"', " \ ")
-                if `_fn_at' == 0 {
-                    local _fn_piece `"`macval(_fn_rest)'"'
-                    local _fn_rest ""
-                }
-                else {
-                    local _fn_piece = substr(`"`macval(_fn_rest)'"', 1, `_fn_at' - 1)
-                    local _fn_rest = substr(`"`macval(_fn_rest)'"', `_fn_at' + 3, .)
-                }
-                local ++_fp
+            * One row per paragraph; " \ " separates paragraphs (split in Mata to avoid 2,045-byte limit).
+            mata: _ct_fn_paras("footnote", "_fn_p_", "_fn_np")
+            forvalues _fp = 1/`_fn_np' {
                 local _fn_row = `num_rows' + `_fp'
-                mata: `_xlsx_book'.put_string(`_fn_row', 2, strtrim(st_local("_fn_piece")))
+                mata: `_xlsx_book'.put_string(`_fn_row', 2, strtrim(st_local("_fn_p_`_fp'")))
                 local _style_rule_spec `"`_style_rule_spec' | 14 `_fn_row' `_fn_row' 2 `num_cols' 0 0 0 0 | 5 `_fn_row' `_fn_row' 2 2 0 1 0 0 | 6 `_fn_row' `_fn_row' 2 2 0 2 0 0 | 4 `_fn_row' `_fn_row' 2 2 0 1 0 0 | 1 `_fn_row' `_fn_row' 2 2 `_fn_fontsize' 1 0 0 | 3 `_fn_row' `_fn_row' 2 2 0 1 0 0"'
             }
         }
@@ -4445,6 +4385,7 @@ program define _comptab_sc_vertical, rclass
     if `rc' exit `rc'
 end
 
+
 * =============================================================================
 * _comptab_sc_rates: small-cell masks for comptab's rate mode
 * =============================================================================
@@ -4672,6 +4613,7 @@ program define _comptab_sc_rates, rclass
 end
 
 
+
 * =============================================================================
 * _comptab_frame_spec: parse frame(name[, replace flat]) for both modes
 * =============================================================================
@@ -4710,6 +4652,7 @@ program define _comptab_frame_spec, rclass
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
 end
+
 
 * =============================================================================
 * _comptab_ep_value: one numeric companion row for (source row, model)
@@ -4753,6 +4696,7 @@ program define _comptab_ep_value, rclass
     if `rc' exit `rc'
 end
 
+
 * =============================================================================
 * _comptab_fn_check: refuse a footnote paragraph over Excel's cell limit
 * =============================================================================
@@ -4770,17 +4714,9 @@ program define _comptab_fn_check, nclass
         * no paragraph can exceed the limit when the whole footnote does not
         mata: st_local("_fn_len", strofreal(ustrlen(st_local("_fn_rest"))))
         if `_fn_len' > 32767 {
-            while `"`macval(_fn_rest)'"' != "" {
-                local _fn_at = strpos(`"`macval(_fn_rest)'"', " \ ")
-                if `_fn_at' == 0 {
-                    local _fn_piece `"`macval(_fn_rest)'"'
-                    local _fn_rest ""
-                }
-                else {
-                    local _fn_piece = substr(`"`macval(_fn_rest)'"', 1, `_fn_at' - 1)
-                    local _fn_rest = substr(`"`macval(_fn_rest)'"', `_fn_at' + 3, .)
-                }
-                mata: st_local("_fn_len", strofreal(ustrlen(strtrim(st_local("_fn_piece")))))
+            mata: _ct_fn_paras("_fn_rest", "_fn_chk_", "_fn_chkn")
+            forvalues _fci = 1/`_fn_chkn' {
+                mata: st_local("_fn_len", strofreal(ustrlen(strtrim(st_local("_fn_chk_`_fci'")))))
                 if `_fn_len' > 32767 {
                     noisily display as error "footnote() paragraph holds " strtrim(string(`_fn_len', "%20.0fc")) " characters; an Excel cell holds at most 32,767; nothing was written"
                     exit 198
@@ -4792,6 +4728,7 @@ program define _comptab_fn_check, nclass
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
 end
+
 
 * =============================================================================
 * _comptab_flatten: turn a staged display frame into frame(name, flat)
@@ -4853,6 +4790,7 @@ program define _comptab_flatten, nclass
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
 end
+
 
 * =============================================================================
 * _comptab_effect_cell: one model's effect (and p) text for one model row
@@ -4932,3 +4870,112 @@ program define _comptab_effect_cell, rclass
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
 end
+
+version 17.0
+capture mata: mata drop _ct_split_delim()
+capture mata: mata drop _ct_fn_paras()
+local _tt_ms0 = c(matastrict)
+mata:
+mata set matastrict on
+
+// Quote-aware split on a single-character delimiter (e.g. "\" or "|").
+// If stripq != 0, peels one balanced outer quote layer from each piece.
+void _ct_split_delim(string scalar src_local, string scalar delim,
+    string scalar out_prefix, string scalar count_local, real scalar stripq)
+{
+    string scalar s, piece, ch
+    real scalar i, n, inq, cd, start, k, pl
+
+    s = st_local(src_local)
+    n = strlen(s)
+    inq = 0
+    cd = 0
+    start = 1
+    k = 0
+    for (i = 1; i <= n; i++) {
+        ch = substr(s, i, 1)
+        if (!inq & cd == 0 & i < n & substr(s, i, 2) == char(96) + char(34)) {
+            cd++
+            i++
+            continue
+        }
+        if (cd > 0) {
+            if (i < n & substr(s, i, 2) == char(96) + char(34)) {
+                cd++
+                i++
+            }
+            else if (i < n & substr(s, i, 2) == char(34) + char(39)) {
+                cd--
+                i++
+            }
+            continue
+        }
+        if (ch == char(34)) {
+            inq = !inq
+            continue
+        }
+        if (!inq & ch == delim) {
+            piece = strtrim(substr(s, start, i - start))
+            if (stripq) {
+                pl = strlen(piece)
+                if (pl >= 4 & substr(piece, 1, 2) == char(96) + char(34) &
+                    substr(piece, pl - 1, 2) == char(34) + char(39)) {
+                    piece = substr(piece, 3, pl - 4)
+                }
+                else if (pl >= 2 & substr(piece, 1, 1) == char(34) &
+                    substr(piece, pl, 1) == char(34) &
+                    strpos(substr(piece, 2, pl - 2), char(34)) == 0) {
+                    piece = substr(piece, 2, pl - 2)
+                }
+            }
+            k++
+            st_local(out_prefix + strofreal(k), piece)
+            start = i + 1
+        }
+    }
+    piece = strtrim(substr(s, start, n - start + 1))
+    if (stripq) {
+        pl = strlen(piece)
+        if (pl >= 4 & substr(piece, 1, 2) == char(96) + char(34) &
+            substr(piece, pl - 1, 2) == char(34) + char(39)) {
+            piece = substr(piece, 3, pl - 4)
+        }
+        else if (pl >= 2 & substr(piece, 1, 1) == char(34) &
+            substr(piece, pl, 1) == char(34) &
+            strpos(substr(piece, 2, pl - 2), char(34)) == 0) {
+            piece = substr(piece, 2, pl - 2)
+        }
+    }
+    if (k > 0 | piece != "") {
+        k++
+        st_local(out_prefix + strofreal(k), piece)
+    }
+    st_local(count_local, strofreal(k))
+}
+
+// Split footnote text on " \ " in Mata (no 2,045-byte string-expression cap).
+void _ct_fn_paras(string scalar src_local, string scalar out_prefix,
+    string scalar count_local)
+{
+    string scalar rest, piece
+    real scalar pos, k
+
+    rest = st_local(src_local)
+    k = 0
+    while (rest != "") {
+        pos = strpos(rest, " " + char(92) + " ")
+        if (pos == 0) {
+            piece = rest
+            rest = ""
+        }
+        else {
+            piece = substr(rest, 1, pos - 1)
+            rest = substr(rest, pos + 3, .)
+        }
+        k++
+        st_local(out_prefix + strofreal(k), piece)
+    }
+    st_local(count_local, strofreal(k))
+}
+end
+mata: mata set matastrict `_tt_ms0'
