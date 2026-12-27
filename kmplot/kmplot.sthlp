@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.0.5  16dec2026}{...}
+{* *! version 1.0.6  27dec2026}{...}
 {vieweralsosee "sts graph" "help sts graph"}{...}
 {vieweralsosee "stci" "help stci"}{...}
 {vieweralsosee "sts test" "help sts test"}{...}
@@ -289,8 +289,9 @@ three groups. Requires {opt risktable}.{p_end}
 
 {phang}{opt timepoints(numlist)} specifies the timepoints for the risk
 table. Default: approximately 6 evenly spaced timepoints from 0 to the
-maximum observed time, or to {opt tmax()}. The times are sorted and repeated
-times dropped; a range such as {cmd:0(0.1)1} gives the same times as the typed
+maximum observed time, or to {opt tmax()}. The times must be nonnegative
+(r(198)), are sorted, and repeated
+times are dropped; a range such as {cmd:0(0.1)1} gives the same times as the typed
 decimals {cmd:0 .1} ... {cmd:1}. With {opt tmax()}, no time may exceed it
 (r(198)). Requires {opt risktable} or {opt risksaving()}.{p_end}
 
@@ -387,7 +388,8 @@ bands, drawn median lines, numeric {opt ylabel()} positions and {opt ymax()}. To
 positions are centred vertically on the anchor; bottom positions draw the
 text above it, clear of the time axis. The coordinates and placement used are returned in
 {cmd:r(pvalue_y)}, {cmd:r(pvalue_x)}, and {cmd:r(pvalue_placement)}. The
-position is fixed and does not avoid the curves or the legend; use
+position is fixed and does not avoid the curves (though it never shares a
+corner with a {cmd:kmplot}-placed legend; see {opt legendpos()}); use
 {opt pvalueat()} to place the text elsewhere.{p_end}
 
 {phang}{opt pvalueformat(string)} sets the numeric ({cmd:%f}, {cmd:%g}, or
@@ -448,10 +450,12 @@ x scale as the risk-table columns. A solid horizontal rule separates the
 title from the first risk-table row. When {opt timepoints()} is omitted, the
 numeric positions (the numbers before the first comma, outside quoted label
 text, as in {cmd:xlabel(0 "Start" 12 24)}) are the risk-table timepoints, so
-counts sit under their labels. With {opt risktable}, an {opt xlabel()}
+counts sit under their labels; an {opt xlabel()} with suboptions only, such
+as {cmd:xlabel(, angle(45))}, labels {opt timepoints()} or the default grid.
+With {opt risktable}, an {opt xlabel()}
 without numeric positions ({cmd:#5}, {cmd:minmax}, {cmd:none}) is then an
-error (r(198)); give {opt timepoints()} as well. Positions beyond
-{opt tmax()} are an error too.{p_end}
+error (r(198)); give {opt timepoints()} as well. Negative positions and
+positions beyond {opt tmax()} are errors too.{p_end}
 
 {phang}{opt ytitle(string)} sets the y-axis title. The default is "Survival
 probability", "Cumulative failure", or "Cumulative incidence", according to
@@ -895,7 +899,7 @@ confidence interval, and the log-rank test.{p_end}
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.0.5, 2026-12-16{p_end}
+{pstd}Version 1.0.6, 2026-12-27{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

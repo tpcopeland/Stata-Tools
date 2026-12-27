@@ -1,4 +1,4 @@
-*! _kmplot_risktable Version 1.0.5  2026/12/16
+*! _kmplot_risktable Version 1.0.6  2026/12/27
 *! Risk table helper for kmplot
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -33,14 +33,19 @@ program define _kmplot_risktable, rclass
             XTItle(string asis) XTOPts(string asis) XTSize(string) ///
             XLAbel(string asis) YLAbel(string asis) ///
             EVents MONO TOPTimeaxis CALLERVersion(string) ///
-            COMPvar(varname) RISKWeight(string) MASK(integer 0) MASKText(string) ///
+            COMPvar(varname) RISKWeight(string) MASK(integer 0) MASKText(string asis) ///
             REGIONopts(string asis) YLABHi(real -1) TITLEPad(real 0)]
         if "`riskweight'" == "" local riskweight "stset"
         if !inlist("`riskweight'", "none", "stset") {
             noisily display as error "riskweight() must be none or stset"
             exit 198
         }
-        if `"`masktext'"' == "" local masktext "<`mask'"
+        if `mask' > 0 {
+            if `"`macval(masktext)'"' == "" {
+                mata: st_local("masktext", st_global("_dta[_kmplot_masktext]"))
+            }
+            if `"`macval(masktext)'"' == "" local masktext "<`mask'"
+        }
 
         * Layout is split across two files: this one places the row labels and
         * reports the reserves, kmplot mirrors them onto the main panel.  A
@@ -99,13 +104,27 @@ program define _kmplot_risktable, rclass
         * labels and shrink this panel's label column below the main panel's.
         local rt_row_offset = 0.137
 
+        * Count lines in xtitle() so the top band scales with multi-line titles
+        * and collapses cleanly when xtitle("") suppresses the title.
+        local _rt_xt_lines = 0
+        if `"`macval(xtitle)'"' != "" {
+            local _xt_rest `"`macval(xtitle)'"'
+            while `"`macval(_xt_rest)'"' != "" {
+                gettoken _xt_tok _xt_rest : _xt_rest, quotes
+                if `"`macval(_xt_tok)'"' != "" local ++_rt_xt_lines
+            }
+            if `_rt_xt_lines' == 0 local _rt_xt_lines = 1
+        }
+        local _rt_top_extra = cond(`_rt_xt_lines' == 0, 0.85, ///
+            cond(`_rt_xt_lines' == 1, 1.45, 1.45 + 0.50 * (`_rt_xt_lines' - 1)))
+
         * The main panel's y labels are added here invisibly to reserve the
         * same label-column width.  When they reach above this panel's own
         * range (a percent or other large-valued axis) they would stretch it,
         * so every y coordinate of the table is then scaled by rt_yk to span
         * the main axis instead.
         local rt_ytop = `ngroups' + 0.5 + `rt_row_offset'
-        if "`toptimeaxis'" != "" local rt_ytop = `ngroups' + 1.50 + `rt_row_offset'
+        if "`toptimeaxis'" != "" local rt_ytop = `ngroups' + `_rt_top_extra' + `rt_row_offset'
         local rt_yk = 1
         if `ylabhi' > `rt_ytop' local rt_yk = `ylabhi' / `rt_ytop'
 
@@ -335,7 +354,7 @@ program define _kmplot_risktable, rclass
                 * Suppress negligible rounding noise in whole counts.
                 * A relative tolerance can discard a full half-unit at 1e9.
                 if `mrisk_`g'_`j'' {
-                    local nr `"`masktext'"'
+                    local nr `"`macval(masktext)'"'
                 }
                 else if abs(`nr' - round(`nr')) < 1e-9 {
                     local nr = strtrim(string(round(`nr'), "%21.0fc"))
@@ -347,7 +366,7 @@ program define _kmplot_risktable, rclass
                     * Compact "N (E)" format
                     local ne "`nevt_`g'_`j''"
                     if `mevt_`g'_`j'' {
-                        local ne `"`masktext'"'
+                        local ne `"`macval(masktext)'"'
                     }
                     else if abs(`ne' - round(`ne')) < 1e-9 {
                         local ne = strtrim(string(round(`ne'), "%21.0fc"))
@@ -367,21 +386,19 @@ program define _kmplot_risktable, rclass
                     * The first column's count is centred on the y axis and so
                     * reaches back into the row-label column; the last one
                     * overhangs the graph boundary.  Both reserves are sized
-                    * from the text actually drawn.
-                    local _cw = 0
-                    local _cn = strlen(`"`macval(_celltext)'"')
-                    forvalues _c = 1/`_cn' {
-                        local _ch = substr(`"`macval(_celltext)'"', `_c', 1)
-                        if `"`_ch'"' == " " | `"`_ch'"' == "," | `"`_ch'"' == "." {
-                            local _cw = `_cw' + 278
-                        }
-                        else if `"`_ch'"' == "(" | `"`_ch'"' == ")" {
-                            local _cw = `_cw' + 333
-                        }
-                        else {
-                            local _cw = `_cw' + 556
-                        }
-                    }
+                    * from the text actually drawn.  Computed in Mata so
+                    * literal macro characters or quotes in masktext() stay safe.
+                    mata: st_local("_cw", strofreal(sum( ///
+                        (ascii(st_local("_celltext")) :== 32 :| ///
+                         ascii(st_local("_celltext")) :== 44 :| ///
+                         ascii(st_local("_celltext")) :== 46) :* 278 :+ ///
+                        (ascii(st_local("_celltext")) :== 40 :| ///
+                         ascii(st_local("_celltext")) :== 41) :* 333 :+ ///
+                        !(ascii(st_local("_celltext")) :== 32 :| ///
+                          ascii(st_local("_celltext")) :== 44 :| ///
+                          ascii(st_local("_celltext")) :== 46 :| ///
+                          ascii(st_local("_celltext")) :== 40 :| ///
+                          ascii(st_local("_celltext")) :== 41) :* 556)))
                     if `j' == 1 & `_cw' > `rt_first_width' {
                         local rt_first_width = `_cw'
                     }
@@ -435,6 +452,7 @@ program define _kmplot_risktable, rclass
         else {
             local ytitle_rt "No. at risk"
         }
+        local ytitle_rt_size = cond("`events'" != "" & `fysize' <= 30, "vsmall", "small")
 
         * Stata packs the vertical title hard against the y-axis label column and
         * sizes that column with a text metric narrower than what it then paints,
@@ -548,14 +566,18 @@ program define _kmplot_risktable, rclass
             local xlabel_cmd `"xlabel(`timepoints', nolabels noticks nogrid axis(1)) `macval(top_xlabel_cmd)'"'
             local xtitle_cmd `"xtitle("", axis(1)) xtitle("", axis(2))"'
             local xscale_cmd `"xscale(range(`xstart' `xmax') noextend noline axis(1)) xscale(range(`xstart' `xmax') noextend noline axis(2))"'
-            local ymax = (`ngroups' + 1.50 + `rt_row_offset') * `rt_yk'
-            local time_title_y = (`ngroups' + 1.025 + `rt_row_offset') * `rt_yk'
+            local ymax = (`ngroups' + `_rt_top_extra' + `rt_row_offset') * `rt_yk'
+            local _rt_title_off = cond(`_rt_xt_lines' <= 1, 1.26, ///
+                0.55 + 0.68 + 0.25 * (`_rt_xt_lines' - 1))
+            local time_title_y = (`ngroups' + `_rt_title_off' + `rt_row_offset') * `rt_yk'
             local time_title_x = (`xstart' + `xmax') / 2
             if `"`macval(xtitle)'"' != "" {
                 local time_title_cmd `"text(`time_title_y' `time_title_x' `macval(xtitle)', placement(c) size(`xtsize_top') `macval(xtopts)')"'
             }
             local separator_y = (`ngroups' + 0.55 + `rt_row_offset') * `rt_yk'
-            local separator_cmd "yline(`separator_y', lcolor(gs8) lpattern(solid) lwidth(thin))"
+            local _last_tp : word `ntp' of `timepoints'
+            local _sep_xmax = max(`xmax', `_last_tp')
+            local scatcmd `"`scatcmd' (pci `separator_y' `xstart' `separator_y' `_sep_xmax', `xaxis_cmd' lcolor(gs8) lpattern(solid) lwidth(thin))"'
         }
 
         twoway `scatcmd', ///
@@ -565,14 +587,15 @@ program define _kmplot_risktable, rclass
             yscale(range(`ymin' `ymax') noline) ///
             `xscale_cmd' ///
             `macval(xtitle_cmd)' ///
-            ytitle("`ytitle_rt'", size(small) margin(r=`rt_title_gap' `rt_title_pad')) ///
+            ytitle("`ytitle_rt'", size(`ytitle_rt_size') margin(r=`rt_title_gap' `rt_title_pad')) ///
             `macval(time_title_cmd)' ///
             `separator_cmd' ///
             title("") subtitle("") ///
             scheme(`scheme') ///
+            plotregion(fcolor(none)) ///
             `macval(regionopts)' ///
             name(`graphname', replace) nodraw ///
-            plotregion(margin(l=`plot_margin_left' r=`plot_margin_right' t=2 b=0) lcolor(none) lwidth(none)) ///
+            plotregion(margin(l=`plot_margin_left' r=`plot_margin_right' t=1 b=0) lcolor(none) lwidth(none)) ///
             graphregion(margin(l=0 t=0 b=0)) ///
             legend(off) ///
             fysize(`fysize')

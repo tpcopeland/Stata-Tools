@@ -2,9 +2,9 @@
 
 # kmplot — Kaplan-Meier and competing-risks curves with risk tables
 
-**Version 1.0.5** | 2026-12-16
+**Version 1.0.6** | 2026-12-27
 
-[![version](https://img.shields.io/badge/version-1.0.5-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.0.6-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Options](#options)** · **[Gallery](#gallery)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -377,6 +377,8 @@ matrix list r(landmarks)
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+- **1.0.6** (2026-12-27): Keeps `riskmask(#, text())` literal when the replacement text contains macro characters (`$`, backticks) or quotes instead of expanding or exiting with `r(132)`. With `risktable`, suboption-only `xlabel(, ...)` specifications now label `timepoints()` or the default grid without requiring `tmax()`, and duplicate tick marks on the combined panels are suppressed. Negative `timepoints()` (and negative `xlabel()` positions used as risk-table columns) are now refused with `r(198)`. Risk-table layout polish: positions the x-axis title closer to the tick labels with headroom for multi-line titles and compact spacing for `xtitle("")`, sizes `"No. at risk (events)"` to fit compact risk tables, matches the horizontal separator rule to the x-axis span, and uses a transparent risk-table plot region under `s2color` unless overridden. Strips color opacity before intensity in CI bands (`navy%50*0.8`), fixes a stale `pvaluepos()` sentence in the help file, and refreshes the demo gallery.
 
 - **1.0.5** (2026-12-16) fixes `median` with decimal pweights or iweights stored as float, Stata's default type. Weights such as .4, .1 and .3 put the curve at .5000000047 where it is one half, and the median moved to the next event time or was reported as not reached. The median now uses the decimals as typed, up to six digits. For other fractional float weights, such as 4/3, a curve within float rounding of one half counts as reaching it. Unweighted data, fweights, whole-number weights and weights stored as double are unchanged.
 

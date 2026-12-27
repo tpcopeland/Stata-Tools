@@ -1,4 +1,4 @@
-*! _kmplot_cif Version 1.0.5  2026/12/16
+*! _kmplot_cif Version 1.0.6  2026/12/27
 *! Aalen-Johansen cumulative incidence with a competing event, for kmplot
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

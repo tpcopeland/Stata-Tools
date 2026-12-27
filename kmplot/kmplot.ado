@@ -1,4 +1,4 @@
-*! kmplot Version 1.0.5  2026/12/16
+*! kmplot Version 1.0.6  2026/12/27
 *! Publication-ready Kaplan-Meier survival, cumulative failure and cumulative incidence plots
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -207,21 +207,21 @@ program define kmplot, rclass
             local riskweight = cond("`st_wt'" == "fweight", "stset", "none")
         }
         if "`st_wt'" == "" local riskweight "none"
-        if `"`riskmask'"' != "" & "`noriskmask'" != "" {
+        if `"`macval(riskmask)'"' != "" & "`noriskmask'" != "" {
             noisily display as error "riskmask() and noriskmask may not be combined"
             exit 198
         }
-        if (`"`riskmask'"' != "" | "`noriskmask'" != "") & !`need_rt' {
+        if (`"`macval(riskmask)'"' != "" | "`noriskmask'" != "") & !`need_rt' {
             noisily display as error "riskmask() and noriskmask require risktable or risksaving()"
             exit 198
         }
         local riskmask_k = 0
         local riskmask_text ""
         local riskmask_source ""
-        if `"`riskmask'"' != "" {
-            _kmplot_parse_mask `riskmask'
+        if `"`macval(riskmask)'"' != "" {
+            _kmplot_parse_mask `macval(riskmask)'
             local riskmask_k = `_km_mask_k'
-            local riskmask_text `"`_km_mask_text'"'
+            local riskmask_text `"`macval(_km_mask_text)'"'
         }
         else if "`noriskmask'" == "" & `need_rt' & `"$TABTOOLS_set_smallcells"' != "" {
             * Session default set by -tabtools set smallcells #-.
@@ -554,6 +554,12 @@ program define kmplot, rclass
         if `_riskheight_specified' & (`riskheight' <= 0 | `riskheight' > 80) {
             noisily display as error "riskheight() must be greater than 0 and no more than 80"
             exit 198
+        }
+        foreach _tp of local timepoints {
+            if `_tp' < 0 {
+                noisily display as error "timepoints() values must be nonnegative"
+                exit 198
+            }
         }
         foreach _lm of local landmark {
             if `_lm' < 0 {
@@ -1369,6 +1375,40 @@ program define kmplot, rclass
                 mata: st_global("_dta[_kmplot_grplbl`g']", st_local("grplbl`g'"))
             }
 
+            * An xlabel() with sub-options only (leading comma), such as
+            * xlabel(, angle(45)), labels timepoints() or the default grid,
+            * both with and without tmax().
+            if `"`macval(xlabel)'"' != "" {
+                gettoken _xl_first : xlabel, parse(",") quotes
+                if `"`macval(_xl_first)'"' == "," {
+                    if "`timepoints'" != "" {
+                        local _xl_pos "`timepoints'"
+                    }
+                    else if `tmax_user' < . {
+                        local _xl_pos "`tmax_grid'"
+                        local timepoints "`tmax_grid'"
+                    }
+                    else {
+                        if `tmax' <= 0 {
+                            local _xl_pos "0"
+                        }
+                        else {
+                            local _tg_step = `tmax' / 5
+                            if `_tg_step' >= 100      local _tg_step = round(`_tg_step', 50)
+                            else if `_tg_step' >= 10  local _tg_step = round(`_tg_step', 5)
+                            else if `_tg_step' >= 1   local _tg_step = round(`_tg_step', 1)
+                            else                      local _tg_step = round(`_tg_step', 0.5)
+                            if `_tg_step' <= 0 local _tg_step = `tmax' / 5
+                            if `_tg_step' <= 0 local _tg_step = `tmax'
+                            _kmplot_times, values("0(`_tg_step')`tmax'")
+                            local _xl_pos "`r(times)'"
+                        }
+                        local timepoints "`_xl_pos'"
+                    }
+                    local xlabel `"`_xl_pos'`macval(xlabel)'"'
+                }
+            }
+
             * If the user supplies explicit x-axis positions with risktable(),
             * use them as the default risk-table timepoints so counts and labels align.
             * The positions are the numbers before the first comma outside
@@ -1391,6 +1431,14 @@ program define kmplot, rclass
                     noisily display as error "with risktable, xlabel() must give numeric positions (a numlist, optionally with label text), or specify timepoints()"
                     exit 198
                 }
+                if `_xl_ok' {
+                    foreach _tp of local timepoints {
+                        if `_tp' < 0 {
+                            noisily display as error "xlabel() position `_tp' is negative; risk-table times must be nonnegative"
+                            exit 198
+                        }
+                    }
+                }
                 if `_xl_ok' & `tmax_user' < . {
                     foreach _tp of local timepoints {
                         if `_tp' > `tmax_user' {
@@ -1412,10 +1460,41 @@ program define kmplot, rclass
             }
             * Give both panels a suboption list. A quoted label can contain
             * commas, so only the unquoted delimiter found above counts.
+            * Add default labsize(small) and noticks only when the user did
+            * not supply them (Stata rejects repeated labsize() in xlabel()).
             local rt_xlabel_opt ""
+            local _xl_has_noticks = 0
             if `"`macval(xlabel)'"' != "" {
-                local rt_xspec `"`macval(xlabel)'"'
-                if !`_xl_hasopts' local rt_xspec `"`macval(rt_xspec)', labsize(small) noticks"'
+                if !`_xl_hasopts' {
+                    local rt_xspec `"`macval(xlabel)', labsize(small) noticks"'
+                    local _xl_has_noticks = 1
+                }
+                else {
+                    local _xl_left ""
+                    local _xl_right ""
+                    local _xl_rest `"`macval(xlabel)'"'
+                    while `"`macval(_xl_rest)'"' != "" {
+                        gettoken _xl_tok _xl_rest : _xl_rest, parse(" ,") quotes
+                        if `"`macval(_xl_tok)'"' == "," {
+                            local _xl_right `"`macval(_xl_rest)'"'
+                            continue, break
+                        }
+                        if `"`macval(_xl_tok)'"' == "" continue
+                        local _xl_left `"`macval(_xl_left)' `macval(_xl_tok)'"'
+                    }
+                    local _xl_def ""
+                    if !ustrregexm(lower(`"`macval(_xl_right)'"'), "(^|[^a-z_])labs(i(ze?)?)?[ ]*\(") {
+                        local _xl_def "labsize(small)"
+                    }
+                    if !ustrregexm(lower(`"`macval(_xl_right)'"'), "(^|[^a-z_])(no)?ticks?($|[^a-z_])") {
+                        local _xl_def "`_xl_def' noticks"
+                        local _xl_has_noticks = 1
+                    }
+                    else if ustrregexm(lower(`"`macval(_xl_right)'"'), "(^|[^a-z_])noticks?($|[^a-z_])") {
+                        local _xl_has_noticks = 1
+                    }
+                    local rt_xspec `"`macval(_xl_left)', `_xl_def' `macval(_xl_right)'"'
+                }
                 local rt_xlabel_opt `"xlabel(`macval(rt_xspec)')"'
             }
             local rt_ylabel_opt "ylabel(`ylab_auto')"
@@ -1444,15 +1523,17 @@ program define kmplot, rclass
             if "`riskmono'" != "" local rt_flags "`rt_flags' mono"
             local rt_ylabhi_opt ""
             if `ylab_ok' local rt_ylabhi_opt "ylabhi(`ylab_hi')"
+            char _dta[_kmplot_masktext]
             local rt_mask_opt ""
             if `riskmask_k' > 0 {
-                local rt_mask_opt `"mask(`riskmask_k') masktext(`"`macval(riskmask_text)'"')"'
+                mata: st_global("_dta[_kmplot_masktext]", st_local("riskmask_text"))
+                local rt_mask_opt "mask(`riskmask_k')"
             }
 
             * Kept for a second call: kmplot may redraw the risk panel with a
             * wider title margin once it has measured both panels.  Rows added
             * after this point (plot anchors, band rows) are not in the sample.
-            local _km_rt_args `"grpvar(`grpid') ngroups(`ngroups') colors(`colors') scheme(`scheme') xmax(`tmax') `tp_opt' graphname(`_kmplot_risk_graph') `macval(rt_xtitle_opt)' `macval(rt_xlabel_opt)' `macval(rt_ylabel_opt)' `rt_height_opt' `rt_flags' compvar(`km_comp') riskweight(`riskweight') `macval(rt_mask_opt)' regionopts(`macval(_km_region_only)') `rt_ylabhi_opt' callerversion("1.0.5") toptimeaxis"'
+            local _km_rt_args `"grpvar(`grpid') ngroups(`ngroups') colors(`colors') scheme(`scheme') xmax(`tmax') `tp_opt' graphname(`_kmplot_risk_graph') `macval(rt_xtitle_opt)' `macval(rt_xlabel_opt)' `macval(rt_ylabel_opt)' `rt_height_opt' `rt_flags' compvar(`km_comp') riskweight(`riskweight') `rt_mask_opt' regionopts(`macval(_km_region_only)') `rt_ylabhi_opt' callerversion("1.0.6") toptimeaxis"'
             tempvar _km_rt_row
             quietly gen byte `_km_rt_row' = 1
             _kmplot_risktable, `macval(_km_rt_args)'
@@ -1725,7 +1806,7 @@ program define kmplot, rclass
                 if "`col'" == "" local col "black"
                 * ciopacity() sets the band's opacity; drop any opacity the
                 * user gave the line colour so the two are not stacked.
-                local bcol = regexr("`col'", "%[0-9.]*$", "")
+                local bcol = regexr("`col'", "%[0-9.]+", "")
                 local tw_layers `"`macval(tw_layers)' (rarea `bhi' `blo' `btime' if `bgrp' == `g', fcolor("`bcol'%`ciopacity'") lwidth(none))"'
             }
             local legend_offset = `ngroups'
@@ -1905,8 +1986,8 @@ program define kmplot, rclass
         }
         local tw_opts `"`macval(tw_opts)' xtitle(`macval(_plot_xtitle)', size(`_tsz_xtitle') `macval(_sub_xtitle)') ytitle(`macval(_plot_ytitle)', size(`_tsz_ytitle') `ytitle_margin' `macval(_sub_ytitle)')"'
 
-        if `"`ylabel'"' != "" {
-            local tw_opts `"`macval(tw_opts)' ylabel(`ylabel')"'
+        if `"`macval(ylabel)'"' != "" {
+            local tw_opts `"`macval(tw_opts)' ylabel(`macval(ylabel)')"'
         }
         else {
             local tw_opts `"`macval(tw_opts)' ylabel(`ylab_auto')"'
@@ -1919,13 +2000,13 @@ program define kmplot, rclass
             * range() only widens an axis: left to Stata's default labels,
             * tmax(12) was drawn as 0 5 10 15.  Label the default grid, so the
             * axis ends at tmax() and matches the same plot with risktable.
-            if `"`xlabel'"' == "" {
+            if `"`macval(xlabel)'"' == "" {
                 local tw_opts `"`macval(tw_opts)' xlabel(`tmax_grid')"'
             }
         }
 
-        if `"`xlabel'"' != "" & "`risktable'" == "" {
-            local tw_opts `"`macval(tw_opts)' xlabel(`xlabel')"'
+        if `"`macval(xlabel)'"' != "" & "`risktable'" == "" {
+            local tw_opts `"`macval(tw_opts)' xlabel(`macval(xlabel)')"'
         }
 
         * Note
@@ -2020,8 +2101,8 @@ program define kmplot, rclass
         local tw_opts `"`macval(tw_opts)' scheme(`scheme') `legend_cmd'"'
 
         * Passthrough options
-        if `"`options'"' != "" {
-            local tw_opts `"`macval(tw_opts)' `options'"'
+        if `"`macval(options)'"' != "" {
+            local tw_opts `"`macval(tw_opts)' `macval(options)'"'
         }
 
         * =========================================================================
@@ -2033,7 +2114,8 @@ program define kmplot, rclass
             * labels reserve the same endpoint space while the visible labels sit
             * above the risk table.
             if `"`macval(xlabel)'"' != "" {
-                local rt_main_xlabel `"xlabel(`macval(rt_xspec)' nogrid labcolor(none))"'
+                local _rt_mn_nt = cond(`_xl_has_noticks', "", "noticks")
+                local rt_main_xlabel `"xlabel(`macval(rt_xspec)' nogrid `_rt_mn_nt' labcolor(none))"'
             }
             else {
                 local rt_main_xlabel "xlabel(`risk_timepoints', labsize(small) noticks nogrid labcolor(none))"
@@ -2504,8 +2586,18 @@ program define _kmplot_parse_mask
     local k ""
     local text ""
     capture noisily {
-        gettoken k rest : 0, parse(",")
-        local k = strtrim(`"`k'"')
+        * Parse via Mata so literal macro characters or quotes inside text()
+        * never reach Stata's macro/quote parser.
+        mata: st_local("_raw", strtrim(st_local("0")))
+        mata: st_local("_cpos", strofreal(strpos(st_local("_raw"), ",")))
+        if `_cpos' > 0 {
+            mata: st_local("k", strtrim(substr(st_local("_raw"), 1, `_cpos' - 1)))
+            mata: st_local("_sub", strtrim(substr(st_local("_raw"), `_cpos' + 1, .)))
+        }
+        else {
+            mata: st_local("k", st_local("_raw"))
+            local _sub ""
+        }
         capture confirm integer number `k'
         if _rc | `"`k'"' == "" {
             noisily display as error "riskmask() must be an integer of 2 or more, optionally followed by , text(string)"
@@ -2515,14 +2607,36 @@ program define _kmplot_parse_mask
             noisily display as error "riskmask() must be an integer of 2 or more"
             exit 198
         }
-        local 0 `"`rest'"'
-        syntax [, TEXT(string)]
+        if `"`macval(_sub)'"' != "" {
+            mata: st_local("_sub_ok", strofreal( ///
+                ustrregexm(strlower(st_local("_sub")), "^text[ ]*\(") & ///
+                substr(st_local("_sub"), -1, 1) == ")"))
+            if !`_sub_ok' {
+                noisily display as error "riskmask() only supports the text(string) suboption"
+                exit 198
+            }
+            mata: st_local("_p0", strofreal(strpos(st_local("_sub"), "(")))
+            mata: st_local("_mt", strtrim(substr(st_local("_sub"), `_p0' + 1, strlen(st_local("_sub")) - `_p0' - 1)))
+            mata: st_local("_mc", strofreal(substr(st_local("_mt"), 1, 2) == char(96)+char(34) & substr(st_local("_mt"), -2, 2) == char(34)+char(39)))
+            if `_mc' {
+                mata: st_local("text", substr(st_local("_mt"), 3, strlen(st_local("_mt"))-4))
+            }
+            else {
+                mata: st_local("_mq", strofreal(substr(st_local("_mt"), 1, 1) == char(34) & substr(st_local("_mt"), -1, 1) == char(34)))
+                if `_mq' {
+                    mata: st_local("text", substr(st_local("_mt"), 2, strlen(st_local("_mt"))-2))
+                }
+                else {
+                    mata: st_local("text", st_local("_mt"))
+                }
+            }
+        }
     }
     local rc = _rc
     set varabbrev `_orig_varabbrev'
     if `rc' exit `rc'
     c_local _km_mask_k `k'
-    c_local _km_mask_text `"`text'"'
+    c_local _km_mask_text `"`macval(text)'"'
 end
 
 * Numeric positions of a ylabel() or xlabel() specification: the numbers
@@ -2583,13 +2697,13 @@ program define _kmplot_regionopts
     local keep ""
     local regs ""
     capture noisily {
-        local rest `"`0'"'
-        while `"`rest'"' != "" {
-            gettoken tok rest : rest, bind
-            if `"`tok'"' == "" continue
-            local p = strpos(`"`tok'"', "(")
+        local rest `"`macval(0)'"'
+        while `"`macval(rest)'"' != "" {
+            gettoken tok rest : rest, bind quotes
+            if `"`macval(tok)'"' == "" continue
+            local p = strpos(`"`macval(tok)'"', "(")
             if `p' < 2 continue
-            local nm = lower(substr(`"`tok'"', 1, `p' - 1))
+            local nm = lower(substr(`"`macval(tok)'"', 1, `p' - 1))
             local l = strlen("`nm'")
             local hit = 0
             if `l' >= 6 & "`nm'" == substr("graphregion", 1, `l') local hit = 1
