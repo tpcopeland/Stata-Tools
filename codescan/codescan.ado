@@ -1,4 +1,4 @@
-*! codescan Version 1.0.0  2026/10/15
+*! codescan Version 1.0.1  2026/12/27
 *! Scan wide-format code variables for pattern matches and collapse to patient-level
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -167,8 +167,8 @@ program define codescan, rclass
     }
 
     * Guard every user-supplied file path before any file operation.
-    if `"`codefile'"' != "" {
-        _codescan_validate_path, path(`"`codefile'"') context(codefile())
+    if `"`macval(codefile)'"' != "" {
+        _codescan_validate_path, path(`"`macval(codefile)'"') context(codefile())
     }
 
     * Reject a variable that appears more than once in varlist (directly or via
@@ -317,8 +317,8 @@ program define codescan, rclass
     * data mutation, so a refusal leaves data and file untouched.
     local _export_replace = 0
     local _export_fn ""
-    if `"`export'"' != "" {
-        _codescan_parse_filespec, spec(`"`export'"') context(export()) checkexists
+    if `"`macval(export)'"' != "" {
+        _codescan_parse_filespec, spec(`"`macval(export)'"') context(export()) checkexists
         local _export_fn `"`r(filename)'"'
         local _export_replace = r(replace)
         local _exp_ext = lower(substr(`"`_export_fn'"', -4, .))
@@ -331,20 +331,29 @@ program define codescan, rclass
         }
     }
 
-    * Format validation
-    if "`format'" != "" {
-        capture local _fmt_test : display `format' 12.345
-        if _rc {
-            display as error "format(): `format' is not a valid numeric display format"
+    * Format validation: require a single Stata numeric display format so
+    * arbitrary display expressions ("1", "_col(5)"), string formats ("%9s"),
+    * and date formats ("%td") cannot corrupt console output or fail late.
+    if `"`format'"' != "" {
+        local _fmt_clean = strtrim(`"`format'"')
+        local _fmt_ok = 0
+        if `: word count `_fmt_clean'' == 1 & ///
+            ustrregexm("`_fmt_clean'", "^%-?0?[0-9]+([.,][0-9]+)?(f|fc|g|gc|e)$") {
+            capture local _fmt_test : display `_fmt_clean' 12.345
+            if _rc == 0 local _fmt_ok = 1
+        }
+        if !`_fmt_ok' {
+            display as error `"format(): `format' is not a valid numeric display format"'
             exit 198
         }
+        local format "`_fmt_clean'"
     }
     local _prev_fmt = cond("`format'" != "", "`format'", "%9.1f")
 
     * saving() validation (distinct from save() which saves the define to CSV)
     local _saving_replace = 0
     local _saving_fn ""
-    if `"`saving'"' != "" {
+    if `"`macval(saving)'"' != "" {
         if "`collapse'" == "" & "`merge'" == "" {
             display as error "saving() requires collapse or merge"
             exit 198
@@ -355,7 +364,7 @@ program define codescan, rclass
         * passed, the whole analysis ran, export()/graph committed their files,
         * and the r(602) arrived from `save' at the very end — an up-front
         * refusal that was neither up front nor free.
-        _codescan_parse_filespec, spec(`"`saving'"') context(saving()) ///
+        _codescan_parse_filespec, spec(`"`macval(saving)'"') context(saving()) ///
             checkexists defext(.dta)
         local _saving_fn `"`r(filename)'"'
         local _saving_replace = r(replace)
@@ -887,8 +896,8 @@ program define codescan, rclass
     * operation to any workflow that treats artifact presence as success. The
     * write is deferred to the late side-effect zone with the other external
     * outputs; see SAVE DEFINE TO CSV -- COMMIT below.
-    if `"`save'"' != "" {
-        _codescan_parse_filespec, spec(`"`save'"') context(save()) checkexists
+    if `"`macval(save)'"' != "" {
+        _codescan_parse_filespec, spec(`"`macval(save)'"') context(save()) checkexists
         local _save_fn `"`r(filename)'"'
         local _save_replace = r(replace)
         local _save_ext = lower(substr(`"`_save_fn'"', -4, .))
@@ -1013,6 +1022,10 @@ program define codescan, rclass
     * not after tostring has recast it to string.
     tempvar touse
     mark `touse' `if' `in'
+    if `n_lookback_windows' > 1 {
+        tempvar _base_touse
+        quietly gen byte `_base_touse' = `touse'
+    }
 
     * =========================================================================
     * TOSTRING (auto-convert numeric variables)
@@ -1333,7 +1346,7 @@ program define codescan, rclass
                 local _lb_wi = `_lookback_`_wi''
                 local _sens_cnames "`_sens_cnames' `_lb_wi'd"
                 tempvar _stouse_`_wi'
-                mark `_stouse_`_wi'' `if' `in'
+                gen byte `_stouse_`_wi'' = `_base_touse'
                 if "`id'" != "" replace `_stouse_`_wi'' = 0 if missing(`id')
                 replace `_stouse_`_wi'' = 0 if missing(`date') | missing(`refdate')
                 if `has_lookfwd' {
@@ -1424,6 +1437,7 @@ program define codescan, rclass
         forvalues _wi = 2/`n_lookback_windows' {
             quietly drop `_stouse_`_wi''
         }
+        quietly drop `_base_touse'
 
         * Restore Mata locals for potential later use
         local _mata_touse "`touse'"
@@ -2379,7 +2393,7 @@ program define codescan, rclass
     *   _cooc_tag                     merge patient-level co-occurrence tag
     *   rowmatch_* mdate_* mtag_*     merge row-count/date summaries
     *   mhasmatch_*
-    local _save_temps `touse' `_merge_input_order' `_uniq_id' `_cooc_tag'
+    local _save_temps `touse' `_base_touse' `_merge_input_order' `_uniq_id' `_cooc_tag'
     forvalues i = 1/`_scan_index' {
         local _save_temps `_save_temps' `_scan_string_`i''
     }

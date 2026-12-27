@@ -539,6 +539,7 @@ capture noisily {
     _cs434_data
     tempfile _pre10
     quietly save `_pre10'
+    unab _pre10_vars : *
     foreach _o in `"export("/nonexistent_cs434_dir/x.xlsx")"' ///
                   `"saving("/nonexistent_cs434_dir/x.dta")"' ///
                   `"save("/nonexistent_cs434_dir/x.csv")"' {
@@ -550,6 +551,8 @@ capture noisily {
         assert `_col10' == 0
         assert _N == 4
         cf _all using `_pre10'
+        unab _post10_vars : *
+        assert "`_post10_vars'" == "`_pre10_vars'"
         capture confirm variable dm
         assert _rc == 111
     }

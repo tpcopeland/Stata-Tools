@@ -1432,14 +1432,18 @@ else {
 * Test 107: P3 — dead code removed (legacy subroutines)
 local ++test_count
 capture noisily {
-    * Verify the legacy programs don't exist
+    * Verify the legacy programs don't exist and Mata prefix scanning still works
     capture program list _codescan_prefix_scan
     local rc1 = _rc
     capture program list _codescan_prefix_exclude
     local rc2 = _rc
-    * They should NOT be found (rc != 0)
     assert `rc1' != 0
     assert `rc2' != 0
+    _make_test_data
+    codescan dx1-dx3, define(dm2 "E11" ~ "E119") mode(prefix)
+    assert r(summary)[1, 4] == 3
+    quietly count if dm2 == 1
+    assert r(N) == 3
 }
 if _rc == 0 {
     display as result "  PASS: P3 dead code removed"

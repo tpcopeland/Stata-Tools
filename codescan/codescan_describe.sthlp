@@ -131,8 +131,10 @@ contains the header and no data rows. Punctuation chapter characters
 are converted to valid, unique Stata names. Each {cmd:pattern} is the chapter's
 leading character. When that character is a regex metacharacter it is
 regex-escaped (a {cmd:.} chapter is written {cmd:\.}, a {cmd:$} chapter {cmd:\$}),
-and a space chapter is written as the class {cmd:[ ]}, because
-{cmd:mode(prefix)} trims a bare space to an empty prefix. Such a pattern is a regex, and in {cmd:mode(prefix)}
+a space chapter is written as the class {cmd:[ ]} (because
+{cmd:mode(prefix)} trims a bare space to an empty prefix), and backtick or ASCII
+control characters are regex-escaped (such as {cmd:\x60} or {cmd:\t}) so the
+draft is directly loadable by {helpb codescan:codescan, codefile()}. Such a pattern is a regex, and in {cmd:mode(prefix)}
 it would match nothing, so whenever the draft contains one, every row's
 {cmd:match} column is {cmd:mode(regex)} and {helpb codescan} refuses to read the
 draft under other matching options rather than return an empty cohort. A draft

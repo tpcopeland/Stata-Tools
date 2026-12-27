@@ -1,4 +1,4 @@
-*! _codescan_engine Version 1.0.0  2026/10/15
+*! _codescan_engine Version 1.0.1  2026/12/27
 *! codescan Mata scanning engine (single-pass memoized scan, co-occurrence, sensitivity)
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: Mata function library for codescan
@@ -10,6 +10,12 @@
 * =============================================================================
 
 version 16.0
+capture mata: mata drop _codescan_mata_ready()
+capture mata: mata drop _codescan_zero_width_error()
+capture mata: mata drop _codescan_mata_scan()
+capture mata: mata drop _codescan_split_prefixes()
+capture mata: mata drop _codescan_mata_cooccurrence()
+capture mata: mata drop _codescan_mata_sensitivity_count()
 mata:
 // F7: cheap liveness ping. codescan calls this in a capture at start-up; if it
 // is gone (mata: mata clear / discard dropped the engine while leaving the ado

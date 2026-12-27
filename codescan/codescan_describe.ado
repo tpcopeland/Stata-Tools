@@ -1,4 +1,4 @@
-*! codescan_describe Version 1.0.0  2026/10/15
+*! codescan_describe Version 1.0.1  2026/12/27
 *! Tabulate unique codes across wide-format variables
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -42,8 +42,8 @@ program define codescan_describe, rclass
     * Checked here, before any work, so a refusal costs the caller nothing.
     local _save_fn ""
     local _save_replace = 0
-    if `"`save'"' != "" {
-        _codescan_parse_filespec, spec(`"`save'"') context(save()) ///
+    if `"`macval(save)'"' != "" {
+        _codescan_parse_filespec, spec(`"`macval(save)'"') context(save()) ///
             checkexists checkdir
         local _save_fn `"`r(filename)'"'
         local _save_replace = r(replace)
@@ -289,25 +289,41 @@ program define codescan_describe, rclass
     matrix colnames `chapters' = codes entries
 
     * Draft-rule names must remain valid Stata names even when a chapter starts
-    * with punctuation. strtoname() can map different punctuation to the same
-    * name, so suffix collisions deterministically.
+    * with punctuation or a control character. strtoname() can map different
+    * punctuation to the same name, and mixed-case chapters (e.g. E and e)
+    * collide under codescan's case-insensitive uniqueness rule, so suffix
+    * collisions deterministically ignoring case.
     forvalues i = 1/`n_chapters' {
-        * A backtick survives strtoname(), but is still a macro delimiter rather
-        * than a usable Stata name when the generated CSV is later parsed.
-        * Map that one lexer control character to an underscore before the
-        * collision suffix below; all other values retain strtoname()'s mapping.
-        if "`_desc_ch_hex_`i''" == "\u0060" {
+        * A backtick or ASCII control character (tab/LF/CR) survives strtoname()
+        * and breaks the generated CSV or Stata name parsing. Map those to an
+        * underscore before deduplication; all other values use strtoname().
+        if `_desc_ch_unsafe_`i'' {
             local _rule_name "chapter__"
         }
         else {
             local _rule_name = strtoname("chapter_" + ///
                 ustrunescape("`_desc_ch_hex_`i''"))
         }
-        local _rule_dup = 0
-        forvalues j = 1/`=`i'-1' {
-            if "`_rule_name'" == "`_desc_rule_name_`j''" local _rule_dup = 1
+        local _rule_base "`_rule_name'"
+        local _rule_dup = 1
+        local _rule_try = 0
+        while `_rule_dup' {
+            local _rule_dup = 0
+            forvalues j = 1/`=`i'-1' {
+                if strlower("`_rule_name'") == strlower("`_desc_rule_name_`j''") {
+                    local _rule_dup = 1
+                }
+            }
+            if `_rule_dup' {
+                if `_rule_try' == 0 {
+                    local _rule_name "`_rule_base'_`i'"
+                }
+                else {
+                    local _rule_name "`_rule_base'_`i'_`_rule_try'"
+                }
+                local ++_rule_try
+            }
         }
-        if `_rule_dup' local _rule_name "`_rule_name'_`i'"
         local _desc_rule_name_`i' "`_rule_name'"
     }
 
@@ -456,7 +472,7 @@ void _codescan_describe_tabulate()
     real colvector   touse
     string scalar    touse_name, val, ch
     real scalar      N, nvars, i, j, total_entries, strip_dots, top_n, show
-    real scalar      n_unique, n_chapters, si, ci
+    real scalar      n_unique, n_chapters, si, ci, is_unsafe
     real rowvector   cv, prev
 
     scanvars   = tokens(st_local("_desc_scanvars"))
@@ -586,6 +602,11 @@ void _codescan_describe_tabulate()
         st_local("_desc_ch_entries_" + strofreal(i), strofreal(cv[2]))
         st_local("_desc_ch_safe_" + strofreal(i),
                  strofreal(_codescan_rowname_safe(sch_keys[ci])))
+        is_unsafe = 0
+        if (strlen(sch_keys[ci]) == 1) {
+            if (sch_keys[ci] == char(96) | ascii(sch_keys[ci]) < 32) is_unsafe = 1
+        }
+        st_local("_desc_ch_unsafe_" + strofreal(i), strofreal(is_unsafe))
         st_local("_desc_ch_pat_" + strofreal(i),
                  _codescan_regex_escape1(sch_keys[ci]))
         st_local("_desc_ch_pat_hex_" + strofreal(i),
@@ -602,10 +623,21 @@ void _codescan_describe_tabulate()
 // code). Escaping makes the rule mean "codes beginning with this character".
 // A space chapter is written "[ ]": mode(prefix) trims a bare " " to an
 // empty prefix, and in regex a bare leading space draws the whitespace note.
+// Backtick and ASCII control characters are written as ICU regex escapes so
+// they never emit quoting metacharacters or raw control bytes into the CSV.
 string scalar _codescan_regex_escape1(string scalar c)
 {
-    if (c == " ") return("[ ]")
-    if (strlen(c) == 1 & strpos("\^$.|?*+()[]{}", c) > 0) return("\" + c)
+    real scalar b
+    if (c == " ")      return("[ ]")
+    if (c == char(9))  return("\t")
+    if (c == char(10)) return("\n")
+    if (c == char(13)) return("\r")
+    if (c == char(96)) return("\x60")
+    if (strlen(c) == 1) {
+        b = ascii(c)
+        if (b > 0 & b < 32) return(sprintf("\x%02x", b))
+        if (strpos("\^$.|?*+()[]{}", c) > 0) return("\" + c)
+    }
     return(c)
 }
 end

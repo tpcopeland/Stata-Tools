@@ -1,4 +1,4 @@
-*! _codescan_tostring Version 1.0.0  2026/10/15
+*! _codescan_tostring Version 1.0.1  2026/12/27
 *! Exact numeric-to-string conversion for the tostring option
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

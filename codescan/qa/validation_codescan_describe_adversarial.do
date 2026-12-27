@@ -500,7 +500,9 @@ capture noisily {
     mata: assert(st_global("r(top_code_3)") == char(96) + "ghost" + char(39))
     mata: assert(st_global("r(chapter_3)") == char(96))
     import delimited using "`tick_csv'", clear stringcols(_all) varnames(1)
-    mata: assert(st_sdata(3, "pattern") == char(96))
+    * v1.0.1: backtick is regex-escaped as \x60 so codescan, codefile() can
+    * load the draft instead of rejecting a literal backtick with r(198).
+    mata: assert(st_sdata(3, "pattern") == "\x60")
     mata: assert(st_sdata(3, "name") == "chapter___3")
 }
 local _v10_rc = _rc

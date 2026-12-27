@@ -1,4 +1,4 @@
-*! _codescan_definitions Version 1.0.0  2026/10/15
+*! _codescan_definitions Version 1.0.1  2026/12/27
 *! Private definition helpers for codescan
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -237,6 +237,9 @@ end
 * does not crash with "_codescan_validate_regex() already exists" (r3000).
 capture mata: mata drop _codescan_validate_regex()
 capture mata: mata drop _codescan_regex_literal_dot()
+capture mata: mata drop _codescan_regex_litdot_alt()
+capture mata: mata drop _codescan_regex_litdot_br()
+capture mata: mata drop _codescan_regex_quant_opt()
 capture mata: mata drop _codescan_define_seps()
 capture mata: mata drop _codescan_ws_edge()
 capture mata: mata drop _codescan_parse_labels()
@@ -430,83 +433,263 @@ real scalar _codescan_parse_labels(string scalar s)
 }
 
 // Does a regex REQUIRE a literal period somewhere? nodots strips every period
-// from the data before matching, so an escaped "\." or the one-character class
-// "[.]" can never match, and the pattern silently identifies nothing (as an
-// exclusion it silently excludes nothing). The any-character metacharacter "."
-// and a negated or wider class such as "[^.]" or "[.0-9]" are unaffected. A
-// "\\" pair is an escaped backslash, so the "." after it is the metacharacter.
-real scalar _codescan_regex_literal_dot(string scalar pat)
+// from the data before matching, so a pattern where every matching path must
+// consume an escaped "\." or the one-character class "[.]" can never match,
+// and silently identifies nothing (or as an exclusion silently excludes
+// nothing). Optional literal periods ("\.?", "\.*", "\.{0,1}", "[.]?"),
+// alternations with a dot-free branch ("E11\.0|E110"), negative lookarounds
+// ("(?!\.)"), the any-character metacharacter ".", and wider/negated classes
+// ("[^.]", "[.0-9]") CAN still match undotted data and remain accepted.
+real scalar _codescan_regex_quant_opt(string scalar pat, real scalar pos, real scalar n)
 {
-    real scalar   i, n, esc, inbr
-    string scalar ch, cls
+    real scalar   is_opt, had_q, j, m
+    string scalar ch, num
 
-    n    = strlen(pat)
-    esc  = 0
-    inbr = 0
-    cls  = ""
-    for (i = 1; i <= n; i++) {
-        ch = substr(pat, i, 1)
-        if (inbr) {
-            if (esc) {
-                cls = cls + "\" + ch
-                esc = 0
-                continue
-            }
-            if (ch == "\") {
-                esc = 1
-                continue
-            }
-            if (ch == "]" & cls != "") {
-                inbr = 0
-                if (cls == "." | cls == "\.") return(1)
-                continue
-            }
-            cls = cls + ch
-            continue
+    is_opt = 0
+    had_q  = 0
+    if (pos > n) return(0)
+    ch = substr(pat, pos, 1)
+    if (ch == "?" | ch == "*") {
+        is_opt = 1
+        had_q  = 1
+        pos = pos + 1
+    }
+    else if (ch == "+") {
+        had_q = 1
+        pos = pos + 1
+    }
+    else if (ch == "{") {
+        j = pos + 1
+        num = ""
+        while (j <= n & substr(pat, j, 1) >= "0" & substr(pat, j, 1) <= "9") {
+            num = num + substr(pat, j, 1)
+            j = j + 1
         }
-        if (esc) {
-            esc = 0
-            if (ch == ".") return(1)
-            continue
-        }
-        if (ch == "\") {
-            esc = 1
-            continue
-        }
-        if (ch == "[") {
-            inbr = 1
-            cls  = ""
+        if (num != "" & j <= n) {
+            if (substr(pat, j, 1) == "}") {
+                m = strtoreal(num)
+                if (m == 0) is_opt = 1
+                had_q = 1
+                pos = j + 1
+            }
+            else if (substr(pat, j, 1) == ",") {
+                j = j + 1
+                while (j <= n & substr(pat, j, 1) >= "0" & substr(pat, j, 1) <= "9") {
+                    j = j + 1
+                }
+                if (j <= n & substr(pat, j, 1) == "}") {
+                    m = strtoreal(num)
+                    if (m == 0) is_opt = 1
+                    had_q = 1
+                    pos = j + 1
+                }
+            }
         }
     }
-    return(0)
+    if (had_q & pos <= n) {
+        ch = substr(pat, pos, 1)
+        if (ch == "?" | ch == "+") pos = pos + 1
+    }
+    return(is_opt)
+}
+
+real scalar _codescan_regex_litdot_br(string scalar pat, real scalar pos,
+                                      real scalar n, real scalar in_group)
+{
+    real scalar   req, atom_req, is_opt, neg, first, posix, esc
+    real scalar   is_neg, is_flag_only, inner_req
+    string scalar ch, c2, cls, nx, nx2
+
+    req = 0
+    while (pos <= n) {
+        ch = substr(pat, pos, 1)
+        if (ch == "|") break
+        if (in_group & ch == ")") break
+        atom_req = 0
+        if (ch == "\") {
+            pos = pos + 1
+            if (pos <= n) {
+                if (substr(pat, pos, 1) == ".") atom_req = 1
+                pos = pos + 1
+            }
+        }
+        else if (ch == "[") {
+            pos = pos + 1
+            neg = 0
+            if (pos <= n & substr(pat, pos, 1) == "^") {
+                neg = 1
+                pos = pos + 1
+            }
+            cls   = ""
+            first = 1
+            posix = 0
+            esc   = 0
+            while (pos <= n) {
+                c2 = substr(pat, pos, 1)
+                if (esc) {
+                    cls = cls + "\" + c2
+                    esc = 0
+                    first = 0
+                    pos = pos + 1
+                    continue
+                }
+                if (c2 == "\") {
+                    esc = 1
+                    first = 0
+                    pos = pos + 1
+                    continue
+                }
+                if (posix) {
+                    if (c2 == ":" & pos < n & substr(pat, pos + 1, 1) == "]") {
+                        cls = cls + ":]"
+                        posix = 0
+                        first = 0
+                        pos = pos + 2
+                        continue
+                    }
+                    cls = cls + c2
+                    pos = pos + 1
+                    continue
+                }
+                if (c2 == "[" & pos < n & substr(pat, pos + 1, 1) == ":") {
+                    cls = cls + "[:"
+                    posix = 1
+                    first = 0
+                    pos = pos + 2
+                    continue
+                }
+                if (c2 == "]" & !first) {
+                    pos = pos + 1
+                    break
+                }
+                cls = cls + c2
+                first = 0
+                pos = pos + 1
+            }
+            if (!neg & (cls == "." | cls == "\.")) atom_req = 1
+        }
+        else if (ch == "(") {
+            pos = pos + 1
+            is_neg = 0
+            is_flag_only = 0
+            if (pos <= n & substr(pat, pos, 1) == "?") {
+                pos = pos + 1
+                if (pos <= n) {
+                    nx = substr(pat, pos, 1)
+                    if (nx == ":" | nx == ">" | nx == "=") {
+                        pos = pos + 1
+                    }
+                    else if (nx == "!") {
+                        is_neg = 1
+                        pos = pos + 1
+                    }
+                    else if (nx == "<") {
+                        pos = pos + 1
+                        if (pos <= n) {
+                            nx2 = substr(pat, pos, 1)
+                            if (nx2 == "!") {
+                                is_neg = 1
+                                pos = pos + 1
+                            }
+                            else if (nx2 == "=") {
+                                pos = pos + 1
+                            }
+                        }
+                    }
+                    else {
+                        while (pos <= n & substr(pat, pos, 1) != ":" &
+                               substr(pat, pos, 1) != ")") {
+                            pos = pos + 1
+                        }
+                        if (pos <= n & substr(pat, pos, 1) == ":") {
+                            pos = pos + 1
+                        }
+                        else {
+                            is_flag_only = 1
+                        }
+                    }
+                }
+            }
+            if (is_flag_only) {
+                if (pos <= n & substr(pat, pos, 1) == ")") pos = pos + 1
+                atom_req = 0
+            }
+            else {
+                inner_req = _codescan_regex_litdot_alt(pat, pos, n, 1)
+                if (pos <= n & substr(pat, pos, 1) == ")") pos = pos + 1
+                atom_req = (is_neg ? 0 : inner_req)
+            }
+        }
+        else {
+            pos = pos + 1
+        }
+        is_opt = _codescan_regex_quant_opt(pat, pos, n)
+        if (atom_req & !is_opt) req = 1
+    }
+    return(req)
+}
+
+real scalar _codescan_regex_litdot_alt(string scalar pat, real scalar pos,
+                                       real scalar n, real scalar in_group)
+{
+    real scalar all_req, has_branch, br_req
+
+    all_req    = 1
+    has_branch = 0
+    while (1) {
+        has_branch = 1
+        br_req = _codescan_regex_litdot_br(pat, pos, n, in_group)
+        all_req = (all_req & br_req)
+        if (pos <= n & substr(pat, pos, 1) == "|") {
+            pos = pos + 1
+        }
+        else {
+            break
+        }
+    }
+    return(has_branch ? all_req : 0)
+}
+
+real scalar _codescan_regex_literal_dot(string scalar pat)
+{
+    real scalar pos, n
+
+    n = strlen(pat)
+    if (n == 0) return(0)
+    pos = 1
+    return(_codescan_regex_litdot_alt(pat, pos, n, 0))
 }
 
 
 void _codescan_validate_regex(string scalar pat, string scalar cname, string scalar ptype)
 {
-    real scalar i, n, depth_paren, depth_bracket, escaped
+    real scalar i, n, depth_paren, in_br, br_start, posix, escaped
     string scalar ch
-    real scalar j, sp, db, esc
+    real scalar j, sp, db, db_start, db_posix, esc
     real colvector cur_nonempty, has_alt
     string scalar c2
     real scalar k
 
     n = strlen(pat)
     depth_paren = 0
-    depth_bracket = 0
+    in_br = 0
+    br_start = 0
+    posix = 0
     escaped = 0
 
     for (i = 1; i <= n; i++) {
         ch = substr(pat, i, 1)
         if (escaped) {
             escaped = 0
+            if (in_br) br_start = 0
             continue
         }
         if (ch == "\") {
             escaped = 1
+            if (in_br) br_start = 0
             continue
         }
-        if (depth_bracket == 0) {
+        if (!in_br) {
             if (ch == "(") depth_paren = depth_paren + 1
             else if (ch == ")") {
                 depth_paren = depth_paren - 1
@@ -515,17 +698,43 @@ void _codescan_validate_regex(string scalar pat, string scalar cname, string sca
                     exit(198)
                 }
             }
-            else if (ch == "[") depth_bracket = depth_bracket + 1
+            else if (ch == "[") {
+                in_br = 1
+                br_start = 1
+                posix = 0
+            }
         }
         else {
-            if (ch == "]") depth_bracket = depth_bracket - 1
+            if (br_start == 1 & ch == "^") {
+                br_start = 2
+                continue
+            }
+            if (posix) {
+                if (ch == ":" & i < n & substr(pat, i + 1, 1) == "]") {
+                    i = i + 1
+                    posix = 0
+                    br_start = 0
+                }
+                continue
+            }
+            if (ch == "[" & i < n & substr(pat, i + 1, 1) == ":") {
+                i = i + 1
+                posix = 1
+                br_start = 0
+                continue
+            }
+            if (ch == "]" & br_start == 0) {
+                in_br = 0
+                continue
+            }
+            br_start = 0
         }
     }
     if (depth_paren != 0) {
         errprintf("{err}" + ptype + " for %s: unmatched '(' in pattern: %s\n", cname, pat)
         exit(198)
     }
-    if (depth_bracket != 0) {
+    if (in_br != 0) {
         // An unclosed '[' silently matches nothing under the matching engine —
         // a false-zero cohort, not a cosmetic issue. Treat it as an error.
         errprintf("{err}" + ptype + " for %s: unclosed '[' in pattern: %s\n", cname, pat)
@@ -546,25 +755,54 @@ void _codescan_validate_regex(string scalar pat, string scalar cname, string sca
     has_alt      = J(n + 1, 1, 0)
     sp = 1
     db = 0
+    db_start = 0
+    db_posix = 0
     esc = 0
     for (j = 1; j <= n; j++) {
         c2 = substr(pat, j, 1)
         if (esc) {
             esc = 0
+            if (db) db_start = 0
             cur_nonempty[sp] = 1
             continue
         }
         if (c2 == "\") {
             esc = 1
-            continue
-        }
-        if (db > 0) {
-            if (c2 == "]") db = db - 1
+            if (db) db_start = 0
             cur_nonempty[sp] = 1
             continue
         }
+        if (db > 0) {
+            cur_nonempty[sp] = 1
+            if (db_start == 1 & c2 == "^") {
+                db_start = 2
+                continue
+            }
+            if (db_posix) {
+                if (c2 == ":" & j < n & substr(pat, j + 1, 1) == "]") {
+                    j = j + 1
+                    db_posix = 0
+                    db_start = 0
+                }
+                continue
+            }
+            if (c2 == "[" & j < n & substr(pat, j + 1, 1) == ":") {
+                j = j + 1
+                db_posix = 1
+                db_start = 0
+                continue
+            }
+            if (c2 == "]" & db_start == 0) {
+                db = 0
+                continue
+            }
+            db_start = 0
+            continue
+        }
         if (c2 == "[") {
-            db = db + 1
+            db = 1
+            db_start = 1
+            db_posix = 0
             cur_nonempty[sp] = 1
             continue
         }

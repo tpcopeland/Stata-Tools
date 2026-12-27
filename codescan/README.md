@@ -2,9 +2,9 @@
 
 # codescan — Code lists to patient-level conditions
 
-**Version 1.0.0** | 2026-10-28
+**Version 1.0.1** | 2026-12-27
 
-[![version](https://img.shields.io/badge/version-1.0.0-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.0.1-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -431,6 +431,16 @@ The displayed tables, returned matrices, and draft codefile are ordered by desce
 QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
+
+### 1.0.1 (2026-12-27)
+
+- Prevented `$` and backtick macro expansion from bypassing path validation in `codefile()`, `export()`, `saving()`, and `save()` (including `codescan_describe, save()`).
+- Tightened `format()` validation to accept only single Stata numeric display formats, rejecting non-formats (`1`, `_col(5)`), string formats (`%9s`), and date formats (`%td`) up front.
+- Fixed multi-window `lookback()` with `replace` when `if` references a variable being replaced so secondary windows evaluate the original `if`/`in` sample rather than the overwritten indicator.
+- Fixed `codescan_describe, save()` draft codefile generation for mixed-case chapters (case-insensitive deduplication), backtick chapters (`\x60`), and ASCII control-character chapters (`\t`, `\n`, `\r`).
+- Trimmed tabs and Unicode whitespace in `_codescan_codefile` (`name`, `label`, `match`, and blank-row detection).
+- Refined `nodots` regex literal-period detection so optional (`\.?`, `\.*`, `\.{0,1}`, `[.]?`) and alternative (`E11\.0|E110`) literal periods are accepted while genuinely required literal periods remain rejected.
+- Fixed `_codescan_validate_regex()` character-class tracking for POSIX classes (`[[:alpha:])]`) and literal leading `]` (`[^](]`), and added `mata drop` reload guards to `_codescan_engine.ado`.
 
 ### 1.0.0 (2026-10-15)
 

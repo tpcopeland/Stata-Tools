@@ -1,4 +1,4 @@
-*! _codescan_codefile Version 1.0.0  2026/10/15
+*! _codescan_codefile Version 1.0.1  2026/12/27
 *! Private codefile helpers for codescan
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -120,7 +120,7 @@ program define _codescan_parse_codefile, rclass
     foreach _v of local _cf_allvars {
         capture confirm string variable `_v'
         if _rc quietly replace `_cf_blank' = 0 if !missing(`_v')
-        else   quietly replace `_cf_blank' = 0 if strtrim(`_v') != ""
+        else   quietly replace `_cf_blank' = 0 if ustrtrim(`_v') != ""
     }
     quietly drop if `_cf_blank'
     quietly drop `_cf_blank'
@@ -192,7 +192,7 @@ program define _codescan_parse_codefile, rclass
     local match ""
     if `_cf_has_match' {
         tempvar _cf_mnorm
-        quietly gen strL `_cf_mnorm' = lower(itrim(strtrim(match)))
+        quietly gen strL `_cf_mnorm' = lower(itrim(ustrtrim(subinstr(match, char(9), " ", .))))
         quietly count if `_cf_mnorm' != ""
         local _cf_nm = r(N)
         if `_cf_nm' > 0 {
@@ -246,13 +246,13 @@ program define _codescan_parse_codefile, rclass
     local n_labels = 0
     forvalues i = 1/`n_conditions' {
         local _cf_frow_`i' = `_cf_filerow'[`i']
-        local def_name_`i' = strtrim(name[`i'])
+        local def_name_`i' = ustrtrim(name[`i'])
         local def_pattern_`i' = pattern[`i']
         local def_excl_`i' ""
         local all_names "`all_names' `def_name_`i''"
 
         if `_cf_has_label' {
-            local _lbl = strtrim(label[`i'])
+            local _lbl = ustrtrim(label[`i'])
             if `"`macval(_lbl)'"' != "" {
                 local ++n_labels
                 local lab_name_`n_labels' "`def_name_`i''"
