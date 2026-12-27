@@ -32,19 +32,24 @@ program define _rm_did_warn, rclass
     local rc = _rc
     quietly log close _fw
     local warned 0
+    local warn_count 0
     local advice 0
     local stale_advice 0
     tempname fh
     file open `fh' using "`lg'.txt", read text
     file read `fh' line
     while r(eof) == 0 {
-        if strpos(`"`line'"', "stored as float") local warned 1
+        if strpos(`"`line'"', "stored as float") {
+            local warned 1
+            local ++warn_count
+        }
         if strpos(`"`line'"', "reload original values as double") local advice 1
         if strpos(`"`line'"', "recast to double") local stale_advice 1
         file read `fh' line
     }
     file close `fh'
     return scalar warned = `warned'
+    return scalar warn_count = `warn_count'
     return scalar advice = `advice'
     return scalar stale_advice = `stale_advice'
     return scalar rc = `rc'
@@ -155,6 +160,19 @@ _rm_did_warn `"rangematch key lo hi using "`UND'", keepusing(uid) nearest(both) 
 local ++TESTS
 if r(warned) != 1 | r(rc) != 0 | r(advice) != 1 | r(stale_advice) != 0 {
     di as error "S5 nearest float master key: warned=" r(warned) " rc=" r(rc) " advice=" r(advice) " stale_advice=" r(stale_advice) " (want 1,0,1,0)"
+    local ++FAIL
+}
+
+* --- 6: master low and high naming the SAME float variable -> warn ONCE, not twice
+clear
+set obs 1
+gen double xd = clock("2020-01-03 00:00:00", "YMDhms")
+gen float  x  = xd
+drop xd
+_rm_did_warn `"rangematch key_d x x using "`U1'", keepusing(uid)"'
+local ++TESTS
+if r(warned) != 1 | r(warn_count) != 1 | r(rc) != 0 {
+    di as error "S6 same float master low/high: warned=" r(warned) " warn_count=" r(warn_count) " rc=" r(rc) " (want 1,1,0)"
     local ++FAIL
 }
 

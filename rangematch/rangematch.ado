@@ -1,4 +1,4 @@
-*! rangematch Version 1.0.0  2026/10/28
+*! rangematch Version 1.0.1  2026/12/27
 *! Range join using Stata frames and Mata binary search
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass (returns results in r())
@@ -206,16 +206,19 @@ program define _rangematch_build_output_names, sclass
         * applied. Compare against the trimmed form so edge whitespace is
         * rejected on the same terms as internal whitespace.
         local _rm_affix_probe `"`prefix'x`suffix'"'
-        local _rm_affix_trim = strtrim(`"`_rm_affix_probe'"')
-        if `"`_rm_affix_probe'"' != `"`_rm_affix_trim'"' {
+        mata: st_local("_rm_affix_ws", strofreal( ///
+            ustrregexm(st_local("_rm_affix_probe"), "[\x00-\x20\x7f]") | ///
+            ustrregexm(st_local("_rm_affix_probe"), "\s")))
+        if `_rm_affix_ws' {
             display as error ///
                 "prefix() and suffix() may not contain spaces"
             exit 198
         }
-        local _rm_affix_words : word count `_rm_affix_probe'
-        if `_rm_affix_words' != 1 {
+        mata: st_local("_rm_affix_dq", strofreal( ///
+            strpos(st_local("_rm_affix_probe"), char(34)) > 0))
+        if `_rm_affix_dq' {
             display as error ///
-                "prefix() and suffix() may not contain spaces"
+                `"prefix()/suffix() do not form a legal variable name: {bf:`prefix'}...{bf:`suffix'}"'
             exit 198
         }
         capture confirm name `_rm_affix_probe'
@@ -227,7 +230,7 @@ program define _rangematch_build_output_names, sclass
 
         local out_names ""
         foreach v of local carry_vars {
-            local outname "`prefix'`v'`suffix'"
+            local outname `"`prefix'`v'`suffix'"'
             * Decide whether the decorated name is USED before validating it.
             * Without all, prefix()/suffix() apply only to a carried variable
             * whose name collides with a master variable; a non-colliding
@@ -370,6 +373,12 @@ program define _rangematch_load_using, sclass
         }
 
         if `"`keepusing'"' != "" {
+            mata: st_local("_rm_ku_dq", strofreal(strpos(st_local("keepusing"), char(34)) > 0))
+            if `_rm_ku_dq' {
+                display as error ///
+                    `"keepusing() contains an invalid variable specification: `keepusing'"'
+                exit 198
+            }
             if `using_is_frame' {
                 * keepusing() is documented as a varlist, so it may contain
                 * wildcards, hyphen ranges, or _all. Validate with `unab' rather
@@ -951,7 +960,7 @@ program define rangematch, rclass
     capture noisily {
 
     * Load Mata backend only when missing or stale.
-    local _rm_required_mata_version "1.0.0"
+    local _rm_required_mata_version "1.0.1"
     local _rm_mata_loaded ""
     capture mata: st_local("_rm_mata_loaded", _rm_mata_version())
     local _rm_mata_rc = _rc
@@ -1191,7 +1200,7 @@ program define rangematch, rclass
             exit 198
         }
         local _rm_ovclosed = lower(strtrim(`"`closed'"'))
-        if "`_rm_ovclosed'" != "" & !inlist("`_rm_ovclosed'", "both", "none") {
+        if `"`_rm_ovclosed'"' != "" & !inlist(`"`_rm_ovclosed'"', "both", "none") {
             display as error ///
                 "overlap() supports only {bf:closed(both)} or {bf:closed(none)}"
             exit 198
@@ -1271,10 +1280,19 @@ program define rangematch, rclass
         exit 198
     }
 
-    local assert = lower(strtrim(`"`assert'"'))
     if `"`assert'"' != "" {
+        mata: st_local("_rm_assert_dq", strofreal(strpos(st_local("assert"), char(34)) > 0))
+        if `_rm_assert_dq' {
+            display as error "assert() may contain {bf:match}, {bf:using}, or both"
+            exit 198
+        }
+        local assert = lower(strtrim(`"`assert'"'))
         local assert : subinstr local assert "," " ", all
         local assert : list retokenize assert
+        if `"`assert'"' == "" {
+            display as error "assert() may contain {bf:match}, {bf:using}, or both"
+            exit 198
+        }
         local assert_seen ""
         foreach a of local assert {
             if !inlist(`"`a'"', "match", "using") {
@@ -1288,7 +1306,7 @@ program define rangematch, rclass
         local assert : list retokenize assert_seen
     }
 
-    if "`closed'" == "" local closed "both"
+    if `"`closed'"' == "" local closed "both"
     local closed = lower(`"`closed'"')
     if !inlist(`"`closed'"', "both", "left", "right", "none") {
         display as error "closed() must be {bf:both}, {bf:left}, {bf:right}, or {bf:none}"
@@ -1354,7 +1372,7 @@ program define rangematch, rclass
         confirm new variable `usingid'
     }
 
-    if "`prefix'" == "" & "`suffix'" == "" {
+    if `"`prefix'"' == "" & `"`suffix'"' == "" {
         local suffix "_U"
     }
 
@@ -1742,7 +1760,7 @@ program define rangematch, rclass
     if "`low_kind'" == "variable" {
         _rangematch_warn_float "master bound" "." `low' "`touse'"
     }
-    if "`high_kind'" == "variable" {
+    if "`high_kind'" == "variable" & "`high'" != "`low'" {
         _rangematch_warn_float "master bound" "." `high' "`touse'"
     }
     if `overlap_mode' {
@@ -1976,8 +1994,10 @@ program define rangematch, rclass
         }
     }
     frame __rm_uwork {
-        if "`_rm_ugid'" != "__rm_gid" rename `_rm_ugid' __rm_gid
-        if "`_rm_uobs'" != "__rm_obs" rename `_rm_uobs' __rm_obs
+        * Keep the collision-checked `_rm_ugid' and `_rm_uobs' names intact:
+        * renaming them to __rm_gid/__rm_obs collided with r(110) whenever a
+        * user's key or overlap bound was itself named __rm_gid or __rm_obs.
+        * All three Mata backends read __rm_uwork strictly by column position.
         * overlap(u u) names one variable as both bounds (degenerate point
         * intervals). `frame put' keeps a single copy of a repeated name, so
         * the backend's fixed gid/ulow/uhigh/obs layout arrived one column
@@ -1999,7 +2019,7 @@ program define rangematch, rclass
                 exit 110
             }
             quietly gen double `_rm_uhi_copy' = `ulo'  // stata-dev-ignore: unchecked-commit — private using work column in __rm_uwork
-            order __rm_gid `ulo' `_rm_uhi_copy' __rm_obs
+            order `_rm_ugid' `ulo' `_rm_uhi_copy' `_rm_uobs'
         }
     }
 
@@ -2299,7 +2319,20 @@ program define rangematch, rclass
                 * characteristics, and the data label exactly, which a
                 * variable-by-variable reconstruction does not.
                 tempfile _rm_stage
-                frame __rm_out: quietly save `"`_rm_stage'"'
+                capture frame __rm_out: quietly save `"`_rm_stage'"'
+                if _rc {
+                    local _rm_stage_rc = _rc
+                    local _rm_keep_out = 1
+                    frame change `_rm_caller_frame'
+                    local _rm_touse_owned = 0
+                    display as error ///
+                        "could not stage the completed output for in-place replacement in frame `_rm_caller_frame'"
+                    display as error ///
+                        "the completed output is intact in frame {bf:__rm_out}"
+                    display as error ///
+                        "copy what you need, then {bf:frame drop __rm_out}: a later run refuses to start while it exists"
+                    exit `_rm_stage_rc'
+                }
                 frame change `_rm_caller_frame'
                 local _rm_touse_owned = 0
                 capture noisily use `"`_rm_stage'"', clear

@@ -86,7 +86,15 @@ capture noisily {
     assert _N == 6
     local got ""
     mata: st_local("got", _rm_mata_version())
-    assert "`got'" == "1.0.0"
+    findfile rangematch.ado
+    tempname vfh
+    file open `vfh' using `"`r(fn)'"', read text
+    file read `vfh' vline
+    file close `vfh'
+    local vpos = strpos(`"`vline'"', "Version ")
+    local vrest = substr(`"`vline'"', `vpos' + 8, .)
+    gettoken expected_ver : vrest
+    assert "`got'" == "`expected_ver'"
 }
 if _rc {
     local ++FAIL

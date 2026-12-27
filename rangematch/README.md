@@ -2,9 +2,9 @@
 
 # rangematch — Range joins without the joinby blowup
 
-**Version 1.0.0** | 2026-10-28
+**Version 1.0.1** | 2026-12-27
 
-[![version](https://img.shields.io/badge/version-1.0.0-1a5f91?style=flat-square)](#version-history) [![Stata 16.1+](https://img.shields.io/badge/Stata-16.1%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.0.1-1a5f91?style=flat-square)](#version-history) [![Stata 16.1+](https://img.shields.io/badge/Stata-16.1%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -468,6 +468,7 @@ QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
 
+- **1.0.1** (2026-12-27): Fix workspace collision for using keys or overlap bounds named `__rm_gid`/`__rm_obs`; reject embedded tabs and quotes in `prefix()`/`suffix()` and unbalanced quotes in string options without leaking state; handle compound quotes, adjacent empty options, empty-quoted required options, and comma-only `assert()`; deduplicate master float warnings when `low` and `high` name the same variable; preserve `__rm_out` if `frlink` fallback staging save fails.
 - **1.0.0** (2026-10-15): Initial SSC release.
 
 ## Author

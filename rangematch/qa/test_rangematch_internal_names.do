@@ -355,6 +355,85 @@ else {
     display as error "FAIL: error cleanup leaked state or private objects"
 }
 
+**# T10: using key or overlap bounds named __rm_gid / __rm_obs do not collide in __rm_uwork
+* __rm_uwork previously renamed _rm_ugid -> __rm_gid and _rm_uobs -> __rm_obs
+* unconditionally, failing r(110) whenever the user's key or overlap bound was
+* itself named __rm_gid or __rm_obs.
+local ++test_count
+capture noisily {
+    * Point key named __rm_gid
+    clear
+    quietly set obs 1
+    quietly gen double __rm_gid = 5
+    quietly gen double uval = 101
+    tempfile u_gid
+    quietly save "`u_gid'"
+    clear
+    quietly set obs 1
+    quietly gen double mlow = 0
+    quietly gen double mhigh = 10
+    rangematch __rm_gid mlow mhigh using "`u_gid'"
+    assert _N == 1
+    assert __rm_gid == 5
+    assert uval == 101
+    assert r(N_matched_pairs) == 1
+
+    * Point key named __rm_obs
+    clear
+    quietly set obs 1
+    quietly gen double __rm_obs = 7
+    quietly gen double uval = 102
+    tempfile u_obs
+    quietly save "`u_obs'"
+    clear
+    quietly set obs 1
+    quietly gen double mlow = 0
+    quietly gen double mhigh = 10
+    rangematch __rm_obs mlow mhigh using "`u_obs'"
+    assert _N == 1
+    assert __rm_obs == 7
+    assert uval == 102
+    assert r(N_matched_pairs) == 1
+
+    * Overlap bounds named __rm_gid and __rm_obs
+    clear
+    quietly set obs 1
+    quietly gen double __rm_gid = 2
+    quietly gen double __rm_obs = 6
+    quietly gen double uval = 103
+    tempfile u_ov
+    quietly save "`u_ov'"
+    clear
+    quietly set obs 1
+    quietly gen double mlow = 0
+    quietly gen double mhigh = 10
+    rangematch mlow mhigh using "`u_ov'", overlap(__rm_gid __rm_obs)
+    assert _N == 1
+    assert __rm_gid == 2
+    assert __rm_obs == 6
+    assert uval == 103
+    assert r(N_matched_pairs) == 1
+
+    * Degenerate overlap(__rm_gid __rm_gid)
+    clear
+    quietly set obs 1
+    quietly gen double mlow = 0
+    quietly gen double mhigh = 10
+    rangematch mlow mhigh using "`u_ov'", overlap(__rm_gid __rm_gid)
+    assert _N == 1
+    assert __rm_gid == 2
+    assert r(N_matched_pairs) == 1
+}
+if _rc == 0 {
+    local ++pass_count
+    display as result "PASS: using keys/overlap bounds named __rm_gid/__rm_obs accepted"
+}
+else {
+    local ++fail_count
+    local failed_tests "`failed_tests' T10_uwork_key_names"
+    display as error "FAIL: using keys/overlap bounds named __rm_gid/__rm_obs"
+}
+
 display as result _newline "INTERNAL NAMES TEST SUMMARY"
 display as result "Tests:  `test_count'"
 display as result "Passed: `pass_count'"

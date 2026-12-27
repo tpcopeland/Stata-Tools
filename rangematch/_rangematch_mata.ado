@@ -1,4 +1,4 @@
-*! _rangematch_mata Version 1.0.0  2026/10/28
+*! _rangematch_mata Version 1.0.1  2026/12/27
 *! Mata backend for rangematch: binary-search pair generation and output materialization
 *! Author: Timothy P Copeland, Karolinska Institutet
 
@@ -73,22 +73,82 @@ mata set matastrict on
 // ============================================================================
 string scalar _rm_blank_quoted(string scalar s0)
 {
-    string scalar out, ch, dq, mask
-    real scalar i, n, inq
+    string scalar out, ch, dq, bt, sq, inner, fill
+    real scalar i, n, start, cdepth, span, j, nonblank
 
     dq = char(34)
-    mask = "x"
+    bt = char(96)
+    sq = char(39)
     out = ""
     n = strlen(s0)
-    inq = 0
-    for (i = 1; i <= n; i++) {
-        ch = substr(s0, i, 1)
-        if (ch == dq) {
-            inq = !inq
-            out = out + mask
+    i = 1
+    while (i <= n) {
+        if (i < n & substr(s0, i, 2) == bt + dq) {
+            start = i
+            cdepth = 1
+            i = i + 2
+            while (i <= n & cdepth > 0) {
+                if (i < n & substr(s0, i, 2) == bt + dq) {
+                    cdepth++
+                    i = i + 2
+                }
+                else if (i < n & substr(s0, i, 2) == dq + sq) {
+                    cdepth--
+                    i = i + 2
+                }
+                else {
+                    i++
+                }
+            }
+            span = i - start
+            if (cdepth == 0) {
+                inner = substr(s0, start + 2, span - 4)
+                nonblank = 0
+                for (j = 1; j <= strlen(inner); j++) {
+                    ch = substr(inner, j, 1)
+                    if (ch != " " & ch != char(9)) {
+                        nonblank = 1
+                        break
+                    }
+                }
+                fill = (nonblank ? "x" : " ")
+            }
+            else {
+                fill = "x"
+            }
+            out = out + (fill * span)
+        }
+        else if (substr(s0, i, 1) == dq) {
+            start = i
+            i++
+            while (i <= n) {
+                if (substr(s0, i, 1) == dq) {
+                    i++
+                    break
+                }
+                i++
+            }
+            span = i - start
+            if (span >= 2 & substr(s0, i - 1, 1) == dq) {
+                inner = substr(s0, start + 1, span - 2)
+                nonblank = 0
+                for (j = 1; j <= strlen(inner); j++) {
+                    ch = substr(inner, j, 1)
+                    if (ch != " " & ch != char(9)) {
+                        nonblank = 1
+                        break
+                    }
+                }
+                fill = (nonblank ? "x" : " ")
+            }
+            else {
+                fill = "x"
+            }
+            out = out + (fill * span)
         }
         else {
-            out = out + (inq ? mask : ch)
+            out = out + substr(s0, i, 1)
+            i++
         }
     }
     return(out)
@@ -105,8 +165,8 @@ string scalar _rm_first_empty_opt(string scalar cmdline)
 {
     string colvector fulls
     real colvector mins
-    string scalar s, cand
-    real scalar i, j, L
+    string scalar s, cand, ws, ch
+    real scalar i, j, L, n, pdepth, comma_pos
 
     fulls = ("by"       \ "keepusing" \ "unmatched" \ "generate" \
              "distance" \ "masterid"  \ "usingid"   \ "overlap"  \
@@ -120,13 +180,30 @@ string scalar _rm_first_empty_opt(string scalar cmdline)
              5 \ 6 \ 4 \ 4 \
              4 \ 4 \ 2 \ 3)
 
-    s = strlower(_rm_blank_quoted(cmdline))  // stata-dev-ignore: identity-fold — folds option NAMES for the empty-argument scan only; values are never compared
+    s = _rm_blank_quoted(cmdline)
+    n = strlen(s)
+    pdepth = 0
+    comma_pos = 0
+    for (i = 1; i <= n; i++) {
+        ch = substr(s, i, 1)
+        if (ch == "(") pdepth++
+        else if (ch == ")" & pdepth > 0) pdepth--
+        else if (ch == "," & pdepth == 0) {
+            comma_pos = i
+            break
+        }
+    }
+    if (comma_pos == 0) return("")
+
+    s = strlower(substr(s, comma_pos + 1, .))  // stata-dev-ignore: identity-fold — folds option NAMES for the empty-argument scan only; values are never compared
+    ws = " " + char(9)
     for (i = 1; i <= rows(fulls); i++) {
         L = strlen(fulls[i])
         for (j = mins[i]; j <= L; j++) {
             cand = substr(fulls[i], 1, j)
-            // <abbrev> ( ) at a token boundary, allowing internal blanks.
-            if (ustrregexm(s, "(^|[ ,])" + cand + " *\( *\)")) {
+            // <abbrev> ( ) at an option boundary (start, whitespace, or
+            // immediately after a prior option's closing parenthesis).
+            if (ustrregexm(s, "(^|[" + ws + ")])" + cand + "[" + ws + "]*\([" + ws + "]*\)")) {
                 return(fulls[i])
             }
         }
@@ -2448,7 +2525,7 @@ void _rm_generate_distance(
 // later failure and the next call skipped the reload and died with r(3499).
 string scalar _rm_mata_version()
 {
-    return("1.0.0")
+    return("1.0.1")
 }
 
 end

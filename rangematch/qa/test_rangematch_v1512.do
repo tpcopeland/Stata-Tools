@@ -322,13 +322,21 @@ else {
 * Checked in both child sessions, each after its own failed loads.
 local ++TESTS
 capture noisily {
+    findfile rangematch.ado
+    tempname vfh
+    file open `vfh' using `"`r(fn)'"', read text
+    file read `vfh' vline
+    file close `vfh'
+    local vpos = strpos(`"`vline'"', "Version ")
+    local vrest = substr(`"`vline'"', `vpos' + 8, .)
+    gettoken expected_ver : vrest
     foreach strict in off on {
         assert `c_ok_`strict'' == 1
         assert `"`fn4_`strict''"' == `"`shipped'"'
         assert `rc4_`strict'' == 0
         assert `pairs4_`strict'' == 6
         assert `n4_`strict'' == 6
-        assert "`ver4_`strict''" == "1.0.0"
+        assert "`ver4_`strict''" == "`expected_ver'"
     }
 }
 if _rc {

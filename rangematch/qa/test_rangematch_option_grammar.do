@@ -572,6 +572,226 @@ else {
     display as error "FAIL: empty master/using by-group join"
 }
 
+**# T15: compound double quotes with inner quotes do not fool empty-option scan
+local ++test_count
+capture noisily {
+    _rm_mk_using
+    tempfile u
+    quietly save "`u'"
+
+    * Inner quotes containing option-like text must NOT be falsely rejected.
+    clear
+    quietly set obs 1
+    quietly gen double mlow = 0
+    quietly gen double mhigh = 10
+    quietly gen str30 lbl = `"say " by()" here"'
+    rangematch key mlow mhigh using "`u'" if lbl == `"say " by()" here"'
+    assert r(N_pairs) == 2
+
+    * Odd inner quote inside compound quotes must NOT mask a trailing empty option.
+    clear
+    quietly set obs 1
+    quietly gen double mlow = .
+    quietly gen double mhigh = 10
+    quietly gen str30 lbl = `"5" pipe"'
+    capture rangematch key mlow mhigh using "`u'" if lbl == `"5" pipe"', missing()
+    assert _rc == 198
+}
+if _rc == 0 {
+    local ++pass_count
+    display as result "PASS: compound double quotes handled accurately by empty-option scan"
+}
+else {
+    local ++fail_count
+    local failed_tests "`failed_tests' T15_compound_quotes"
+    display as error "FAIL: compound double quotes in empty-option scan"
+}
+
+**# T16: adjacent empty options, empty-quoted options, and comma-only assert() fail rc=198
+local ++test_count
+capture noisily {
+    clear
+    quietly set obs 2
+    quietly gen int id = 1
+    quietly gen double key = _n
+    quietly gen double x1 = 10
+    tempfile u
+    quietly save "`u'"
+
+    * Adjacent empty option immediately after ')' with no space
+    clear
+    quietly set obs 1
+    quietly gen int id = 1
+    quietly gen double mlow = .
+    quietly gen double mhigh = 10
+    capture rangematch key mlow mhigh using "`u'", by(id)missing()
+    assert _rc == 198
+
+    * Empty or whitespace-only quoted required arguments
+    foreach opt in `"missing("")"' `"missing("   ")"' `"missing(`""')"' ///
+            `"assert("")"' `"assert("   ")"' `"assert(,)"' `"assert(,,,)"' ///
+            `"closed("")"' `"unmatched("")"' `"keepusing("")"' ///
+            `"nearest("")"' `"ties("")"' `"seed("")"' `"overlap("")"' ///
+            `"saving("")"' `"saving("   ")"' {
+        clear
+        quietly set obs 1
+        quietly gen int id = 1
+        quietly gen double mlow = 0
+        quietly gen double mhigh = 10
+        capture rangematch key mlow mhigh using "`u'", `opt'
+        if _rc != 198 {
+            display as error `"  opt [`opt'] gave rc=`_rc', expected 198"'
+        }
+        assert _rc == 198
+    }
+
+    * prefix("") and suffix("") remain accepted per documented contract
+    clear
+    quietly set obs 1
+    quietly gen int id = 1
+    quietly gen double mlow = 0
+    quietly gen double mhigh = 10
+    rangematch key mlow mhigh using "`u'", prefix("") suffix("")
+    assert r(N_pairs) == 2
+}
+if _rc == 0 {
+    local ++pass_count
+    display as result "PASS: adjacent, empty-quoted, and comma-only options fail rc=198"
+}
+else {
+    local ++fail_count
+    local failed_tests "`failed_tests' T16_empty_quoted_bypasses"
+    display as error "FAIL: adjacent/empty-quoted/comma-only option validation"
+}
+
+**# T17: tab or double quote in prefix()/suffix() fails rc=198 with full cleanup
+local ++test_count
+capture noisily {
+    clear
+    quietly set obs 1
+    quietly gen double key = 5
+    quietly gen double dup1 = 111
+    quietly gen double zz = 222
+    tempfile u
+    quietly save "`u'"
+
+    local tb = char(9)
+
+    * Tab in prefix() and suffix() must be rejected (no corrupt variable name)
+    foreach opt in `"prefix("a`tb'b")"' `"suffix("a`tb'b")"' {
+        clear
+        quietly set obs 1
+        quietly gen double mlow = 0
+        quietly gen double mhigh = 10
+        quietly gen double dup1 = 999
+        set varabbrev on
+        capture rangematch key mlow mhigh using "`u'", `opt'
+        local rc_tab = _rc
+        assert `rc_tab' == 198
+        assert "`c(varabbrev)'" == "on"
+        assert c(k) == 3
+        foreach f in __rm_master __rm_using __rm_uwork __rm_out __rm_grp __rm_grp_u {
+            capture frame `f': describe
+            assert _rc != 0
+        }
+        set varabbrev off
+    }
+
+    * Embedded double quote in prefix()/suffix() must fail rc=198 cleanly
+    foreach opt in `"prefix(`"a"b"')"' `"suffix(`"a"b"')"' {
+        clear
+        quietly set obs 1
+        quietly gen double mlow = 0
+        quietly gen double mhigh = 10
+        set varabbrev on
+        capture rangematch key mlow mhigh using "`u'", `opt'
+        local rc_dq = _rc
+        assert `rc_dq' == 198
+        assert "`c(varabbrev)'" == "on"
+        assert c(k) == 2
+        foreach f in __rm_master __rm_using __rm_uwork __rm_out __rm_grp __rm_grp_u {
+            capture frame `f': describe
+            assert _rc != 0
+        }
+        set varabbrev off
+    }
+
+    * Subsequent valid call must succeed (no stranded __rm_using frame)
+    clear
+    quietly set obs 1
+    quietly gen double mlow = 0
+    quietly gen double mhigh = 10
+    rangematch key mlow mhigh using "`u'"
+    assert r(N_matched_pairs) == 1
+}
+if _rc == 0 {
+    local ++pass_count
+    display as result "PASS: tab/quote in prefix()/suffix() fails cleanly without state leak"
+}
+else {
+    capture set varabbrev off
+    local ++fail_count
+    local failed_tests "`failed_tests' T17_affix_tab_quote"
+    display as error "FAIL: tab/quote in prefix()/suffix() leaked state or succeeded"
+}
+
+**# T18: unbalanced double quote in closed()/assert()/keepusing() fails rc=198 cleanly
+local ++test_count
+capture noisily {
+    clear
+    quietly set obs 1
+    quietly gen double key = 5
+    quietly gen double ulo = 1
+    quietly gen double uhi = 9
+    tempfile u
+    quietly save "`u'"
+
+    foreach opt in `"closed(`"a"b"')"' `"assert(`"a"b"')"' `"keepusing(`"a"b"')"' {
+        clear
+        quietly set obs 1
+        quietly gen double mlow = 0
+        quietly gen double mhigh = 10
+        set varabbrev on
+        capture rangematch key mlow mhigh using "`u'", `opt'
+        local rc_q = _rc
+        assert `rc_q' == 198
+        assert "`c(varabbrev)'" == "on"
+        assert c(k) == 2
+        foreach f in __rm_master __rm_using __rm_uwork __rm_out __rm_grp __rm_grp_u {
+            capture frame `f': describe
+            assert _rc != 0
+        }
+        set varabbrev off
+    }
+
+    * overlap() + closed() with unbalanced quote
+    clear
+    quietly set obs 1
+    quietly gen double mlow = 0
+    quietly gen double mhigh = 10
+    set varabbrev on
+    capture rangematch mlow mhigh using "`u'", overlap(ulo uhi) closed(`"a"b"')
+    local rc_ovq = _rc
+    assert `rc_ovq' == 198
+    assert "`c(varabbrev)'" == "on"
+    assert c(k) == 2
+    foreach f in __rm_master __rm_using __rm_uwork __rm_out __rm_grp __rm_grp_u {
+        capture frame `f': describe
+        assert _rc != 0
+    }
+    set varabbrev off
+}
+if _rc == 0 {
+    local ++pass_count
+    display as result "PASS: unbalanced quote in closed()/assert()/keepusing() fails cleanly"
+}
+else {
+    capture set varabbrev off
+    local ++fail_count
+    local failed_tests "`failed_tests' T18_option_unbalanced_quote"
+    display as error "FAIL: unbalanced quote in string options"
+}
+
 capture program drop _rm_mk_master
 capture program drop _rm_mk_using
 
