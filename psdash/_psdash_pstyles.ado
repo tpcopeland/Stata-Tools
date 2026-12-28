@@ -1,4 +1,4 @@
-*! _psdash_pstyles Version 1.9.7  2026/12/17
+*! _psdash_pstyles Version 1.9.8  2026/12/28
 *! Series plot-style order for arms, groups, and strategies under a scheme
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: sclass
@@ -21,9 +21,12 @@ program define _psdash_pstyles, sclass
     local order "1 6 2 3 4 5 7 8 9 10 11 12 13 14 15"
     local de = .
     local sch `"`scheme'"'
-    * a scheme given inside graphoptions() is the one the graph will use
-    if `"`sch'"' == "" & regexm(`"`graphopts'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
+    * Rightmost scheme() inside graphoptions() overrides scheme().
+    local _rest `"`graphopts'"'
+    while regexm(`"`_rest'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
         local sch = regexs(3)
+        local _pos = strpos(`"`_rest'"', regexs(0))
+        local _rest = substr(`"`_rest'"', `_pos' + strlen(regexs(0)), .)
     }
     if `"`sch'"' == "" local sch "`c(scheme)'"
 

@@ -44,9 +44,9 @@ Observations trimmed:          32 ( 4.00%)
 Remaining sample:             768
 -------------------------------------------------------
 
-Support indicator generated: in_support
-
 Support: Trimmed ( 4.0% excluded)
+
+Support indicator generated: in_support
 ```
 
 ```stata

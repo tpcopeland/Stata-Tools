@@ -1,4 +1,4 @@
-*! _psdash_mgps_graph Version 1.9.7  2026/12/17
+*! _psdash_mgps_graph Version 1.9.8  2026/12/28
 *! Component-by-treatment generalized propensity score graph
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -54,8 +54,11 @@ program define _psdash_mgps_graph, rclass
         * legend panel and the combines must use that same scheme, or the
         * legend keys take colours that appear in no panel.
         local eff_scheme_opt "`scheme_opt'"
-        if regexm(`"`graphoptions'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
+        local _sch_rest `"`graphoptions'"'
+        while regexm(`"`_sch_rest'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
             local eff_scheme_opt "scheme(`=regexs(3)')"
+            local _sch_pos = strpos(`"`_sch_rest'"', regexs(0))
+            local _sch_rest = substr(`"`_sch_rest'"', `_sch_pos' + strlen(regexs(0)), .)
         }
         local bwidth_opt ""
         if `bwidth' > 0 local bwidth_opt "bwidth(`bwidth')"
@@ -140,12 +143,19 @@ program define _psdash_mgps_graph, rclass
                 local box_opts `"`box_opts' box(`j', bstyle(p`pst'bar)) marker(`j', mstyle(p`pst'))"'
             }
 
+            local ytitle_ov `""Generalized propensity score""'
+            local leg_title `"title("GPS:", position(9))"'
+            if "`_panel'" != "" {
+                local ytitle_ov `""Generalized" "propensity score""'
+                local leg_title `"title("GPS:", size(small) position(9))"'
+            }
             noisily frame `compact_frame': graph box _psd_gps, ///
                 over(_psd_component) over(`observed_tmp'`over_lab') asyvars ///
                 `box_opts' ///
-                legend(order(`legend_order') rows(`box_leg_rows') position(6) `leg_size') ///
+                b1title("Observed arm"`tsz') ///
+                legend(order(`legend_order') rows(`box_leg_rows') position(6) `leg_title' `leg_size') ///
                 yscale(range(0 1)) ylabel(0(.2)1, angle(horizontal) `lab_size') ///
-                ytitle("Generalized propensity score"`tsz') ///
+                ytitle(`ytitle_ov'`tsz') ///
                 yline(`gpsfloor', lcolor(red) lpattern(shortdash)) ///
                 note(`"`floor_note'"'`note_size') ///
                 `macval(title_opt)' name(`name', replace) `scheme_opt' `graphoptions'
@@ -197,11 +207,14 @@ program define _psdash_mgps_graph, rclass
                 local box_ylab "`box_ylab' `=strtrim(string(`k' * `box_step', "%12.8g"))'"
             }
             local box_ylab = strtrim("`box_ylab'")
+            local ytitle_sup `""Minimum GPS component""'
+            if "`_panel'" != "" local ytitle_sup `""Minimum GPS" "component""'
             noisily graph box `min_gps' if `samplevar', ///
                 over(`treatment') asyvars `box_opts' ///
+                b1title("Observed arm"`tsz') ///
                 legend(order(`legend_order') rows(`box_leg_rows') position(6) `leg_size') ///
                 yscale(range(0)) ylabel(`box_ylab', angle(horizontal) `lab_size') ///
-                ytitle("Minimum GPS component"`tsz') ///
+                ytitle(`ytitle_sup'`tsz') ///
                 yline(`gpsfloor', lcolor(red) lpattern(shortdash)) ///
                 note(`"`floor_note'"'`note_size') ///
                 `macval(title_opt)' name(`name', replace) `scheme_opt' `graphoptions'
@@ -262,7 +275,7 @@ program define _psdash_mgps_graph, rclass
                 noisily twoway `plot_cmd', legend(off) ///
                     xtitle("Generalized propensity score") ///
                     ytitle("`ytitle'") ylabel(, angle(horizontal)) ///
-                    title(`"Pr(A=`score_label' | X)"') ///
+                    title(`"Pr(A=`score_label' | X)"', size(medsmall)) ///
                     `floor_opt' ///
                     name(`panel_graph', replace) `scheme_opt' `graphoptions'
 
@@ -306,7 +319,7 @@ program define _psdash_mgps_graph, rclass
             local outer_title_opt ""
             if `"`macval(title)'"' != "" {
                 local outer_title_opt ///
-                    `"title(`"`macval(title)'"', size(*`combine_iscale'))"'
+                    `"title(`"`macval(title)'"', size(*`=1.15 * `combine_iscale''))"'
             }
             local leg_rows = cond(`K' <= 3 | (`K' <= 4 & !`any_floor'), 1, 2)
             local leg_height = cond(`leg_rows' == 1, 8, 12)

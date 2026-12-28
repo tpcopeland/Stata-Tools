@@ -1,4 +1,4 @@
-*! _psdash_export_balance Version 1.9.7  2026/12/17
+*! _psdash_export_balance Version 1.9.8  2026/12/28
 *! Write typed, complete balance tables to Excel
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass
@@ -103,7 +103,20 @@ program define _psdash_export_balance, nclass
                 else putexcel `col'`row' = (`matrix'[`i', `source_col'])
             }
         }
-        if `nrows' > 0 putexcel B3:`last_col'`=`nrows'+2', nformat(number)
+        if `nrows' > 0 {
+            forvalues c = 2/`ncols' {
+                local col ""
+                local q = `c'
+                while `q' > 0 {
+                    local rem = mod(`q' - 1, 26)
+                    local col = char(65 + `rem') + "`col'"
+                    local q = floor((`q' - 1) / 26)
+                }
+                local header : word `c' of `headers'
+                local nf = cond(substr(`"`header'"', 1, 3) == "VR ", "0.00", "0.000")
+                putexcel `col'3:`col'`=`nrows'+2', nformat("`nf'")
+            }
+        }
         putexcel clear
         local _putexcel_open = 0
     }

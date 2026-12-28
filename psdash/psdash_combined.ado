@@ -1,4 +1,4 @@
-*! psdash_combined Version 1.9.7  2026/12/17
+*! psdash_combined Version 1.9.8  2026/12/28
 *! Combined propensity score diagnostics dashboard
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

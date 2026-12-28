@@ -1,4 +1,4 @@
-*! _psdash_pscheck Version 1.9.7  2026/12/17
+*! _psdash_pscheck Version 1.9.8  2026/12/28
 *! Validate propensity score ranges and positivity warnings
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper

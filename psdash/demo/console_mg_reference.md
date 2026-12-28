@@ -5,8 +5,8 @@ title: "console_mg_reference"
 ## Multi-group balance with reference arm 1
 
 ```stata
-. noisily psdash balance arm, psvars(ps0 ps1 ps2)
->     covariates(age female bmi sbp cholesterol creatinine)
+. noisily psdash balance arm, psvars(ps0 ps1 ps2) ///
+>     covariates(age female bmi sbp cholesterol creatinine) ///
 >     wvar(gipw) reference(1)
 ```
 
@@ -14,9 +14,9 @@ title: "console_mg_reference"
 Covariate Balance Assessment (Multi-Group)
 Treatment:     arm (3 groups, ref = 1)
 Estimand:      ATE
-N (Group Placebo):       154
-N (Group Low dose):       321
-N (Group High dose):       725
+N (Group Placebo):          154
+N (Group Low dose):         321
+N (Group High dose):        725
 Weights:       gipw
 Threshold:      0.100
 
@@ -35,9 +35,9 @@ Threshold:      0.100
 
 Maximum |SMD| (raw):       0.232
 Maximum |SMD| (adjusted):  0.091
-Covariates > SMD threshold:    0 of   6
+Covariates > SMD threshold or undefined:    0 of   6
 ------------------------------------------------------------------------------------------------------
-Note: variance ratio is not a meaningful balance diagnostic for binary covariate(s): female
+Note: Two-level covariates excluded from the VR count: female
 
 Balance: Adequate (max |SMD| =  0.091)
 ```

@@ -27,8 +27,8 @@ Run psdash combined (without dryrun) to compute diagnostics.
 ### Returned verdict with configurable thresholds
 
 ```stata
-. noisily psdash combined statin ps,
->     covariates(age female bmi sbp cholesterol) wvar(ipw)
+. noisily psdash combined statin ps, ///
+>     covariates(age female bmi sbp cholesterol) wvar(ipw) ///
 >     overlapmax(5) essmin(60) nooverlap nosupport
 ```
 
@@ -67,10 +67,9 @@ Maximum |SMD| (raw):       0.472
 Maximum |SMD| (adjusted):  0.047
 Maximum VR (raw):           1.04
 Maximum VR (adjusted):      1.07
-Covariates > SMD threshold:    0 of   5
+Covariates > SMD threshold or undefined:    0 of   5
 --------------------------------------------------------------------
-Note: variance ratio is not a meaningful balance diagnostic for binary covariate(s): female
-      (VR for a two-level covariate is determined by the SMD; excluded from the VR count).
+Note: Two-level covariates excluded from the VR count: female
 
 Balance: Adequate (max |SMD| =  0.047)
 

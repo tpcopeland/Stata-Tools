@@ -5,7 +5,7 @@ title: "console_mg_support"
 ## Multi-group common support
 
 ```stata
-. noisily psdash support arm, psvars(ps0 ps1 ps2) threshold(0.1)
+. noisily psdash support arm, psvars(ps0 ps1 ps2) threshold(0.1) ///
 >     generate(mg_support) nograph
 ```
 
@@ -16,15 +16,15 @@ PS variable:       ps0
 Reference group:   0
 Observations:           1,200
 
----------------------------------------------------------------------
+----------------------------------------------------------------------
 Mean GPS by Observed Treatment Group
----------------------------------------------------------------------
-      Observed group         N   e(Placebo)  e(Low dose) e(High dose)
----------------------------------------------------------------------
-             Placebo       154       0.1515       0.2775       0.5710
-            Low dose       321       0.1336       0.2738       0.5926
-           High dose       725       0.1211       0.2626       0.6163
----------------------------------------------------------------------
+----------------------------------------------------------------------
+      Observed group         N   e(Placebo)  e(Low dose)  e(High dose)
+----------------------------------------------------------------------
+             Placebo       154       0.1515       0.2775        0.5710
+            Low dose       321       0.1336       0.2738        0.5926
+           High dose       725       0.1211       0.2626        0.6163
+----------------------------------------------------------------------
 
 -------------------------------------------------------
 Generalized Positivity (full GPS vector)

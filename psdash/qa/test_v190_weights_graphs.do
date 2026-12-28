@@ -297,7 +297,7 @@ capture noisily {
     local nb = _N
     mkmat h x, matrix(V190H)
     use `fx', clear
-    quietly summarize w if !t & w <= 3
+    quietly summarize w if w <= 3
     local start = r(min)
     local kmax = 0
     forvalues j = 1/`nb' {
@@ -375,8 +375,8 @@ capture noisily {
     graph describe v190_x2
     assert strpos(`"`r(command)'"', "omitted") == 0
     _v190_ser v190_x2 2
-    assert !missing(r(hsum), r(xmin))
-    assert abs(r(hsum) - 1) < 1e-6 & r(xmin) > 4.9
+    assert !missing(r(hsum), r(xmin), r(xmax))
+    assert abs(r(hsum) - 1) < 1e-6 & r(xmin) > 4.5 & r(xmax) > 5.5
 
     * xlabel() is a numlist: text labels and suboptions are refused at parse
     capture psdash weights t ps, wvar(w) graph xlabel(0 "zero" 5 10)

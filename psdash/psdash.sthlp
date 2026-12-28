@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.7  17dec2026}{...}
+{* *! version 1.9.8  28dec2026}{...}
 {vieweralsosee "[TE] teffects" "help teffects"}{...}
 {vieweralsosee "[R] logit" "help logit"}{...}
 {vieweralsosee "[TE] tebalance" "help tebalance"}{...}
@@ -88,10 +88,14 @@ reported as the binary design, exactly as the manual route reports it
 {opt psv:ars()} variables is an error.
 
 {pstd}
-For {cmd:balance} and {cmd:weights}, one positional argument together with
-{opt wvar()} is always treated as an explicit treatment-only call; {opt nowvar}
-does the same for {cmd:balance}. To use both a treatment and propensity score in
-these forms, supply both positional variables.
+For {cmd:balance} and {cmd:weights}, after {cmd:logit} or {cmd:probit} a lone
+positional variable that is not the fitted treatment ({cmd:e(depvar)}) and
+holds non-integer values is read as the propensity score even with
+{opt wvar()}, {opt nowvar}/{opt noweights}, or {opt matched}. Otherwise, one
+positional argument together with {opt wvar()}, {opt nowvar}/{opt noweights},
+or {opt matched} is treated as an explicit treatment-only call. To use both a
+treatment and propensity score in these forms, supply both positional
+variables.
 
 {pstd}
 {bf:Producer-contract verification.} Before trusting a detected
@@ -1511,7 +1515,7 @@ and {cmd:r(n_excluded)} give the estimation-sample ledger after
 {title:Author}
 
 {pstd}Timothy P Copeland, Karolinska Institutet{p_end}
-{pstd}Version 1.9.7, 2026-12-17{p_end}
+{pstd}Version 1.9.8, 2026-12-28{p_end}
 
 {pstd}Report bugs and suggestions at{break}
 {browse "https://github.com/tpcopeland/Stata-Tools":https://github.com/tpcopeland/Stata-Tools}{p_end}

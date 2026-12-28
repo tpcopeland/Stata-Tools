@@ -1,4 +1,4 @@
-*! _psdash_balance_binary Version 1.9.7  2026/12/17
+*! _psdash_balance_binary Version 1.9.8  2026/12/28
 *! Binary covariate balance statistics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

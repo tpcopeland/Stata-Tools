@@ -1,4 +1,4 @@
-*! _psdash_graph_export Version 1.9.7  2026/12/17
+*! _psdash_graph_export Version 1.9.8  2026/12/28
 *! Shared graph export side effect
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

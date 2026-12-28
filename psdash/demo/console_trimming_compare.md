@@ -5,7 +5,7 @@ title: "console_trimming_compare"
 ## Did trimming help? pre/post-trimming comparison
 
 ```stata
-. noisily psdash support statin ps, crump compare
+. noisily psdash support statin ps, crump compare ///
 >     covariates(age female bmi sbp cholesterol) nograph
 ```
 

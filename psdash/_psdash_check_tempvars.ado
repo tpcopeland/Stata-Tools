@@ -1,4 +1,4 @@
-*! _psdash_check_tempvars Version 1.9.7  2026/12/17
+*! _psdash_check_tempvars Version 1.9.8  2026/12/28
 *! Protect caller data from Stata's automatic temporary-variable cleanup
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

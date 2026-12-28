@@ -10,7 +10,7 @@ title: "console_teffects_auto"
 
 ```
 Iteration 0:   EE criterion =  7.348e-24
-Iteration 1:   EE criterion =  6.560e-31
+Iteration 1:   EE criterion =  3.610e-31
 
 Treatment-effects estimation                    Number of obs     =        800
 Estimator      : inverse-probability weights
@@ -100,10 +100,9 @@ Maximum |SMD| (raw):       0.472
 Maximum |SMD| (adjusted):  0.032
 Maximum VR (raw):           1.04
 Maximum VR (adjusted):      1.07
-Covariates > SMD threshold:    0 of   5
+Covariates > SMD threshold or undefined:    0 of   5
 --------------------------------------------------------------------
-Note: variance ratio is not a meaningful balance diagnostic for binary covariate(s): female
-      (VR for a two-level covariate is determined by the SMD; excluded from the VR count).
+Note: Two-level covariates excluded from the VR count: female
 
 Balance: Adequate (max |SMD| =  0.032)
 

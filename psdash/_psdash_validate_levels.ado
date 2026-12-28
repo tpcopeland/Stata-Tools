@@ -1,4 +1,4 @@
-*! _psdash_validate_levels Version 1.9.7  2026/12/17
+*! _psdash_validate_levels Version 1.9.8  2026/12/28
 *! Validate multi-group treatment levels for psdash result-name contracts
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass

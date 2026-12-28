@@ -1,4 +1,4 @@
-*! psdash_weights Version 1.9.7  2026/12/17
+*! psdash_weights Version 1.9.8  2026/12/28
 *! IPTW weight diagnostics - distribution, ESS, extreme weights, trimming
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -1702,8 +1702,20 @@ program define _psdash_weights_graph, rclass
             local graph_note `"`n_graph_clipped' `weight_word' above `xupper_label' omitted; maximum = `max_label'"'
         }
 
-        local bw = (`graph_max' - `minwt') / min(20, ceil(sqrt(`n')))
-        if `bw' <= 0 local bw = 1
+        local w_start = `minwt'
+        if `graph_max' <= `minwt' | `maxwt' == `minwt' {
+            local bw = cond(`minwt' > 0, `minwt' * 0.1, 0.1)
+            local w_start = `minwt' - `bw' / 2
+            if !`user_xlabel' & !`user_axis' & `xupper' < `minwt' + `bw' / 2 {
+                local xupper = `xupper' + `xstep'
+                local xlabel "0(`xstep')`xupper'"
+                local xscale_opt "xscale(range(0 `xupper'))"
+            }
+        }
+        else {
+            local bw = (`graph_max' - `minwt') / min(20, ceil(sqrt(`n')))
+            if `bw' <= 0 local bw = 1
+        }
 
         * Bars: frequency within the displayed range / ALL weights of the arm.
         local plot_cmd ""
@@ -1728,7 +1740,9 @@ program define _psdash_weights_graph, rclass
             if `clip' local _gif "& `wvar' <= `xupper'"
             tempvar h`gnum' x`gnum'
             quietly twoway__histogram_gen `wvar' if `touse' & `treatment' == `lev' `_gif', ///
-                frequency width(`bw') generate(`h`gnum'' `x`gnum'')
+                frequency start(`w_start') width(`bw') generate(`h`gnum'' `x`gnum'')
+            quietly replace `h`gnum'' = . if `h`gnum'' == 0
+            quietly replace `x`gnum'' = . if missing(`h`gnum'')
             quietly replace `h`gnum'' = `h`gnum'' / `arm_n'
             quietly summarize `x`gnum'', meanonly
             if r(N) > 0 {
@@ -1760,7 +1774,10 @@ program define _psdash_weights_graph, rclass
         }
         if `"`graph_note'"' != "" local note_lines `"`note_lines' "`graph_note'""'
         local note_opt ""
-        if `"`note_lines'"' != "" local note_opt `"note(`note_lines')"'
+        if `"`note_lines'"' != "" {
+            if "`_panel'" != "" local note_opt `"note(`note_lines', size(small))"'
+            else local note_opt `"note(`note_lines')"'
+        }
         if !`user_axis' & "`xscale_opt'" == "" & `x_lo' < . {
             local xscale_opt "xscale(range(`x_lo' `x_hi'))"
         }

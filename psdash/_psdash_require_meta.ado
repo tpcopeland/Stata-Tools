@@ -1,4 +1,4 @@
-*! _psdash_require_meta Version 1.9.7  2026/12/17
+*! _psdash_require_meta Version 1.9.8  2026/12/28
 *! Fail closed when an explicitly named source does not carry a required field
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: nclass (errors, or returns silently)

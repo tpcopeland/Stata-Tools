@@ -1,4 +1,4 @@
-*! _psdash_export_kv Version 1.9.7  2026/12/17
+*! _psdash_export_kv Version 1.9.8  2026/12/28
 *! Write a two-column (Metric, Value) summary sheet to an Excel workbook
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Internal helper
@@ -24,23 +24,39 @@ program define _psdash_export_kv, nclass
             exit 498
         }
 
-        putexcel set "`xlsx'", sheet(`"`macval(sheet)'"', replace) modify
-        local _putexcel_open = 1
-        * Merging can clear the anchor cell on later workbook sheets.
-        putexcel A1:B1, merge
-        putexcel A1 = (`"`macval(title)'"'), bold
-        putexcel A2 = ("Metric") B2 = ("Value"), bold border(bottom)
-        forvalues i = 1/`nk' {
-            local k : word `i' of `keys'
-            local v : word `i' of `vals'
-            local row = `i' + 2
-            putexcel A`row' = (`"`k'"')
-            capture confirm number `v'
-            if !_rc putexcel B`row' = (`v'), nformat(number)
-            else putexcel B`row' = (`"`v'"')
+        quietly {
+            putexcel set "`xlsx'", sheet(`"`macval(sheet)'"', replace) modify
+            local _putexcel_open = 1
+            * Merging can clear the anchor cell on later workbook sheets.
+            putexcel A1:B1, merge
+            putexcel A1 = (`"`macval(title)'"'), bold
+            putexcel A2 = ("Metric") B2 = ("Value"), bold border(bottom)
+            forvalues i = 1/`nk' {
+                local k : word `i' of `keys'
+                local v : word `i' of `vals'
+                local row = `i' + 2
+                putexcel A`row' = (`"`k'"')
+                local _vstr = strtrim(`"`v'"')
+                capture confirm number `_vstr'
+                if !_rc {
+                    local _nf "0"
+                    local _dot = strpos("`_vstr'", ".")
+                    if `_dot' > 0 & !regexm(lower("`_vstr'"), "e") {
+                        local _ndec = min(6, strlen("`_vstr'") - `_dot')
+                        if `_ndec' > 0 {
+                            local _nf = "0." + substr("000000", 1, `_ndec')
+                        }
+                    }
+                    else if regexm(lower("`_vstr'"), "e") {
+                        local _nf "general"
+                    }
+                    putexcel B`row' = (`_vstr'), nformat("`_nf'")
+                }
+                else putexcel B`row' = (`"`v'"')
+            }
+            putexcel clear
+            local _putexcel_open = 0
         }
-        putexcel clear
-        local _putexcel_open = 0
 
         mata: `xlbook' = xl()
         local _xl_open = 1

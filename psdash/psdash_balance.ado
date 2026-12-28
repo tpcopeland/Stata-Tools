@@ -1,4 +1,4 @@
-*! psdash_balance Version 1.9.7  2026/12/17
+*! psdash_balance Version 1.9.8  2026/12/28
 *! Covariate balance diagnostics with standardized mean differences
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -481,6 +481,7 @@ program define psdash_balance, rclass
 
     * Validate strategies()/distribution() (F2/F1, binary path)
     local strategies = lower(strtrim("`strategies'"))
+    local _strat_fitwexp ""
     if "`strategies'" != "" {
         if "`psvar'" == "" {
             display as error "strategies() requires a propensity score variable"
@@ -493,6 +494,17 @@ program define psdash_balance, rclass
             }
         }
         local strategies : list uniq strategies
+        * Fold sampling weights from auto-detected teffects/logit/probit fits
+        * into strategies() IPTW weights (refusing fweight, as in support compare).
+        if inlist("`source'", "teffects", "estimation") & "`e(wtype)'" != "" {
+            local _strat_fitwexp = strtrim(subinstr(`"`e(wexp)'"', "=", "", 1))
+            if !inlist("`e(wtype)'", "pweight", "iweight") {
+                display as error "`e(cmd)' was fitted with [`e(wtype)'=`_strat_fitwexp']"
+                display as error "  psdash cannot fold a `e(wtype)' into strategies() weights;"
+                display as error "  expand the data before fitting the PS model"
+                exit 198
+            }
+        }
     }
     if "`distribution'" != "" {
         foreach dv of local distribution {
@@ -852,7 +864,14 @@ program define psdash_balance, rclass
                 if `has_adj' local _axvars "smd_raw smd_adj"
                 * psdash combined draws this graph as a dashboard panel (graph combine
                 * ignores a sub-graph's size but honours scale()), so it keeps scale 1
-                _psdash_balance_axis `_axvars', threshold(`threshold') nvars(`nvars') scheme(`scheme') `_axpanel'
+                local _ax_sch `"`scheme'"'
+                local _ax_rest `"`graphoptions'"'
+                while regexm(`"`_ax_rest'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
+                    local _ax_sch = regexs(3)
+                    local _ax_pos = strpos(`"`_ax_rest'"', regexs(0))
+                    local _ax_rest = substr(`"`_ax_rest'"', `_ax_pos' + strlen(regexs(0)), .)
+                }
+                _psdash_balance_axis `_axvars', threshold(`threshold') nvars(`nvars') scheme(`_ax_sch') `_axpanel'
                 local _xlab `"`r(xlabel)'"'
                 local _xscl `"`r(xscale)'"'
                 local _ysz `"`r(ysize)'"'
@@ -879,7 +898,8 @@ program define psdash_balance, rclass
                            `macval(plotopts)' `graphoptions' name(`name', replace)
                 }
                 else {
-                    local plotopts `"`macval(plotopts)' legend(order(2 "Unadjusted" 1 `"`_band_key'"') rows(1) position(6) `_plgsz')"'
+                    local _raw_leg = cond("`matched'" != "", "Matched", "Unadjusted")
+                    local plotopts `"`macval(plotopts)' legend(order(2 "`_raw_leg'" 1 `"`_band_key'"') rows(1) position(6) `_plgsz')"'
                     noisily twoway `_band_plot' ///
                            (scatter order smd_raw, msymbol(circle) pstyle(p1)), ///
                            `macval(plotopts)' `graphoptions' name(`name', replace)
@@ -931,6 +951,9 @@ program define psdash_balance, rclass
                         else if "`s'" == "atc" {
                             replace `wt_s' = (1-`psvar')/`psvar' if `treatment'==1 & `psvar'>0 & `touse'
                             replace `wt_s' = 1 if `treatment'==0 & `touse'
+                        }
+                        if "`_strat_fitwexp'" != "" {
+                            replace `wt_s' = `wt_s' * (`_strat_fitwexp') if `touse' & !missing(`wt_s')
                         }
                     }
                     * An exact 0/1 PS makes this strategy's weight undefined.
@@ -1009,7 +1032,14 @@ program define psdash_balance, rclass
                 }
                 * psdash combined draws this graph as a dashboard panel (graph combine
                 * ignores a sub-graph's size but honours scale()), so it keeps scale 1
-                _psdash_balance_axis `_axvars', threshold(`threshold') nvars(`nvars') scheme(`scheme') `_axpanel'
+                local _ax_sch `"`scheme'"'
+                local _ax_rest `"`graphoptions'"'
+                while regexm(`"`_ax_rest'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
+                    local _ax_sch = regexs(3)
+                    local _ax_pos = strpos(`"`_ax_rest'"', regexs(0))
+                    local _ax_rest = substr(`"`_ax_rest'"', `_ax_pos' + strlen(regexs(0)), .)
+                }
+                _psdash_balance_axis `_axvars', threshold(`threshold') nvars(`nvars') scheme(`_ax_sch') `_axpanel'
                 local _xlab `"`r(xlabel)'"'
                 local _xscl `"`r(xscale)'"'
                 local _ysz `"`r(ysize)'"'
@@ -1021,14 +1051,18 @@ program define psdash_balance, rclass
                 * Series colours follow the active scheme in the order _psdash_pstyles
                 * returns: p1, p2, p3, ...; in sequential schemes, where p2 sits next to
                 * p1, the order is p1, p6, p2, p3, ... See psdash.sthlp.
-                _psdash_pstyles, scheme(`scheme') graphopts(`graphoptions')
+                _psdash_pstyles, scheme(`scheme') graphopts(`_go')
                 local _pso "`s(order)'"
                 local symbol_list "circle diamond triangle square plus X smcircle smsquare"
+                * Dodge strategies vertically within each covariate row so
+                * clustered ATE/ATT/ATC markers remain individually visible.
+                local dstep = min(0.16, 0.42 / max(`nstrat' - 1, 1))
                 local plot_cmd ""
                 forvalues s = 1/`nstrat' {
+                    quietly generate double ypos_`s' = order + ((`nstrat' + 1) / 2 - `s') * `dstep'
                     local pst : word `=mod(`s' - 1, 15) + 1' of `_pso'
                     local sym : word `s' of `symbol_list'
-                    local plot_cmd `"`plot_cmd' (scatter order smd_`s', msymbol(`sym') pstyle(p`pst'))"'
+                    local plot_cmd `"`plot_cmd' (scatter ypos_`s' smd_`s', msymbol(`sym') pstyle(p`pst'))"'
                 }
 
                 local plotopts "xline(0, lcolor(gs8) lpattern(solid))"
@@ -1120,8 +1154,11 @@ program define psdash_balance, rclass
                     * wins over scheme(); before, the legend cell and the
                     * combine background fell back to the default scheme.
                     local _effsch `"`scheme'"'
-                    if regexm(`"`_graphopts0'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
+                    local _sch_rest `"`_graphopts0'"'
+                    while regexm(`"`_sch_rest'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
                         local _effsch = regexs(3)
+                        local _sch_pos = strpos(`"`_sch_rest'"', regexs(0))
+                        local _sch_rest = substr(`"`_sch_rest'"', `_sch_pos' + strlen(regexs(0)), .)
                     }
                     local _lgsch ""
                     if `"`_effsch'"' != "" local _lgsch "scheme(`_effsch')"
@@ -1424,11 +1461,16 @@ program define psdash_balance, rclass
     display as text _n `"`macval(title)'"'
     display as text "Treatment:     " as result "`treatment'" as text " (`K' groups, ref = `mg_reference')"
     display as text "Estimand:      " as result strupper("`estimand'")
+    local _ng_col = 16
     foreach lev of local levels {
         * Value label, verbatim and inert (code when unlabelled)
         _psdash_label_text, variable(`treatment') level(`lev')
         local lbl_`lev' `"`r(text)'"'
-        display as text "N (Group `lbl_`lev''):" _col(16) as result %10.0fc `n_group_`lev''
+        local _ng_len = ustrlen("N (Group `lbl_`lev''):") + 2
+        if `_ng_len' > `_ng_col' local _ng_col = `_ng_len'
+    }
+    foreach lev of local levels {
+        display as text "N (Group `lbl_`lev''):" _col(`_ng_col') as result %10.0fc `n_group_`lev''
     }
     if "`wvar'" != "" {
         local wvar_label "`wvar'"
@@ -1762,7 +1804,14 @@ program define psdash_balance, rclass
                 }
                 * psdash combined draws this graph as a dashboard panel (graph combine
                 * ignores a sub-graph's size but honours scale()), so it keeps scale 1
-                _psdash_balance_axis `_axvars', threshold(`threshold') nvars(`nvars') scheme(`scheme') `_axpanel'
+                local _ax_sch `"`scheme'"'
+                local _ax_rest `"`graphoptions'"'
+                while regexm(`"`_ax_rest'"', "(^|[ ,])sch(e|em|eme)?[(] *([^ )]+) *[)]") {
+                    local _ax_sch = regexs(3)
+                    local _ax_pos = strpos(`"`_ax_rest'"', regexs(0))
+                    local _ax_rest = substr(`"`_ax_rest'"', `_ax_pos' + strlen(regexs(0)), .)
+                }
+                _psdash_balance_axis `_axvars', threshold(`threshold') nvars(`nvars') scheme(`_ax_sch') `_axpanel'
                 local _xlab `"`r(xlabel)'"'
                 local _xscl `"`r(xscale)'"'
                 local _ysz `"`r(ysize)'"'
@@ -1828,15 +1877,15 @@ program define psdash_balance, rclass
                         local _lgchars = `_lgchars' + ustrlen(`"`macval(_gl_`clev')'"') + 4
                     }
                     local legend_layout = cond(`_lgchars' > 40 | `ncon' > 3, "rows(2)", "rows(1)")
-                    local legend_layout "`legend_layout' `_plgsz'"
+                    local legend_layout "`legend_layout' `_plgsz' region(margin(zero))"
                 }
                 local legend_order `"`macval(legend_order)' 1 `"`_band_key'"'"'
                 local raw_adj_note ""
                 if `has_adj' local raw_adj_note `"note("Hollow markers: unadjusted; solid markers: adjusted", size(small))"'
                 if "`_panel'" != "" {
                     local _ref_note `"Each key: arm vs `macval(_gl_`mg_reference')' (reference)"'
-                    if `has_adj' local raw_adj_note `"note(`"`macval(_ref_note)'"' "Hollow markers: unadjusted; solid markers: adjusted", size(small))"'
-                    else local raw_adj_note `"note(`"`macval(_ref_note)'"', size(small))"'
+                    if `has_adj' local raw_adj_note `"note(`"`macval(_ref_note)'"' "Hollow markers: unadjusted; solid markers: adjusted", size(vsmall) margin(zero))"'
+                    else local raw_adj_note `"note(`"`macval(_ref_note)'"', size(vsmall) margin(zero))"'
                 }
 
                 local plotopts "xline(0, lcolor(gs8) lpattern(solid))"
@@ -1848,6 +1897,9 @@ program define psdash_balance, rclass
                 local plotopts `"`macval(plotopts)' xlabel(`_xlab'`_pxlsz') xscale(`_xscl')"'
                 local plotopts `"`macval(plotopts)' ytitle("") xtitle("Standardized Mean Difference"`_ptsz')"'
                 local plotopts `"`macval(plotopts)' title(`"`_graph_title'"')"'
+                if "`_panel'" != "" & !regexm(lower(`"`graphoptions'"'), "(^|[^a-z0-9_])graphr(e|eg|egi|egio|egion)?[ ]*[(]") {
+                    local plotopts `"`macval(plotopts)' graphregion(margin(t=1 b=1 l=2 r=2))"'
+                }
                 if !regexm(lower(`"`graphoptions'"'), "`_usershape_re'") local plotopts "`macval(plotopts)' ysize(`_ysz') scale(`_gscl')"
 
                 noisily twoway (rarea band_lo band_hi band_y, horizontal fcolor(gs12%45) lwidth(none)) ///

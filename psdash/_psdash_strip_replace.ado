@@ -1,4 +1,4 @@
-*! _psdash_strip_replace Version 1.9.7  2026/12/17
+*! _psdash_strip_replace Version 1.9.8  2026/12/28
 *! Strip a redundant trailing ", replace" from a name()/saving() value
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

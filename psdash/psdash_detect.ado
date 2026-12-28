@@ -1,4 +1,4 @@
-*! psdash_detect Version 1.9.7  2026/12/17
+*! psdash_detect Version 1.9.8  2026/12/28
 *! Report propensity-score auto-detection without running diagnostics
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass

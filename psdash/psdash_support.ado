@@ -1,4 +1,4 @@
-*! psdash_support Version 1.9.7  2026/12/17
+*! psdash_support Version 1.9.8  2026/12/28
 *! Common support assessment for propensity score analysis
 *! Author: Timothy P Copeland, Karolinska Institutet
 *! Program class: rclass
@@ -809,6 +809,7 @@ program define psdash_support, rclass
                 if "`_panel'" != "" {
                     * three keys do not fit one row of a cell in every scheme
                     local legend_opt "rows(2) position(6) size(small) symxsize(5) keygap(vsmall) colgap(small)"
+                    if !`has_trimming' local legend_opt "`legend_opt' colfirst"
                     local ylab_opt "ylabel(, angle(horizontal) labsize(small))"
                     local xlab_opt "xlabel(0(.2)1, labsize(small))"
                     local tsz ", size(small)"

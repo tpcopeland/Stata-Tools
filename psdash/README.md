@@ -2,9 +2,9 @@
 
 # psdash — Propensity-score diagnostics in one dashboard
 
-**Version 1.9.7** | 2026-12-17
+**Version 1.9.8** | 2026-12-28
 
-[![version](https://img.shields.io/badge/version-1.9.7-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
+[![version](https://img.shields.io/badge/version-1.9.8-1a5f91?style=flat-square)](#version-history) [![Stata 16+](https://img.shields.io/badge/Stata-16%2B-1a5f91?style=flat-square)](#requirements) [![MIT license](https://img.shields.io/badge/license-MIT-1a5f91?style=flat-square)](../LICENSE) [![Part of Stata-Tools](https://img.shields.io/badge/part%20of-Stata--Tools-0e3a5a?style=flat-square)](../README.md)
 
 **[Quick Start](#quick-start)** · **[Installation](#installation)** · **[Worked Examples](#worked-examples)** · **[Key Options](#key-options)** · **[Stata-Tools](../README.md)** · **[Report a bug](https://github.com/tpcopeland/Stata-Tools/issues)**
 
@@ -144,7 +144,7 @@ psdash weights foreign ps
 psdash support foreign ps, crump generate(in_support) nograph
 ```
 
-After logit or probit, the estimation context supplies treatment, covariates, and the estimation sample, so a PS-only call such as psdash overlap ps is also supported. With balance or weights, one positional argument plus wvar() (or nowvar for balance) is always explicit treatment-only mode; pass both treatment and PS when both are needed.
+After logit or probit, the estimation context supplies treatment, covariates, and the estimation sample, so a PS-only call such as psdash overlap ps is also supported. With balance or weights after logit or probit, a single positional variable that is not the fitted treatment and holds non-integer values is read as the propensity score even with wvar(), nowvar/noweights, or matched; otherwise one positional argument with those options is explicit treatment-only mode. Pass both treatment and PS when both are needed.
 
 ### 2. Automatic detection after teffects
 
@@ -444,6 +444,7 @@ QA suites and how to run them are documented in [`qa/README.md`](qa/README.md).
 
 ## Version History
 
+- **v1.9.8** (28 Dec 2026): **Excel exports now format decimal cells with decimals instead of integers** (`0.000` for means/SMDs/KS, `0.00` for VRs, and decimal-matched formats for key/value sheets), and `_psdash_export_kv` runs `putexcel` quietly instead of printing a `file ... saved` line per cell. **`psdash balance, strategies()` now folds `[pweight=]`/`[iweight=]` sampling weights from auto-detected fits** (matching the balance table's adjusted SMDs and refusing `[fweight=]`), dodges strategy markers vertically so overlapping ATE/ATT/ATC points stay visible, and `matched` Love plots label their legend `"Matched"` instead of `"Unadjusted"`. **Graph polish and fixes:** `psdash weights, graph` aligns histogram bins across treatment arms on one shared origin and centers constant-weight bars inside the x-axis; dashboard legends (`colfirst`), notes (`size(small)`/`size(vsmall)`), wrapped multi-group y-axis titles, `Observed arm`/`GPS:` box-plot cues, and standalone multi-group title hierarchy are refined; `_psdash_pstyles` honours the rightmost `scheme()` in `graphoptions()`; and multi-group `N (Group ...):` headers align vertically.
 - **v1.9.7** (17 Dec 2026): **`psdash balance ps, nowvar` after `logit` or `probit` runs again.** With `nowvar`, `noweights`, `wvar()` or `matched`, a single variable that is not the fitted treatment and holds non-integer values is read as the propensity score, as it is without those options; 1.9.6 took it for the treatment and refused it (1.9.5 failed with r(920) in large samples). `psdash weights ps, wvar(w)` after `logit` gets the same fix. **A treatment with more than 100 distinct values is refused with r(134)** before its levels are listed, on every route (manual, treatment-only, `teffects`, `logit`/`probit`, `mlogit`, `tmle`, `iivw`); an identifier given as the treatment used to run for a long time or fail with r(920).
 - **v1.9.6** (16 Dec 2026): **Verdicts after `tte_weight, save_ps` can change from FAIL to PASS.** Rows whose score `tte` set to exactly 0 or 1 without a model (for example continued treatment when treatment is absorbing) are reported as constant-action rows in `r(n_constant_action)`, not as positivity violations, and leave the overlap table; rows without a saved score, such as a per-protocol grace period, are outside the risk set and no longer counted as incomplete. **Balance after `tmle` assesses factor terms level by level**, as after the other models; it used the mean of the category codes, which could hide a large imbalance. A covariate the model omitted for collinearity is again part of the automatic covariate list after `logit`, `probit`, `mlogit` and `teffects` (1.9.5 dropped it without a note), and a factor in a model fitted with a wildcard, range or abbreviation keeps its first non-base level. `teffects psmatch` is refused with its own message even after a wildcard covariate list, columns such as `__MYFLAG1` no longer stop psdash, and a propensity score given where the treatment belongs is named in the error instead of failing with r(920) in large samples.
 

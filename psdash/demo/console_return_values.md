@@ -5,7 +5,7 @@ title: "console_return_values"
 ## Stored results for automated checks
 
 ```stata
-. noisily psdash balance statin ps,
+. noisily psdash balance statin ps, ///
 >     covariates(age female bmi sbp cholesterol) wvar(ipw)
 ```
 
@@ -34,10 +34,9 @@ Maximum |SMD| (raw):       0.472
 Maximum |SMD| (adjusted):  0.047
 Maximum VR (raw):           1.04
 Maximum VR (adjusted):      1.07
-Covariates > SMD threshold:    0 of   5
+Covariates > SMD threshold or undefined:    0 of   5
 --------------------------------------------------------------------
-Note: variance ratio is not a meaningful balance diagnostic for binary covariate(s): female
-      (VR for a two-level covariate is determined by the SMD; excluded from the VR count).
+Note: Two-level covariates excluded from the VR count: female
 
 Balance: Adequate (max |SMD| =  0.047)
 ```
@@ -67,9 +66,9 @@ scalars:
     r(n_vr_imbalanced) =  0
        r(n_imbalanced) =  0
          r(max_vr_adj) =  1.071577802203554
-        r(max_smd_adj) =  .047032989657052
+        r(max_smd_adj) =  .0470329896570512
          r(max_vr_raw) =  1.04099727858756
-        r(max_smd_raw) =  .4715906455790541
+        r(max_smd_raw) =  .4715906455790536
           r(N_control) =  249
           r(N_treated) =  551
                   r(N) =  800
