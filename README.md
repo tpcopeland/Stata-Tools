@@ -31,14 +31,14 @@ Cohort building, time-varying exposures, causal inference, and survival analysis
   </tr>
 </table>
 
-<p align="center"><sub>Each figure is the package's own graphic. All but the kmplot panel (Stata's <code>cancer.dta</code>) use the synthetic SSRI vs SNRI cohort in <a href="_data"><code>_data/</code></a>; the scripts are in <a href="_resources/gallery"><code>_resources/gallery/</code></a>, and the kmplot panel comes from <code>kmplot/demo/demo_kmplot.do</code>.</sub></p>
+<p align="center"><sub>Each figure is the package's own graphic. All but the kmplot panel (Stata's <code>cancer.dta</code>) use the synthetic SSRI vs SNRI cohort in <a href="_data"><code>_data/</code></a>; the scripts are in <a href="_resources/gallery"><code>_resources/gallery/</code></a>, and the kmplot panel comes from <a href="kmplot/demo/demo_kmplot.do"><code>kmplot/demo/demo_kmplot.do</code></a>.</sub></p>
 
 ## Why Stata-Tools
 
 - **Registry-scale data preparation.** Scan wide ICD, ATC, and procedure fields by regex or prefix within time windows, join measurements "as of" an anchor date, match records to intervals, and build time-varying exposure episodes.
 - **Causal inference, end to end.** Marginal structural models with IPTW, parametric g-computation, inverse-intensity weighting for irregular visits, Fine-Gray competing risks, and quantitative bias analysis, each with its own diagnostics.
 - **Checked, not just tested.** 17 packages ship cross-validation suites, and 15 of them check results against R or Python: established implementations in R (`survival`, `cmprsk`, and others) or Python (`statsmodels`, `scikit-survival`, `pandas`), or independently coded Python oracles.
-- **Manuscript-ready output.** Table 1, regression, treatment-effect, and survival tables go straight to Excel or Markdown, with small-cell suppression when a registry requires it. Forest plots, KM curves with risk tables, and balance plots follow from the same estimates.
+- **Manuscript-ready output.** Table 1, regression, treatment-effect, and survival tables go straight to Excel, Markdown, or LaTeX, with small-cell suppression when a registry requires it. Forest plots, KM curves with risk tables, and balance plots follow from the same estimates.
 - **Try it on realistic data first.** 19 fully synthetic datasets that simulate a Swedish-registry antidepressant cohort load straight from GitHub. No real patients.
 - **Plain Stata.** `net install` and `help <package>`; no compiled plugins. Only `consort` and `logdoc` call Python.
 
@@ -56,7 +56,7 @@ flowchart TD
 <a id="quickstart"></a>
 ## Quickstart: a cohort to Table 1 and a KM curve
 
-Install three packages, then run this on the synthetic SSRI vs SNRI cohort, loaded straight from GitHub:
+Install three packages, then run this on the synthetic SSRI vs SNRI cohort, loaded straight from GitHub (`table1_tc` requires Stata 17+; `kmplot` and `tc_schemes` run on Stata 16+):
 
 ```stata
 foreach p in tabtools kmplot tc_schemes {
@@ -124,6 +124,8 @@ Swap `tvtools` for any package below. Run the same lines again to update, or `ad
 <a id="packages"></a>
 ## Packages
 
+31 packages across five areas. Each name links to its package folder and full README.
+
 ### Data preparation
 
 | Package | What it does | Version |
@@ -185,12 +187,12 @@ Swap `tvtools` for any package below. Run the same lines again to update, or `ad
 
 | Package | Needs |
 | --- | --- |
-| diagtab, simtab, tabtools | Stata 17+ |
+| diagtab, simtab | Stata 17+ |
+| tabtools | Stata 17+; optional `eplot` from this repo for forest plots |
 | iivw | Stata 17+ for the `collect` option of `iivw_fit` only |
 | rangematch | Stata 16.1+ |
-| massdesas | Stata 14+, plus `ssc install filelist` and `ssc install fs` |
+| massdesas | `ssc install filelist` and `ssc install fs` (works on Stata 14+) |
 | comorbidity | `codescan` from this repo |
-| tabtools | `eplot` from this repo, for forest plots (optional) |
 | consort | Python 3.7+ with matplotlib, to draw the diagram |
 | logdoc | Python 3.6+ (standard library only); Stata 17+ for Word; `xhtml2pdf` or `wkhtmltopdf` for PDF |
 
